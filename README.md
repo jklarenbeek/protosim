@@ -39,7 +39,7 @@ Both platforms need `avr-gcc` to compile your own firmware; it is **not** needed
 git clone https://github.com/jklarenbeek/protosim.git
 cd protosim
 git submodule update --init libraries/simavr libraries/bramble
-npm install        # installs helper scripts
+# No npm install is needed for the native simulator.
 npm run setup      # builds libsimavr.a
 npm run build      # compiles protosim → bin/protosim, with Bramble when it is checked out
 ```
@@ -520,3 +520,24 @@ The bridge starts automatically when protosim launches. Your firmware's `uart_tx
 | Simulation never stops | No `--max-steps` | Always pass `--max-steps <n>` |
 | `[DBG] CPU CRASHED` | Stack overflow or illegal opcode | Add `--dump-sram 0x0800:64` and `--dump-regs` at the last known good breakpoint |
 | UART output garbled | Wrong baud | Match `BAUD` in firmware to consumer — baud is virtual, but rates must match |
+
+## GitHub Pages website
+
+The website source is in [`web/`](web/README.md). It uses JarenJS directly from
+the pinned `libraries/jarenjs` Git submodule, with no JarenJS registry packages.
+Website development needs Node.js 24 or newer:
+
+```bash
+git submodule update --init --depth 1 libraries/jarenjs libraries/protoduino
+npm ci --ignore-scripts
+npm run site:dev
+```
+
+Open `http://127.0.0.1:4173/protosim/`. `npm run site:build` creates `dist/site/`;
+`npm run site:check` validates it. The Pages workflow builds and publishes this
+directory on pushes to `main`. The native simulator still uses `npm run build`.
+
+The documentation library at `docs.html` renders the Markdown guides and
+examples from both repositories with `@jarenjs/md`, with full-text search,
+section links and JarenJS Mermaid diagrams. Edit the original Markdown and
+rebuild to update the published documentation.

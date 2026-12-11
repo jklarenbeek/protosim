@@ -1,0 +1,124 @@
+# Protosim GitHub Pages
+
+The website lives in `web/`. GitHub Actions builds it into `dist/site/` and
+publishes that directory through the repository's existing Pages deployment.
+It uses **JarenJS from `libraries/jarenjs`**, pinned by the Git submodule.
+No JarenJS package is downloaded from npm.
+
+## Develop
+
+Use Node.js 24 or newer. From the repository root:
+
+```sh
+git submodule update --init --depth 1 libraries/jarenjs libraries/protoduino
+npm ci --ignore-scripts
+npm run site:dev
+```
+
+Open `http://127.0.0.1:4173/protosim/`. The preview also serves `/` for local
+convenience; the `/protosim/` path checks GitHub project Pages URL behavior.
+The server builds on startup. After changing source, run `npm run site:build`
+in another terminal and refresh. Set `PORT` to use a different local port.
+Stop the preview before running `npm ci` on Windows: its running esbuild
+process can otherwise lock the executable that npm needs to replace.
+
+```sh
+npm run site:build
+npm run site:check
+```
+
+The site build does not compile firmware or require the emulator submodules.
+The root `npm run build` remains the native simulator build.
+
+## Source and rendering
+
+- `src/view.mjs`: the site as Jaren vnodes, including the SVG chip illustration.
+- `src/model.mjs`: target capabilities, command recipes, recorded examples,
+  install commands and searchable CLI reference.
+- `src/client.mjs`: interactions using Jaren's keyed DOM renderer and hydration.
+- `src/styles.css`: responsive layout and motion, with reduced-motion support.
+- `build.mjs`: static rendering using `@jarenjs/view` and build provenance.
+- `docs.mjs`: repository discovery, Markdown component rendering, code/diagram
+  plugins, source downloads and source-relative link rewriting.
+- `src/docs-layout.mjs` and `src/docs.css`: the library and document reader.
+- `src/docs-library.mjs`: full-text search and repository/topic filtering.
+- `src/docs-client.mjs`: hydration, shareable search URLs and mobile navigation.
+
+The library at `docs.html` discovers root Markdown plus Markdown under `docs/`,
+`documents/` and `examples/` in Protosim and its pinned Protoduino submodule. It
+also includes this website guide. `AGENTS.md`, dependency checkouts and hidden
+directories are excluded. The initial collection contains 27 Markdown files.
+Adding a document within those locations automatically adds it on the next
+build. Optional titles, summaries and stable route aliases live in `docs.mjs`.
+
+Like JarenJS's own website, the reader uses `createMdComponent()` from
+`@jarenjs/md/component`, with heading IDs, permalinks and syntax highlighting.
+The public highlighter grammar extension adds C/C++ keywords. Mermaid fences
+render to SVG through `@jarenjs/mermaid/plugin`. Unsupported syntax keeps its
+full readable source; the current scheduler guide has one `block-beta` fence
+that the pinned renderer does not support. Source files are never modified.
+
+Rendering happens at build time, so articles, diagrams, tables, section links
+and repository navigation also work without JavaScript. The browser only
+hydrates navigation and the searchable catalog. Search indexes Markdown body
+text as well as titles, paths and summaries; its URL preserves the query and
+filters. The report is indexed by title/summary. Relative Markdown and directory
+README links stay in the reader, including links across the two repositories;
+code links point to GitHub. Images are copied locally when present. Each article
+offers its verbatim Markdown download and a link to the source repository.
+
+The technical report uses its four HTML source parts and offers the original
+PDF. It is identified as a revision-specific review and proposal, not a feature
+list. Roadmaps and historical session notes are also labeled separately.
+
+The browser does **not** run the native simulator. Recorded outputs are labeled
+as examples; the command builder prepares commands to run locally. Target
+selection prevents incompatible recipes, including AVR profiling on RP targets.
+The default landing-page content and the documentation work without JavaScript; interactive
+selectors, filters, copy buttons and the mobile menu require it.
+
+## JarenJS source dependency
+
+Only `@jarenjs/core`, `@jarenjs/view`, `@jarenjs/md` and `@jarenjs/mermaid` are linked as root npm
+workspaces. These are the complete runtime dependency closure for this site.
+All imports use their public package exports. `verifyJarenSources()` checks
+every resolved dependency's real path and version before building, so a
+registry fallback cannot silently replace the source checkout.
+
+JarenJS is shallow by default. Do not initialize its nested submodules: they
+are upstream conformance corpora, not website dependencies. The site workflow
+checks out `libraries/jarenjs` and `libraries/protoduino`, without the emulator
+sources or nested JarenJS corpora.
+
+To update JarenJS intentionally, fetch the desired commit in the submodule,
+check it out, update the exact package versions in the root manifest to match,
+run `npm install --ignore-scripts`, and repeat the build and checks. Record the
+gitlink together with both root package files. Never edit the submodule's source
+for a website change.
+
+## Verification and publishing
+
+The tests cover recipe compatibility and finite budgets, switching targets,
+search filtering, source-only Jaren resolution, verbatim Markdown downloads,
+diagram/code rendering, bundled styles, and every local asset/link/fragment in
+all generated pages (currently 30). Browser review should also
+cover mobile navigation, copy, target/task/platform changes, filtering, keyboard
+focus, reduced motion and documentation tables.
+
+The initial redesign was reviewed in the browser at 390 px, 768 px and the
+desktop viewport. Target/task switching, example tabs, platform tabs, search
+and empty results, mobile navigation, Escape handling and pause/resume were
+exercised with no browser console errors. The copy action reported success;
+the review browser's separate virtual clipboard could not verify a paste.
+The expanded documentation library was reviewed at the same three widths:
+full-text and combined filters, empty results and reset, bookmarked search,
+Markdown links between guides, section anchors, diagram overflow and mobile
+menu/Escape handling passed with no console errors or page-width overflow.
+
+The `.github/workflows/pages.yml` workflow builds, checks and publishes on a push
+to `main`, or a manual dispatch. The repository must use GitHub Actions as its
+Pages source. A local successful build does not itself publish the site.
+
+Content sources: the root guides, `documents/report/part1.html` through
+`part4.html`, `documents/checks/`, the current CLI in `src/protosim.c`, and the
+pinned Protoduino README, all its Markdown documentation and example notes.

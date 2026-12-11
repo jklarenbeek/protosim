@@ -1,0 +1,82 @@
+import { build } from 'esbuild';
+import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
+import { realpathSync, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { resolve, relative, isAbsolute, sep } from 'node:path';
+import { h, renderToString } from '@jarenjs/view';
+import { initialState } from './src/model.mjs';
+import { siteView } from './src/view.mjs';
+import { collectDocuments, renderDocument, reportPage, repositories } from './docs.mjs';
+import { libraryPage, docsHead, documentLayout, libraryLayout } from './src/docs-layout.mjs';
+
+export const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+export const output = resolve(root, 'dist/site');
+
+// The build must consume every Jaren edge from the gitlink, never npm.
+export function verifyJarenSources() {
+  const vendor = realpathSync(resolve(root, 'libraries/jarenjs'));
+  const queue = [['@jarenjs/view', import.meta.url], ['@jarenjs/md', import.meta.url], ['@jarenjs/mermaid', import.meta.url]];
+  const seen = new Set();
+  while (queue.length) {
+    const [name, from] = queue.pop();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const require = createRequire(from);
+    const manifest = realpathSync(require.resolve(`${name}/package.json`));
+    const rel = relative(vendor, manifest);
+    if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) throw new Error(`${name} is not resolved from the JarenJS submodule`);
+    const pkg = require(manifest);
+    for (const [dep, version] of Object.entries(pkg.dependencies ?? {})) {
+      if (dep.startsWith('@jarenjs/')) {
+        const installed = createRequire(manifest)(createRequire(manifest).resolve(`${dep}/package.json`));
+        if (installed.version !== version) throw new Error(`JarenJS version mismatch: ${name} needs ${dep}@${version}`);
+        queue.push([dep, manifest]);
+      }
+    }
+  }
+  return [...seen].sort();
+}
+
+function shell(page, content, catalog = null) {
+  const html = '<!doctype html>\n' + renderToString(h('html', { lang: 'en', 'data-theme': 'dark' }, docsHead(page),
+    h('body', {}, content, catalog ? h('script', { type: 'application/json', id: 'document-catalog' }, 'DOCUMENT_CATALOG_PLACEHOLDER') : null,
+      h('script', { type: 'module', src: './assets/docs.js' }))));
+  return catalog ? html.replace('DOCUMENT_CATALOG_PLACEHOLDER', () => JSON.stringify(catalog).replace(/</g, '\\u003c')) : html;
+}
+
+export async function buildSite() {
+  const sources = verifyJarenSources();
+  // Only clear our generated directory, after validating its actual location.
+  if (existsSync(output)) {
+    if (relative(root, realpathSync(output)) !== ['dist', 'site'].join(sep)) throw new Error('Unexpected site output path');
+    await rm(output, { recursive: true });
+  }
+  await mkdir(resolve(output, 'assets'), { recursive: true });
+  await build({ entryPoints: { site: resolve(root, 'web/src/client.mjs'), docs: resolve(root, 'web/src/docs-client.mjs') }, outdir: resolve(output, 'assets'), bundle: true, minify: true, format: 'esm', platform: 'browser', target: ['es2022'], logLevel: 'info', metafile: true }).then(async result => {
+    await writeFile(resolve(output, 'build-manifest.json'), JSON.stringify({ framework: 'JarenJS', sources, inputs: Object.keys(result.metafile.inputs).sort() }, null, 2));
+  });
+  await build({ entryPoints: { site: resolve(root, 'web/src/styles.css'), docs: resolve(root, 'web/src/docs.css') }, outdir: resolve(output, 'assets'), bundle: true, minify: true, logLevel: 'info' });
+  const template = await readFile(resolve(root, 'web/index.html'), 'utf8');
+  await writeFile(resolve(output, 'index.html'), template.replace('<!--APP-->', () => renderToString(siteView(initialState))));
+  await cp(resolve(root, 'web/public'), resolve(output, 'assets'), { recursive: true });
+  await cp(resolve(root, 'documents/Protosim_Protoduino_Functional_Technical_Report.pdf'), resolve(output, 'assets/technical-report.pdf'));
+  const documents = await collectDocuments(root);
+  const pages = [...documents, reportPage];
+  const catalog = pages.map(({ markdown, ...page }) => page);
+  await writeFile(resolve(output, 'docs.html'), shell(libraryPage, libraryLayout(catalog), catalog));
+  await writeFile(resolve(output, 'docs-manifest.json'), JSON.stringify(catalog.map(({ text, ...page }) => page), null, 2));
+  for (const page of pages) {
+    page.sourceUrl = `${repositories[page.project].url}/blob/main/${page.source}`;
+    const rendered = page.file === 'report.html'
+      ? { html: (await Promise.all([1, 2, 3, 4].map(n => readFile(resolve(root, `documents/report/part${n}.html`), 'utf8')))).join('\n').replace(/<(\/?)h1>/g, '<$1h2>'), headings: [] }
+      : await renderDocument(page, pages, root, output);
+    rendered.html = rendered.html.replace(/<table\b/g, '<div class="doc-table-wrap" tabindex="0" role="region" aria-label="Documentation table"><table').replace(/<\/table>/g, '</table></div>');
+    await writeFile(resolve(output, page.file), shell(page, documentLayout(page, pages, rendered)).replace('DOCUMENT_BODY_PLACEHOLDER', () => rendered.html));
+  }
+  await writeFile(resolve(output, '.nojekyll'), '');
+  await writeFile(resolve(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'docs.html', ...pages.map(p => p.file)].map(file => `<url><loc>https://jklarenbeek.github.io/protosim/${file}</loc></url>`).join('')}</urlset>`);
+  console.log(`Built ${pages.length + 2} pages in dist/site using ${sources.join(', ')} from the JarenJS submodule.`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildSite();

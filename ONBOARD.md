@@ -131,10 +131,13 @@ This pulls the project code, sets up Protoduino and simavr libraries, and builds
    cd protosim
    ```
 
-2. Install npm dependencies:
+2. Check the available project scripts:
    ```bash
-   npm install
+   npm run
    ```
+   - The native simulator only uses npm to run helper scripts; no dependency
+     installation is needed. Website development has its own instructions in
+     [web/README.md](web/README.md).
 
 3. Run setup scripts:
    ```bash

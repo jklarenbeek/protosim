@@ -3,6 +3,9 @@
   "version": "1.0.4",
   "description": "AVR, RP2040 and RP2350 simulator with PTY support (simavr and Bramble)",
   "scripts": {
+    "site:build": "node web/build.mjs",
+    "site:dev": "node web/serve.mjs",
+    "site:check": "node --test web/test/*.test.mjs",
     "setup": "./scripts/setup-simavr.sh && ./scripts/setup-bramble.sh && ./scripts/setup-protoduino.sh",
     "build": "make",
     "clean": "make clean",
@@ -13,6 +16,20 @@
     "package:fedora": "mkdir -p dist && VERSION=${npm_package_version} nfpm package -f packaging/nfpm.yaml --packager rpm --target dist/protosim-${npm_package_version}.x86_64.rpm",
     "package:arch": "mkdir -p dist && VERSION=${npm_package_version} nfpm package -f packaging/nfpm.yaml --packager archlinux --target dist/protosim-${npm_package_version}-x86_64.pkg.tar.zst",
     "package": "npm run package:ubuntu && npm run package:fedora && npm run package:arch"
+  },
+  "workspaces": [
+    "libraries/jarenjs/packages/core",
+    "libraries/jarenjs/packages/view",
+    "libraries/jarenjs/components/md",
+    "libraries/jarenjs/components/mermaid"
+  ],
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  },
+  "dependencies": {
+    "@jarenjs/view": "0.275.0",
+    "@jarenjs/md": "0.275.0",
+    "@jarenjs/mermaid": "0.275.0"
   },
   "keywords": [
     "avr",
