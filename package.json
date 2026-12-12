@@ -27,9 +27,9 @@
     "esbuild": "0.28.1"
   },
   "dependencies": {
-    "@jarenjs/view": "0.275.0",
-    "@jarenjs/md": "0.275.0",
-    "@jarenjs/mermaid": "0.275.0"
+    "@jarenjs/view": "file:libraries/jarenjs/packages/view",
+    "@jarenjs/md": "file:libraries/jarenjs/components/md",
+    "@jarenjs/mermaid": "file:libraries/jarenjs/components/mermaid"
   },
   "keywords": [
     "avr",

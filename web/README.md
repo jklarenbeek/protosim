@@ -54,9 +54,18 @@ build. Optional titles, summaries and stable route aliases live in `docs.mjs`.
 Like JarenJS's own website, the reader uses `createMdComponent()` from
 `@jarenjs/md/component`, with heading IDs, permalinks and syntax highlighting.
 The public highlighter grammar extension adds C/C++ keywords. Mermaid fences
-render to SVG through `@jarenjs/mermaid/plugin`. Unsupported syntax keeps its
-full readable source; the current scheduler guide has one `block-beta` fence
-that the pinned renderer does not support. Source files are never modified.
+render to SVG through `@jarenjs/mermaid/plugin`, with `legacyLineBreaks: true`
+for the literal `\n` label breaks used in the existing documents. All 13
+scheduler diagrams render, including its nested `block-beta` diagram. Source
+files are never modified.
+
+Diagram text uses the renderer's default proportional font and matching layout
+metrics. Do not override SVG text fonts, sizes, weights or letter spacing with
+descendant CSS: that invalidates the precomputed label bounds. For a different
+font, configure the plugin's documented `font` option and check the rendered
+bounds in a browser. Wide diagrams scroll locally instead of shrinking to phone
+width. The upstream [Protosim adoption guide](https://github.com/jklarenbeek/jarenjs/blob/52f16639004b1601407faef87aa5ef391f804662/components/mermaid/docs/PROTOSIM-ADOPTION.md)
+documents the font contract and compatibility behavior.
 
 Rendering happens at build time, so articles, diagrams, tables, section links
 and repository navigation also work without JavaScript. The browser only
@@ -85,14 +94,18 @@ All imports use their public package exports. `verifyJarenSources()` checks
 every resolved dependency's real path and version before building, so a
 registry fallback cannot silently replace the source checkout.
 
+The root dependencies use `file:` paths into those workspaces. The Mermaid
+integration uses JarenJS v0.275.1 at
+`52f16639004b1601407faef87aa5ef391f804662` from upstream `main`.
+
 JarenJS is shallow by default. Do not initialize its nested submodules: they
 are upstream conformance corpora, not website dependencies. The site workflow
 checks out `libraries/jarenjs` and `libraries/protoduino`, without the emulator
 sources or nested JarenJS corpora.
 
 To update JarenJS intentionally, fetch the desired commit in the submodule,
-check it out, update the exact package versions in the root manifest to match,
-run `npm install --ignore-scripts`, and repeat the build and checks. Record the
+check it out, retain the root `file:` dependencies, run
+`npm install --ignore-scripts`, and repeat the build and checks. Record the
 gitlink together with both root package files. Never edit the submodule's source
 for a website change.
 
@@ -114,6 +127,14 @@ The expanded documentation library was reviewed at the same three widths:
 full-text and combined filters, empty results and reset, bookmarked search,
 Markdown links between guides, section anchors, diagram overflow and mobile
 menu/Escape handling passed with no console errors or page-width overflow.
+
+For the v0.275.1 Mermaid adoption, the scheduler was checked at 390, 768 and
+1440 px. All 13 diagrams rendered, the ISR label used two lines, and 158 boxed
+labels fit their shapes at each width (including diamond interiors). Text also
+stayed within the SVG bounds, nested block containers rendered, and wide
+diagrams scrolled locally without page-width overflow or console errors. The
+upstream scheduler regression suite passed all seven tests; the consumer suite
+also checks all 13 fences, line breaks and the three nested block containers.
 
 The `.github/workflows/pages.yml` workflow builds, checks and publishes on a push
 to `main`, or a manual dispatch. The repository must use GitHub Actions as its

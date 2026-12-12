@@ -111,7 +111,7 @@ test('the reader renders syntax colors, Mermaid SVG and section navigation in st
   assert.match(scheduler, /class="md-anchor"/);
   assert.match(scheduler, /Download Markdown/);
   assert.doesNotMatch(scheduler, /class="language-mermaid"/);
-  assert.ok(scheduler.includes('class="diagram-source"') && scheduler.includes('block-beta'), 'Unsupported diagram syntax must keep its readable source');
+  assert.doesNotMatch(scheduler, /class="diagram-source"/, 'The nested block diagram should render through JarenJS');
   assert.ok(!scheduler.includes('mm-error'), 'The reader should not replace a diagram with an opaque error image');
   const library = await readFile(resolve(output, 'docs.html'), 'utf8');
   assert.match(library, /href="\.\/protoduino-scheduler.html"/);
@@ -119,6 +119,27 @@ test('the reader renders syntax colors, Mermaid SVG and section navigation in st
   const styles = await readFile(resolve(output, 'assets/docs.css'), 'utf8');
   assert.ok(styles.includes('.site-header') && styles.includes('.md-anchor') && styles.includes('.tok-kw'), 'The reader must include the site and Markdown component styles');
   assert.doesNotMatch(styles, /@import/, 'Package styles must be bundled into the deployed stylesheet');
+});
+
+test('all scheduler diagrams render with multiline labels and nested block containers', async () => {
+  const markdown = await readFile(new URL('../../libraries/protoduino/docs/scheduler.md', import.meta.url), 'utf8');
+  const scheduler = await readFile(resolve(output, 'protoduino-scheduler.html'), 'utf8');
+  const fences = [...markdown.matchAll(/```mermaid\s*\n([\s\S]*?)```/g)];
+  const diagrams = [...scheduler.matchAll(/<svg\b[^>]*class="mermaid [^>]*>[\s\S]*?<\/svg>/g)].map(match => match[0]);
+  assert.equal(fences.length, 13, 'Keep the full scheduler corpus covered');
+  assert.equal(diagrams.length, fences.length, 'Every fence must produce a static SVG');
+  for (const diagram of diagrams) {
+    assert.doesNotMatch(diagram, /\bmm-error\b/);
+    for (const [label] of diagram.matchAll(/<text\b[\s\S]*?<\/text>/g)) {
+      assert.ok(!label.includes(String.raw`\n`), 'Existing label line breaks must not appear as literal backslash-n');
+    }
+  }
+  const pollNode = diagrams[1].match(/<g\b[^>]*data-id="ISR"[^>]*>[\s\S]*?<\/g>/)?.[0] ?? '';
+  const pollLines = [...pollNode.matchAll(/<tspan\b[^>]*>(.*?)<\/tspan>/g)].map(match => match[1]);
+  assert.deepEqual(pollLines, ['Hardware ISR', '(e.g. UART RX byte)']);
+  assert.match(diagrams[2], /class="mermaid mm-svg mm-block"/);
+  assert.equal((diagrams[2].match(/class="mm-cluster"/g) ?? []).length, 3, 'The process, base and protothread containers must all render');
+  assert.match(diagrams[2], /process_shell_t \(concrete\)/);
 });
 
 test('the first render contains real content without requiring JavaScript', async () => {

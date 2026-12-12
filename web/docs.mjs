@@ -6,7 +6,6 @@ import { parseMarkdown, walkAst } from '@jarenjs/md';
 import { createMdComponent } from '@jarenjs/md/component';
 import { highlightPlugin } from '@jarenjs/md/plugins';
 import { mermaidPlugin } from '@jarenjs/mermaid/plugin';
-import { parseMermaid } from '@jarenjs/mermaid';
 
 export const repositories = {
   Protosim: { directory: '', url: 'https://github.com/jklarenbeek/protosim' },
@@ -129,15 +128,11 @@ const cGrammar = {
   keywords: 'auto bool break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while class constexpr decltype delete namespace new nullptr operator private protected public template this throw try using virtual override include define ifdef ifndef endif'.split(' '),
   literals: ['true', 'false', 'NULL'], lineComments: ['//'], blockComment: ['/*', '*/'], strings: '\'"', numbers: true, extraId: '_',
 };
-const diagram = mermaidPlugin({ theme: 'dark' });
-const readableDiagrams = { ...diagram, render(node, view, context) {
-  try { parseMermaid(node.value); }
-  catch {
-    return h('figure', { class: 'diagram-source' }, h('figcaption', {}, 'Diagram source — this format is not yet rendered in this reader.'), h('pre', {}, h('code', {}, node.value)));
-  }
-  return diagram.render(node, view, context);
-} };
-const plugins = [highlightPlugin({ grammars: { c: cGrammar, cpp: cGrammar, 'c++': cGrammar } }), readableDiagrams];
+const plugins = [
+  highlightPlugin({ grammars: { c: cGrammar, cpp: cGrammar, 'c++': cGrammar } }),
+  // Existing repository diagrams use literal backslash-n for label line breaks.
+  mermaidPlugin({ theme: 'dark', legacyLineBreaks: true }),
+];
 const markdownComponent = createMdComponent({ plugins, headingIds: true, headingAnchors: true, keyed: false });
 
 function vnodeText(node) {
