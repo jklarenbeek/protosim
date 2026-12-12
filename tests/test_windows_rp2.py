@@ -1,0 +1,114 @@
+"""Run against the Windows binary, either on Windows or with --wine on Linux."""
+import argparse
+from contextlib import contextmanager
+from pathlib import Path
+import re
+import socket
+import subprocess
+import tempfile
+import time
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+    print("PASS", message)
+
+
+@contextmanager
+def listener(command, image, path):
+    """Keep the UART waiting until the test connects to the advertised port."""
+    with path.open("wb") as stream:
+        proc = subprocess.Popen(command + [str(image), "--wait-tcp", "--run-ms", "15000"],
+                                stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and proc.poll() is None:
+                match = re.search(rb"listening on TCP 127\.0\.0\.1:(\d+)", path.read_bytes())
+                if match:
+                    yield ("127.0.0.1", int(match[1]))
+                    return
+                time.sleep(0.05)
+            raise RuntimeError(path.read_text(errors="replace"))
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)
+
+
+def echo(address, line):
+    with socket.create_connection(address, timeout=10) as client:
+        client.sendall(line + b"\r")
+        reply = b""
+        while b"> " + line.upper() + b"\r\n" not in reply:
+            chunk = client.recv(256)
+            if not chunk:
+                raise RuntimeError(f"TCP connection closed during echo: {reply!r}")
+            reply += chunk
+        return reply
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wine", action="store_true")
+    parser.add_argument("--exe", default="bin/protosim.exe")
+    parser.add_argument("--images", type=Path, default=Path("examples/rp2/out"))
+    args = parser.parse_args()
+    command = (["wine"] if args.wine else []) + [args.exe]
+    pico = args.images / "rp2040"
+    pico2 = args.images / "rp2350"
+
+    # Use relative paths so both the native executable and Wine can read them.
+    with tempfile.TemporaryDirectory(dir=".") as scratch:
+        tmp = Path(scratch)
+        data = tmp / "input.bin"
+        data.write_bytes(b"discard\0here\rfile replay\r")
+        output = tmp / "output.bin"
+
+        def run(image, *options, status=0):
+            # A persistent Wine service may inherit a pipe and keep it open
+            # after Protosim exits. Wait only for this process.
+            with tempfile.TemporaryFile(dir=tmp) as stream:
+                proc = subprocess.run(command + [str(image), "--warp", "--uart0-out", str(output),
+                                                 *map(str, options)], timeout=45,
+                                      stdout=stream, stderr=subprocess.STDOUT)
+                stream.seek(0)
+                log = stream.read()
+            if proc.returncode != status:
+                raise RuntimeError(log.decode(errors="replace"))
+            return log, output.read_bytes()
+
+        for chip in (pico, pico2):
+            marker = "> FILE REPLAY"
+            log, uart = run(chip / "uart_echo.elf", "--uart0-in-file", data, "--uart0-baud",
+                            115200, "--exit-on-uart", marker, "--run-ms", 100)
+            check(marker.encode() in uart and chip.name.upper().encode() in log,
+                  chip.name + " auto-detection and binary UART replay")
+        _, uart = run(pico2 / "thumb_return.elf", "--exit-on-uart", "thumb return 42", "--run-ms", 100)
+        check(b"thumb return 42" in uart, "RP2350 Thumb return")
+        _, uart = run(pico2 / "paired_store.elf", "--exit-on-uart", "paired stores ok", "--run-ms", 100)
+        check(b"paired stores ok" in uart, "RP2350 paired transfers, IT conditions and writeback")
+        log, uart = run(pico / "multicore.elf", "--pin-log", "GP15", "--run-ms", 50)
+        check(log.count(b"[PIN] GP15=") == 5 and b"5 squared on core 1: 25" in uart,
+              "multicore FIFO and GPIO")
+        _, uart = run(pico / "inputs.elf", "--pin-wave", "GP2:10", "--adc", "0:1650",
+                      "--adc", "0:3000@250", "--run-ms", 450)
+        check(b"200 ms: 20 edges, adc0 1650 mV" in uart and b"300 ms: 30 edges, adc0 2999 mV" in uart,
+              "ADC and edge interrupts")
+        _, uart = run(pico / "watchdog.elf", "--run-ms", 1000)
+        check(b"watchdog: that is enough" in uart, "watchdog reboots")
+        log, _ = run(pico / "uart_echo.elf", "--exit-on-uart", "unreachable", "--run-ms", 20, status=1)
+        check(b"condition not met" in log, "failed UART assertion")
+
+        # Both processes bind before either firmware starts. A reconnect
+        # must preserve the running firmware, without a second greeting.
+        with listener(command, pico / "uart_echo.elf", tmp / "pico.log") as first, \
+             listener(command, pico2 / "uart_echo.elf", tmp / "pico2.log") as second:
+            check(first != second and b"uart_echo: ready" in echo(second, b"hello pico2"),
+                  "separate RP2350 loopback listener")
+            check(b"uart_echo: ready" in echo(first, b"hello pico"), "interactive TCP UART")
+            check(b"uart_echo: ready" not in echo(first, b"again"), "reconnect to running RP2040")
+
+
+if __name__ == "__main__":
+    main()

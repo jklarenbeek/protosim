@@ -1,7 +1,9 @@
 # protosim on Windows 11 — Setup Guide
 
-Built and tested with **MSYS2 UCRT64 + MinGW** on Windows 11.
-simavr's source code is **not modified** — a single compatibility header is injected at compile time.
+Build with **MSYS2 UCRT64 + MinGW**. The AVR port has run on Windows 11.
+The combined AVR and RP2 executable passed the [Wine checks](documents/optimization-campaign.md).
+Testing the RP2 backend on a native Windows installation remains open.
+Protosim keeps both emulator checkouts at their pinned revisions.
 
 ---
 
@@ -39,12 +41,13 @@ pacman -S mingw-w64-ucrt-x86_64-gcc \
 
 ## Step 2 — Clone and initialise the repo
 
-Open a normal Windows Command Prompt or PowerShell (not the MSYS2 shell):
+Use a Windows Command Prompt for the following commands. In PowerShell,
+prefix local scripts with `.\` and set `$env:Path` using PowerShell syntax.
 
 ```bat
 git clone https://github.com/jklarenbeek/protosim.git
 cd protosim
-git submodule update --init libraries/simavr
+git submodule update --init libraries/simavr libraries/bramble
 ```
 
 ---
@@ -92,10 +95,12 @@ gcc ... -o bin/protosim.exe src/protosim.c src/uart_com.c ...
 Verify:
 
 ```bat
-bin\protosim.exe
+bin\protosim.exe --help
 ```
 
-This prints the usage banner and exits.
+Check for `bramble` in the list of backends. If you also build on Linux
+or WSL, keep separate build directories or clean the objects before
+switching host compilers.
 
 ---
 
@@ -128,10 +133,36 @@ protosim running examples\demo\demo.elf on atmega328p at 16000000 Hz
 
 ## RP2040 and RP2350 on Windows
 
-The Windows build leaves the Bramble backend out (`BRAMBLE ?= 0` in the
-Makefile): its PTY and Bramble's own sources need POSIX. `protosim.exe` runs
-AVR firmware only; RP2040 and RP2350 firmware runs with the Linux or macOS
-build (WSL works). This has not been tried on Windows yet.
+The same `bin\protosim.exe` runs AVR, RP2040 and RP2350 Arm images. Make
+enables Bramble when its submodule is present. Use `mingw32-make BRAMBLE=0`
+for AVR alone or `mingw32-make BRAMBLE=1` to require both backends.
+The Windows build links the MinGW runtime libraries statically.
+
+```bat
+bin\protosim.exe --help
+bin\protosim.exe examples\rp2\out\rp2040\uart_echo.elf --wait-tcp
+bin\protosim.exe examples\rp2\out\rp2350\uart_echo.elf --uart0-in-file input.bin --uart0-baud 115200 --uart0-out reply.bin --run-ms 100
+```
+
+For the file example, end the input line with CR or LF. For an interactive
+session, connect a raw TCP terminal to the printed address. The simulator
+binds only to loopback and tries ports 4000 through 4009. `--wait-tcp`
+keeps the initial greeting available until a client connects. File mode
+bypasses the listener.
+
+Build the examples with `examples/rp2/build.sh` in a Pico SDK build
+environment or copy the generated `rp2040` and `rp2350` directories into
+`examples/rp2/out`. Run `python tests/test_windows_rp2.py` on Windows or
+`python3 tests/test_windows_rp2.py --wine` on Linux. Use `--images DIR` to
+choose another directory containing both sets of firmware.
+
+The Windows build uses the same deterministic core scheduling, IRQ and
+peripheral models as the Unix driver. Its adapter omits the standalone
+Bramble host services for virtual networking, inter-instance wires, GDB,
+wall-clock alarms, SPI flash files and host-thread scheduling. Protosim
+provides its own time limits and UART. RP2350 remains experimental with
+the [same limitations](README.md#rp2040-and-rp2350) as on Unix. The
+[campaign](documents/optimization-campaign.md) records the Wine checks.
 
 ## How the Windows compatibility works
 
@@ -167,20 +198,13 @@ The shim activates the `close()` → `closesocket()` remap only when that macro 
 
 ### Windows UART
 
-Linux protosim opens a PTY (`/dev/pts/N`). That does not exist on Windows. Instead, protosim uses `src/uart_com.c` which starts a Winsock TCP listener on `127.0.0.1:4000`. The Makefile selects the right source file automatically:
-
-```makefile
-ifeq ($(OS),Windows_NT)
-    SRCS = src/protosim.c src/uart_com.c
-else
-    SRCS = src/protosim.c src/uart_pty.c
-endif
-```
+On Windows, `src/uart_com.c` bridges AVR UART0 through Winsock. Bramble uses
+`src/tcp_line.c` to poll a loopback socket from the simulation loop.
 
 Connect to the virtual UART from a second terminal:
 
 ```bat
-putty.exe -telnet 127.0.0.1 4000
+putty.exe -raw 127.0.0.1 4000
 ```
 
 ---
@@ -209,4 +233,4 @@ avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -Os -g -o examples\demo\demo.elf exa
 | `avr-gcc` not found | Install from PlatformIO (`pio pkg install -g -t toolchain-atmelavr`) or WinAVR |
 | MSYS2 wrong variant | Use UCRT64 shell — not MINGW64 |
 | `undefined reference to pthread_*` | Add `-lpthread` (already in Makefile `LDFLAGS`) |
-| `undefined reference to elf_*` | Add `-lelf` and `-LC:/Tools/msys64/ucrt64/lib` (already in Makefile) |
+| `undefined reference to elf_*` | Install `mingw-w64-ucrt-x86_64-libelf` and check that `gcc` comes from the same UCRT64 installation. |

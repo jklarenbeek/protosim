@@ -1,0 +1,14 @@
+#ifndef PROTOSIM_UART_REPLAY_H
+#define PROTOSIM_UART_REPLAY_H
+
+#include <stdint.h>
+
+/* Headless UART0, one simulation per invocation. A zero baud rate selects
+   the original one-millisecond interval. */
+int uart_replay_start(const char *literal, const char *path, uint32_t baud,
+                      const char *capture, const char *marker);
+extern int uart_replay_matched;
+extern int uart_replay_failed;
+int uart_replay_finish(void);
+
+#endif

@@ -10,6 +10,7 @@
 #define PROTOSIM_BUILD 1
 #endif
 
+#include <errno.h>
 #include <stdint.h>
 #include <signal.h>
 #include <stdio.h>
@@ -18,6 +19,7 @@
 
 #include "sim.h"
 #include "stimulus.h"
+#include "uart_replay.h"
 
 /* ═══════════════════════════════════════════════════════════════
    Shared options
@@ -28,6 +30,8 @@ const sim_backend_t *sim = NULL;
 int verbose = 0;
 long opt_max_steps = 0;
 char *opt_uart0_in = NULL;
+static const char *opt_uart0_file;
+static uint32_t opt_uart0_baud;
 char *opt_uart0_out = NULL;
 char *opt_exit_on_uart = NULL;
 int opt_wait_tcp = 0;
@@ -37,43 +41,6 @@ double opt_run_ms = 0; /* stop after this much simulated time; 0: run on */
 /* SIGTERM ends the run like the end of --run-ms: reports are still written */
 static volatile sig_atomic_t stop_requested = 0;
 static void on_stop_signal(int sig) { stop_requested = 1; }
-
-static int force_exit_success = 0;
-static FILE *uart0_out_file = NULL;
-static char exit_uart_buf[512] = {0};
-static int exit_uart_len = 0;
-
-static void uart0_out_hook(uint8_t value) {
-  if (uart0_out_file) {
-    fputc(value, uart0_out_file);
-  }
-  if (opt_exit_on_uart) {
-    if (exit_uart_len < (int)sizeof(exit_uart_buf) - 1) {
-      exit_uart_buf[exit_uart_len++] = (char)value;
-      exit_uart_buf[exit_uart_len] = '\0';
-    } else {
-      memmove(exit_uart_buf, exit_uart_buf + 1, exit_uart_len - 1);
-      exit_uart_buf[exit_uart_len - 1] = (char)value;
-    }
-    if (strstr(exit_uart_buf, opt_exit_on_uart) != NULL) {
-      force_exit_success = 1;
-    }
-  }
-}
-
-/* one byte a millisecond, about 9600 baud; a byte the chip has no room for
-   is offered again a millisecond later */
-static sim_cycles_t uart0_in_timer(sim_cycles_t when, void *param) {
-  static int injected_idx = 0;
-  if (!opt_uart0_in || opt_uart0_in[injected_idx] == '\0') return 0;
-  if (sim->uart_send(0, (uint8_t)opt_uart0_in[injected_idx])) injected_idx++;
-  return when + sim->hz() / 1000;
-}
-
-/* a reset drops every pending timer on some targets; the injection goes on after it */
-static void uart0_in_rearm(void) {
-  if (opt_uart0_in) sim->timer(sim->hz() / 1000, uart0_in_timer, NULL);
-}
 
 /* ═══════════════════════════════════════════════════════════════
    Choosing the target
@@ -147,8 +114,10 @@ static void usage(const char *self) {
       "  --max-steps <n>        Exit after N steps (prevents hangs)\n"
       "  -t <n>                 Trace: print PC + watches every N cycles\n"
       "  -s                     Single-step: print PC for every instruction\n"
-      "\nLLM Testing & CI tools:\n"
+      "\nTesting & CI tools:\n"
       "  --uart0-in <string>    Inject literal string to UART0 RX\n"
+      "  --uart0-in-file <file> Replay raw bytes, including NUL, instead of a string\n"
+      "  --uart0-baud <baud>    Pace replay as 8N1 (default: one byte per ms)\n"
       "  --uart0-out <file>     Capture UART0 TX to file (bypasses TCP)\n"
       "  --exit-on-uart <str>   Exit successfully when exact string is printed\n"
       "  --wait-tcp             Wait for TCP client before starting simulation\n"
@@ -186,6 +155,14 @@ static void need_support(const char *option) {
   }
 }
 
+static char *uart_arg(int *index, int argc, char *argv[]) {
+  if (*index + 1 >= argc) {
+    fprintf(stderr, "ERROR: %s requires a value\n", argv[*index]);
+    exit(1);
+  }
+  return argv[++*index];
+}
+
 static void parse_options(int argc, char *argv[]) {
   for (int i = 2; i < argc; i++) {
     if (!strcmp(argv[i], "--target")) {
@@ -195,11 +172,23 @@ static void parse_options(int argc, char *argv[]) {
     } else if (!strcmp(argv[i], "--max-steps")) {
       if (i + 1 < argc) opt_max_steps = atol(argv[++i]);
     } else if (!strcmp(argv[i], "--uart0-in")) {
-      if (i + 1 < argc) opt_uart0_in = argv[++i];
+      opt_uart0_in = uart_arg(&i, argc, argv);
+    } else if (!strcmp(argv[i], "--uart0-in-file")) {
+      opt_uart0_file = uart_arg(&i, argc, argv);
+    } else if (!strcmp(argv[i], "--uart0-baud")) {
+      const char *arg = uart_arg(&i, argc, argv);
+      char *end;
+      errno = 0;
+      unsigned long baud = strtoul(arg, &end, 10);
+      if (errno || *arg < '0' || *arg > '9' || *end || !baud || baud > UINT32_MAX) {
+        fprintf(stderr, "ERROR: --uart0-baud requires a positive integer\n");
+        exit(1);
+      }
+      opt_uart0_baud = (uint32_t)baud;
     } else if (!strcmp(argv[i], "--uart0-out")) {
-      if (i + 1 < argc) opt_uart0_out = argv[++i];
+      opt_uart0_out = uart_arg(&i, argc, argv);
     } else if (!strcmp(argv[i], "--exit-on-uart")) {
-      if (i + 1 < argc) opt_exit_on_uart = argv[++i];
+      opt_exit_on_uart = uart_arg(&i, argc, argv);
     } else if (!strcmp(argv[i], "--wait-tcp")) {
       need_support(argv[i]);
       opt_wait_tcp = 1;
@@ -245,6 +234,10 @@ int main(int argc, char *argv[]) {
   setbuf(stdout, NULL);
   setbuf(stderr, NULL);
 
+  if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
+    usage(argv[0]);
+    return 0;
+  }
   if (argc < 2) {
     usage(argv[0]);
     exit(1);
@@ -252,25 +245,25 @@ int main(int argc, char *argv[]) {
 
   sim = choose_backend(argc, argv);
   parse_options(argc, argv);
+  if ((opt_uart0_in && opt_uart0_file) || (opt_uart0_baud && !opt_uart0_in && !opt_uart0_file)) {
+    fprintf(stderr, "ERROR: choose one of --uart0-in or --uart0-in-file for UART replay\n");
+    return 1;
+  }
 
   sim->start(argv[1]);
-  sim->on_reset(uart0_in_rearm);
   signal(SIGTERM, on_stop_signal);
   stimulus_setup();
   sim->prepare();
 
   /* ── UART: files, or the PTY ─────────────────────────────── */
-  int headless_uart = (opt_uart0_in || opt_uart0_out || opt_exit_on_uart);
+  int headless_uart = (opt_uart0_in || opt_uart0_file || opt_uart0_out || opt_exit_on_uart);
   if (headless_uart) {
     printf("[UART] Headless mode enabled. Bypassing TCP/PTY.\n");
-    if (opt_uart0_out) {
-      uart0_out_file = fopen(opt_uart0_out, "wb");
-      if (!uart0_out_file) {
-        fprintf(stderr, "Failed to open --uart0-out %s\n", opt_uart0_out);
-      }
+    if (uart_replay_start(opt_uart0_in, opt_uart0_file, opt_uart0_baud, opt_uart0_out, opt_exit_on_uart)) {
+      uart_replay_finish();
+      sim->stop(headless_uart);
+      return 1;
     }
-    sim->uart_listen(0, uart0_out_hook);
-    if (opt_uart0_in) sim->timer(sim->hz() / 1000, uart0_in_timer, NULL);
   } else {
     sim->bridge();
   }
@@ -280,6 +273,7 @@ int main(int argc, char *argv[]) {
      Main simulation loop
      ══════════════════════════════════════════════════════════ */
   long steps = 0;
+  int failed = 0;
   uint64_t asleep_cycles = 0;
   uint64_t run_cycles = (uint64_t)(opt_run_ms * sim->hz() / 1000.0);
 
@@ -288,11 +282,16 @@ int main(int argc, char *argv[]) {
     int state = sim->step(steps, &asleep);
     asleep_cycles += asleep;
 
-    if (state == SIM_DONE || state == SIM_CRASHED) break;
+    if (state == SIM_CRASHED) {
+      fprintf(stderr, "[ERR] cpu_crashed\n");
+      failed = 1;
+      break;
+    }
+    if (state == SIM_DONE || uart_replay_failed) break;
 
     steps++;
 
-    if (force_exit_success) {
+    if (uart_replay_matched) {
       printf("[DBG] SUCCESS: Match '--exit-on-uart %s' found. Exiting correctly.\n", opt_exit_on_uart);
       break;
     }
@@ -305,10 +304,6 @@ int main(int argc, char *argv[]) {
     if (opt_max_steps && steps >= opt_max_steps) {
       printf("[DBG] MAX-STEPS (%ld) reached — stopping.\n", opt_max_steps);
       sim->at_max_steps();
-      if (opt_exit_on_uart) {
-        fprintf(stderr, "[ERR] --exit-on-uart condition not met within max-steps.\n");
-        exit(1);
-      }
       break;
     }
 
@@ -323,8 +318,12 @@ int main(int argc, char *argv[]) {
            (double)total * 1000.0 / sim->hz(), (double)(total - asleep_cycles) * 1000.0 / sim->hz());
   }
 
-  if (uart0_out_file) fclose(uart0_out_file);
+  if (headless_uart && uart_replay_finish()) failed = 1;
+  if (opt_exit_on_uart && !uart_replay_matched) {
+    fprintf(stderr, "[ERR] --exit-on-uart condition not met.\n");
+    failed = 1;
+  }
   sim->stop(headless_uart);
 
-  return 0;
+  return failed;
 }

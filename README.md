@@ -1,8 +1,8 @@
 # protosim 🚀
 
-**Cycle-accurate firmware simulator for AVR, RP2040 and RP2350 — debug, profile, and cover your embedded code without hardware.**
+**Run AVR, RP2040 and RP2350 Arm firmware on a desktop.**
 
-protosim runs your compiled `.elf` or `.hex` firmware inside a bit-exact AVR emulator (simavr) and exposes a virtual UART to your host. RP2040 and RP2350 firmware (`.elf` or `.uf2`, built with the Pico SDK or arduino-pico) runs on [Bramble](https://github.com/Night-Traders-Dev/Bramble), with the same options for UART, pins, ADC, sleep and run time: see [RP2040 and RP2350](#rp2040-and-rp2350). Every instruction is observed synchronously — no sampling, no approximation. Named breakpoints, variable watches, register dumps, cycle-exact profiling, call graph, and code coverage all work from a **single command line**, zero firmware modifications required.
+Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github.com/Night-Traders-Dev/Bramble) runs [RP2040 and RP2350 Arm firmware](#rp2040-and-rp2350) from `.elf` or `.uf2` files. Both backends support UART, GPIO, ADC, sleep and simulated time limits. Breakpoints, watches, register dumps, profiling, call graphs and coverage are AVR features. The [optimization campaign](documents/optimization-campaign.md) tracks tests, limitations and remaining work.
 
 > **LLM quick-start:** skip to [Capability Reference](#capability-reference) — one table covers everything. Then look at [Worked Examples](#worked-examples) to see real output.
 
@@ -27,7 +27,7 @@ protosim runs your compiled `.elf` or `.hex` firmware inside a bit-exact AVR emu
 | **Linux / macOS** | `gcc`, `make`, `git`, `avr-gcc`, `avr-libc` |
 | **Windows 11** | MSYS2 UCRT64 — see [WINDOWS.md](WINDOWS.md) |
 
-Both platforms need `avr-gcc` to compile your own firmware; it is **not** needed to run pre-built `.elf`/`.hex` files. For RP2040 and RP2350 firmware: `arm-none-eabi-gcc`, `cmake` and the [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.x (Linux and macOS; the Windows build leaves Bramble out).
+Building AVR firmware requires `avr-gcc`. The RP2 examples use `arm-none-eabi-gcc`, CMake and the [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.x. Prebuilt firmware runs without either cross-compiler, including on Windows.
 
 ---
 
@@ -53,16 +53,16 @@ See **[WINDOWS.md](WINDOWS.md)** for a step-by-step guide. Short version:
 ```bat
 git clone https://github.com/jklarenbeek/protosim.git
 cd protosim
-git submodule update --init libraries/simavr
-scripts\build-simavr-win.bat   rem builds libsimavr.a
-mingw32-make                   rem compiles protosim → bin\protosim.exe
+git submodule update --init libraries/simavr libraries/bramble
+scripts\build-simavr-win.bat
+mingw32-make
 ```
 
 ### Verify the build
 
 ```
-bin/protosim          # Linux — prints usage and exits
-bin\protosim.exe      # Windows
+bin/protosim --help          # Linux
+bin\protosim.exe --help      # Windows
 ```
 
 ---
@@ -86,10 +86,13 @@ your firmware (.elf / .hex)
         ▼
   virtual UART0
     Linux: PTY at /tmp/simavr-uart0    ← connect picocom / minicom / screen
-    Windows: TCP 127.0.0.1:4000        ← connect PuTTY in Telnet mode
+    Windows: TCP 127.0.0.1:4000        ← use the printed port in PuTTY raw mode
 ```
 
-**Why this beats sampling profilers:** every `avr_run()` call reports the exact cycle count consumed by that one instruction. There is no sample interval and no observer effect. A function called once that takes 2 instructions still appears in the profile with zero error.
+The AVR profiler attributes simulated cycles at instruction boundaries.
+It can show short functions even if they only run once. Symbol ranges,
+interrupts and the emulator's timing model affect attribution. See the
+[measurement limits](documents/optimization-campaign.md#memory-and-runtime-evidence).
 
 **ELF vs HEX:** use `.elf` for anything involving symbol names (named breakpoints, coverage, profiling). `.hex` works for basic simulation but has no symbol table — reports show raw addresses only.
 
@@ -145,10 +148,26 @@ protosim <firmware.elf|.hex|.uf2> [options]
 
 | Flag | Argument | Effect |
 |------|----------|--------|
-| `--uart0-in` | `<string>` | Deterministic literal string injection into UART0 RX at 9600 baud. |
+| `--uart0-in` | `<string>` | Replay literal bytes into UART0 RX. Default spacing is one millisecond. |
+| `--uart0-in-file` | `<file>` | Stream a binary file, including embedded zero bytes. Choose one input source. |
+| `--uart0-baud` | `<baud>` | Pace either input source at ten bits per byte (8N1). |
 | `--uart0-out` | `<file>` | Capture raw UART0 TX directly to a file (bypasses TCP/PTY). |
-| `--exit-on-uart` | `<string>` | Exit simulator successfully (code 0) the moment this exact string is transmitted over UART. |
-| `--wait-tcp` | — | Halt execution at cycle 0 until a TCP client connects. |
+| `--exit-on-uart` | `<string>` | Match a nonempty output marker. An unmet marker at any stop returns a failure status. |
+| `--wait-tcp` | — | Wait for a client before the first step of an interactive run. On Windows this also works with Bramble. |
+
+```sh
+bin/protosim firmware.elf --uart0-in-file packet.bin --uart0-baud 115200 \
+    --uart0-out reply.bin --exit-on-uart 'DONE' --warp --run-ms 250
+```
+
+Replay holds one pending byte when RX is disabled or full and resumes at
+the current stream position after a reset. The selected baud rate controls
+the offered input. Firmware still sets its own UART rate. This mode exercises
+byte streams with flow control, so it cannot reproduce physical overruns.
+With `--soft-uart`, headless I/O uses the simulated pins and the line's own
+frame spacing also applies. Use separate input and output files. An AVR
+crash, a failed capture, or a missing marker returns nonzero. A time or step
+limit alone is a normal stop. Profiling reports are written before the verdict.
 
 ### Reset and reset cause
 
@@ -457,15 +476,16 @@ Use trace to find *when* a variable changes, then switch to `-b` breakpoints to 
 ## RP2040 and RP2350
 
 ```bash
-PICO_SDK_PATH=~/pico-sdk examples/rp2/build.sh       # five examples, for both chips
+PICO_SDK_PATH=~/pico-sdk examples/rp2/build.sh
 bin/protosim examples/rp2/out/rp2040/blink_sleep.elf --pin-log GP25 --pin-duty GP25:1000 --warp --run-ms 3000
-tests/test_bramble.sh                                 # 26 checks
+tests/test_bramble.sh
 ```
 
 - Pins are named `GP0` to `GP29`; `--adc 0:<mV>` to `--adc 3:<mV>` are GP26 to
   GP29, `--adc temp:<mV>` the temperature sensor (12 bits of 3.3 V).
-- UART0 goes to `--uart0-out`, or to a pseudo terminal linked at
-  `/tmp/simavr-uart0`, as on an AVR. A byte leaves when its frame is over, at
+- Interactive UART0 uses `/tmp/simavr-uart0` on Unix or the printed
+  loopback TCP port on [Windows](WINDOWS.md). Use `--uart0-out` for a file.
+  A byte leaves when its frame is over, at
   the baud rate the firmware set (87 us at 115200).
 - The clock is 125 MHz on the RP2040 and 150 MHz on the RP2350 (`-f` changes it).
 - `--warp`: while every core sleeps (WFI, WFE), time jumps to the next alarm,
@@ -477,22 +497,26 @@ tests/test_bramble.sh                                 # 26 checks
   tried in other orders (protoduino's multicore test runs nine).
 - A watchdog reset keeps its reason and scratch registers, as on a chip.
 
-**What protosim fixes in Bramble.** Bramble is pinned as a submodule and left
-unchanged; protosim builds its sources without its `main()` and runs its own
-loop. Where Bramble differs from a chip, the backend restores the chip's
-behaviour (renaming three functions at compile time): core 1 waits for the
-launch sequence after any reset, releasing a spinlock sends no event (so
-`sleep_ms()` sleeps), a core in WFI is woken by interrupts only, the UART
-raises its receive timeout and sends at its baud rate through a FIFO of 32
-bytes, the watchdog counts on the Arm cores and at the RP2040's
-rate, and on the RP2350 the Cortex-M33 obeys IT blocks, fetches code it runs
-from RAM, decodes `ldr.w pc, [pc, #-0]` (the linker's veneer) and finds the
-TIMER0 interrupt registers. Each is a finding (BR01 to BR21) in the report in
-`documents/`.
+**What Protosim fixes in Bramble.** Protosim keeps the pinned submodule
+unchanged and supplies the main loop. Core 1 waits for its launch sequence
+after a reset. Releasing a spinlock sends no event, and only interrupts
+wake a core in WFI. The UART models receive timeouts and a 32-byte TX FIFO.
+The watchdog counts on the Arm cores, including the RP2040's doubled rate.
 
-**The RP2350 is experimental.** The Pico SDK starts and the UART works; timer
-alarms, GPIO outputs and core 1 do not yet (BR16). The RISC-V cores are not
-served. PWM and PIO outputs do not reach the pins in Bramble, so `--pin-log` and
+On the RP2350 the Cortex-M33 obeys IT blocks, fetches code from RAM,
+decodes the linker's `ldr.w pc, [pc, #-0]` veneer, aligns the return
+address after `ldr.w pc, [sp], #4` and finds the TIMER0 interrupt registers.
+The [paired-transfer test](examples/rp2/paired_store/paired_store.c) covers
+large offsets and storing the same register twice with `STRD`, as GCC
+does when clearing two adjacent fields.
+
+**The RP2350 is experimental.** Polled UART, UTF-8 scans and Protoduino
+pipe transfers pass on Linux and Windows under Wine. The RP2350 shell
+reaches its prompt but does not yet answer `ps`. See [orders 08b and
+08c](documents/optimization-campaign.md#rp2350-shell-follow-up)
+for SDK initialization and interrupt delivery. Timer alarms, GPIO outputs
+and core 1 remain open (BR16). The RISC-V cores are unsupported. PWM and
+PIO outputs do not reach the pins in Bramble, so `--pin-log` and
 `--pin-duty` see only pins driven by SIO (BR06).
 
 ---
@@ -504,7 +528,7 @@ The simulated UART0 is bridged to your host:
 | Platform | Connection |
 |----------|-----------|
 | Linux / macOS | PTY at `/tmp/simavr-uart0` — use `picocom -b 9600 /tmp/simavr-uart0` |
-| Windows | TCP `127.0.0.1:4000` — use `putty.exe -telnet 127.0.0.1 4000` |
+| Windows | TCP `127.0.0.1:4000` by default. Use `putty.exe -raw 127.0.0.1 4000` with the printed port. |
 
 The bridge starts automatically when protosim launches. Your firmware's `uart_tx()` writes flow there in real time; anything you type there becomes data available to `uart_rx()`.
 

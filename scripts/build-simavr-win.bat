@@ -11,7 +11,7 @@ set "UCRT64_BIN=%MSYS2_ROOT%\ucrt64\bin"
 set "PATH=%UCRT64_BIN%;%PATH%"
 
 :: Ensure gcc is found
-where gcc >nul 2>nul
+gcc --version >nul 2>nul
 if %errorlevel% neq 0 (
     echo [ERROR] gcc not found in %UCRT64_BIN%.
     echo Please ensure MSYS2 ucrt64 gcc is installed via: pacman -S mingw-w64-ucrt-x86_64-gcc

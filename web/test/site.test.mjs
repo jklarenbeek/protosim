@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { availableRecipes, commandFor, filterFlags, flags, initialState, selectTarget, targets } from '../src/model.mjs';
+import { availableRecipes, commandFor, filterFlags, flags, initialState, selectTarget, setups, targets } from '../src/model.mjs';
 import { verifyJarenSources } from '../build.mjs';
 import { collectDocuments, resolveDocumentLink, reportPage } from '../docs.mjs';
 import { filterDocuments, libraryState } from '../src/docs-library.mjs';
@@ -34,6 +34,14 @@ test('changing targets replaces an incompatible task, and preserves compatible t
   assert.equal(selectTarget({ ...initialState, recipe: 'pins' }, 'rp2040').recipe, 'pins');
   assert.equal(selectTarget({ ...initialState, target: 'rp2040', recipe: 'multicore' }, 'rp2350').recipe, 'serial');
   assert.deepEqual(selectTarget(initialState, 'unknown'), initialState);
+});
+
+test('Windows setup builds both backends and lists UART replay and TCP', () => {
+  assert.match(setups.windows.command, /libraries\/simavr libraries\/bramble/);
+  assert.match(setups.windows.command, /mingw32-make BRAMBLE=1/);
+  for (const target of ['rp2040', 'rp2350']) assert.match(targets[target].note, /Windows/);
+  for (const flag of ['--uart0-in-file', '--uart0-baud']) assert.equal(filterFlags(flag, 'I/O')[0][3], 'Shared');
+  assert.match(filterFlags('--wait-tcp', 'I/O')[0][3], /RP2/);
 });
 
 test('reference search combines text and category and supports empty results', () => {

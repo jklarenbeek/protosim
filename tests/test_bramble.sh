@@ -43,6 +43,14 @@ log_has echo "an Arm ELF file runs on Bramble, as an RP2040 at 125 MHz" "[BRAMBL
 has echo "the firmware speaks on UART0" "uart_echo: ready"
 has echo "what --uart0-in sends arrives, and the answer comes back" "> HELLO PICO"
 
+printf 'file replay\r' > "$TMP/input"
+run replay "$O/uart_echo.elf" --uart0-in-file "$TMP/input" --uart0-baud 115200 --exit-on-uart "> FILE REPLAY" --run-ms 100
+if [ "$(cat "$TMP/replay.rc")" = 0 ] && grep -qF '> FILE REPLAY' "$TMP/replay.uart"; then
+  pass "paced file replay reaches RX and the UART marker ends the run"
+else
+  fail "paced UART file replay"
+fi
+
 header "RP2040: UART0 on a pseudo terminal"
 rm -f /tmp/simavr-uart0
 "$SIM" "$O/uart_echo.elf" > "$TMP/pty.log" 2>&1 & SIMPID=$!
@@ -115,6 +123,16 @@ if [ -f "$R/uart_echo.elf" ]; then
   run r50 "$R/uart_echo.elf" --uart0-in $'hi there\r' --run-ms 100
   log_has r50 "an RP2350 image is known by its IMAGE_DEF block" "[BRAMBLE] RP2350, Cortex-M33 at 150 MHz"
   has r50 "the Pico SDK starts and the UART echoes (IT blocks, RAM code and veneers fixed here)" "> HI THERE"
+  run thumb "$R/thumb_return.elf" --exit-on-uart "thumb return 42" --run-ms 100
+  has thumb "LDR.W to PC resumes at the aligned Thumb address" "thumb return 42"
+  run pairs "$R/paired_store.elf" --exit-on-uart "paired stores ok" --run-ms 100
+  if [ "$(cat "$TMP/pairs.rc")" = 0 ] && grep -qF "paired stores ok" "$TMP/pairs.uart"; then
+    pass "paired M33 transfers preserve adjacent memory, IT conditions and writeback"
+  else
+    fail "RP2350 paired transfers"
+    tail -5 "$TMP/pairs.log"
+    cat "$TMP/pairs.uart"
+  fi
 fi
 
 printf '\n%d passed, %d failed\n' $PASS $FAIL

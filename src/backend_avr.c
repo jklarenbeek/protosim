@@ -189,6 +189,8 @@ static void fix_interrupt_flags(avr_t *a) {
   }
 }
 
+static void profile_reset(avr_t *a) { finalize_call_stack(reset_total_cycles(a)); }
+
 static void avr_start(const char *filename) {
   /* ── Load firmware ───────────────────────────────────────── */
   is_hex = (strstr(filename, ".hex") != NULL);
@@ -247,6 +249,8 @@ static void avr_start(const char *filename) {
     avr->pc = hex_base;
     avr->codeend = hex_base + hex_size;
   } else {
+    /* avr_load_firmware consumes the chunks, including their extents. */
+    if (opt_coverage || opt_profile || opt_callgraph) build_func_table(&f, avr->flashend);
     load_firmware_whole(avr, &f);
     if (avr->codeend == 0 || avr->codeend == avr->flashend) {
       uint32_t old_codeend = avr->codeend;
@@ -365,8 +369,8 @@ static void avr_prepare(void) {
 
   /* ── Build profiling tables ───────────────────────────────── */
   if (opt_coverage || opt_profile || opt_callgraph) {
-    if (!is_hex) build_func_table(&f, avr->flashend);
     profiling_alloc(avr->flashend);
+    if (opt_profile || opt_callgraph) reset_add_hook(profile_reset);
   }
 }
 
@@ -444,7 +448,10 @@ static int avr_step(long steps, sim_cycles_t *asleep) {
   /* a sleeping part moves straight to its next event */
   *asleep = (state == cpu_Sleeping && avr->cycle > pre_cycle) ? avr->cycle - pre_cycle : 0;
 
-  if (opt_coverage || opt_profile || opt_callgraph) profiling_step(pre_pc, pre_cycle, avr->pc, avr->cycle);
+  if ((opt_coverage || opt_profile || opt_callgraph) && avr->cycle >= pre_cycle) {
+    uint64_t now = reset_total_cycles(avr);
+    profiling_step(pre_pc, now - (avr->cycle - pre_cycle), avr->pc, now);
+  }
 
   if (state == cpu_Done || state == cpu_Crashed) {
     printf("[DBG] CPU %s at PC=0x%04x after %ld steps\n", state == cpu_Done ? "DONE" : "CRASHED", avr->pc, steps);
@@ -484,13 +491,17 @@ static void avr_at_max_steps(void) {
 static void avr_report(void) {
   /* ── Profiling reports ───────────────────────────────────── */
   if (opt_coverage || opt_profile || opt_callgraph) {
-    finalize_call_stack(avr->cycle);
+    uint64_t total = reset_total_cycles(avr);
+    finalize_call_stack(total);
     FILE *pout = stdout;
-    if (opt_profile_out) pout = fopen(opt_profile_out, "w");
+    if (opt_profile_out && !(pout = fopen(opt_profile_out, "w"))) {
+      perror(opt_profile_out);
+      exit(1);
+    }
 
-    if (opt_coverage) report_coverage(pout, avr->cycle, freq);
-    if (opt_profile) report_profile(pout, avr->cycle, freq);
-    if (opt_callgraph) report_callgraph(pout, avr->cycle, freq);
+    if (opt_coverage) report_coverage(pout, total, freq);
+    if (opt_profile) report_profile(pout, total, freq);
+    if (opt_callgraph) report_callgraph(pout, total, freq);
 
     if (pout && pout != stdout) fclose(pout);
   }
@@ -566,8 +577,10 @@ static void avr_timer(sim_cycles_t in, sim_timer_fn fn, void *param) {
 #define MAX_SIM_RESET_HOOKS 8
 static void (*sim_reset_hooks[MAX_SIM_RESET_HOOKS])(void);
 static int n_sim_reset_hooks;
+static uint8_t uart_ready[4];
 
 static void reset_call(avr_t *a) {
+  memset(uart_ready, 0, sizeof(uart_ready));
   for (int i = 0; i < n_sim_reset_hooks; i++) sim_reset_hooks[i]();
 }
 
@@ -631,9 +644,21 @@ static int avr_analog(int channel, uint32_t mv) {
 }
 
 static int avr_uart_send(int uart, uint8_t byte) {
+  if ((unsigned)uart >= sizeof(uart_ready) || !uart_ready[uart]) return 0;
   avr_irq_t *rx_irq = avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0' + uart), UART_IRQ_INPUT);
-  if (rx_irq) avr_raise_irq(rx_irq, byte);
+  if (!rx_irq) return 0;
+  avr_raise_irq(rx_irq, byte);
   return 1;
+}
+
+/* simavr signals XON when RX is enabled or the input FIFO drains, and
+   XOFF on disable or a full FIFO. Raising INPUT while off loses the byte. */
+static void uart_xon(struct avr_irq_t *irq, uint32_t value, void *param) {
+  if (value) uart_ready[(uintptr_t)param] = 1;
+}
+
+static void uart_xoff(struct avr_irq_t *irq, uint32_t value, void *param) {
+  if (value) uart_ready[(uintptr_t)param] = 0;
 }
 
 static void (*listeners[4])(uint8_t byte);
@@ -643,6 +668,7 @@ static void uart_out_call(struct avr_irq_t *irq, uint32_t value, void *param) {
 }
 
 static void avr_uart_listen(int uart, void (*fn)(uint8_t byte)) {
+  if ((unsigned)uart >= sizeof(uart_ready)) return;
   uint32_t flags = 0;
   avr_ioctl(avr, AVR_IOCTL_UART_GET_FLAGS('0' + uart), &flags);
   flags &= ~AVR_UART_FLAG_STDIO;
@@ -652,6 +678,10 @@ static void avr_uart_listen(int uart, void (*fn)(uint8_t byte)) {
   if (tx) {
     listeners[uart] = fn;
     avr_irq_register_notify(tx, uart_out_call, (void *)(uintptr_t)uart);
+    avr_irq_t *xon = avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0' + uart), UART_IRQ_OUT_XON);
+    avr_irq_t *xoff = avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0' + uart), UART_IRQ_OUT_XOFF);
+    if (xon) avr_irq_register_notify(xon, uart_xon, (void *)(uintptr_t)uart);
+    if (xoff) avr_irq_register_notify(xoff, uart_xoff, (void *)(uintptr_t)uart);
   }
 }
 

@@ -98,6 +98,7 @@ extern const sim_backend_t sim_backend_bramble;
 /* shared options the backends read */
 extern int verbose;
 extern int opt_warp;
+extern int opt_wait_tcp;
 extern double opt_run_ms;
 
 static inline double sim_now_ms(void) { return (double)sim->now() * 1000.0 / sim->hz(); }

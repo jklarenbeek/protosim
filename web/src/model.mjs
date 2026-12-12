@@ -2,8 +2,8 @@ export const repo = 'https://github.com/jklarenbeek/protosim';
 export const protoduino = 'https://github.com/jklarenbeek/protoduino';
 export const targets = {
   avr: { name: 'AVR', chip: 'ATmega328P', clock: '16 MHz', engine: 'simavr', file: '.elf / .hex', pin: 'PB5', note: 'ATmega & ATtiny · native on Linux, macOS and Windows' },
-  rp2040: { name: 'RP2040', chip: 'RP2040', clock: '125 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'GP25', note: 'Arm Cortex-M0+ · Linux and macOS · two cores' },
-  rp2350: { name: 'RP2350', chip: 'RP2350', clock: '150 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'UART', note: 'Experimental Arm support · startup and UART · Linux and macOS' },
+  rp2040: { name: 'RP2040', chip: 'RP2040', clock: '125 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'GP25', note: 'Arm Cortex-M0+ · two cores · Linux, macOS and Windows' },
+  rp2350: { name: 'RP2350', chip: 'RP2350', clock: '150 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'UART', note: 'Experimental Arm support · startup and UART · Linux, macOS and Windows' },
 };
 export const recipes = {
   profile: { label: 'Profile & cover', targets: ['avr'], description: 'Find hot functions, follow calls and inspect executed flash words. Use an ELF with symbols; the reports have documented limits around interrupts, resets and large flash.', flags: ['--profile', '--callgraph', '--coverage', '--profile-out report.txt'] },
@@ -27,7 +27,7 @@ export function commandFor(target, recipe) {
 export const setups = {
   linux: { label: 'Linux', shell: 'BASH', note: 'Requires GCC, make, Git, libelf and zlib development headers. Add avr-gcc / avr-libc to compile AVR firmware. The onboarding guide covers Ubuntu and Fedora.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'onboarding.html' },
   macos: { label: 'macOS', shell: 'SHELL', note: 'Install the C build tools, make, Git, libelf and AVR toolchain first. Bramble is included when its submodule is present; see the guide for the source build.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'guide.html' },
-  windows: { label: 'Windows', shell: 'POWERSHELL', note: 'Native Windows supports AVR. Install MSYS2 UCRT64 first; the setup script prepares its packages and builds protosim.exe. For RP targets, use a Linux build; the Windows guide discusses WSL.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\n.\\scripts\\setup-windows-env.ps1', guide: 'windows.html' },
+  windows: { label: 'Windows', shell: 'POWERSHELL', note: 'Install Git and the MSYS2 UCRT64 tools in the Windows guide. Add the UCRT64 bin directory to PATH. The combined AVR and RP2 build has been tested under Wine.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble\n.\\scripts\\build-simavr-win.bat\nmingw32-make BRAMBLE=1\n.\\bin\\protosim.exe --help', guide: 'windows.html' },
 };
 export const initialState = { target: 'avr', recipe: 'profile', os: 'linux', example: 'profile', query: '', category: 'All', menu: false, paused: false, copied: '' };
 export const examples = {
@@ -53,10 +53,12 @@ export const flags = [
   ['--callgraph', '', 'Profiling', 'AVR · ELF', 'Show call edges, cycle costs and a hot path. Also enables profiling.'],
   ['--coverage', '', 'Profiling', 'AVR · ELF', 'Report executed flash words per function; requires symbols for names.'],
   ['--profile-out', 'file', 'Profiling', 'AVR · ELF', 'Write profiling reports to a file.'],
-  ['--uart0-in', 'text', 'I/O', 'Shared', 'Inject literal text into UART0 RX. Not a binary file transport.'],
+  ['--uart0-in', 'text', 'I/O', 'Shared', 'Replay literal text into UART0 RX.'],
+  ['--uart0-in-file', 'file', 'I/O', 'Shared', 'Replay raw bytes, including zero bytes, from a file. Choose one input source.'],
+  ['--uart0-baud', 'baud', 'I/O', 'Shared', 'Pace input as 8N1 frames. Defaults to one byte per millisecond.'],
   ['--uart0-out', 'file', 'I/O', 'Shared', 'Capture UART0 TX directly to a file.'],
-  ['--exit-on-uart', 'text', 'I/O', 'Shared', 'End successfully when the firmware transmits the requested string.'],
-  ['--wait-tcp', '', 'I/O', 'Windows · AVR', 'Wait for a TCP client before execution starts.'],
+  ['--exit-on-uart', 'text', 'I/O', 'Shared', 'Stop at the requested string. The run fails if the marker never arrives.'],
+  ['--wait-tcp', '', 'I/O', 'Windows · AVR and RP2', 'Wait for a loopback TCP client before interactive execution starts.'],
   ['--pin-set', 'pin:0|1[@ms]', 'I/O', 'Shared', 'Set an input level immediately or at a simulated time.'],
   ['--pin-wave', 'pin:period[:from[:to]]', 'I/O', 'Shared', 'Schedule a square wave on an input pin. Times are milliseconds.'],
   ['--pin-pull', 'pin:0|1', 'I/O', 'Shared', 'Give an open-drain pin an external pull level.'],

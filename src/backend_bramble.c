@@ -98,7 +98,10 @@ static int bramble_arg(int *ip, int argc, char **argv) {
 
 static int bramble_supports(const char *option) {
   /* no supply measurement, and UARTs in place of a line on two pins */
-  return strcmp(option, "--soft-uart") && strcmp(option, "--vcc") && strcmp(option, "--wait-tcp");
+#ifndef _WIN32
+  if (!strcmp(option, "--wait-tcp")) return 0;
+#endif
+  return strcmp(option, "--soft-uart") && strcmp(option, "--vcc");
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -537,7 +540,8 @@ static void bramble_prepare(void) { last_levels = pin_levels() & watched_mask; }
 
 static void bramble_bridge(void) {
   headless = 0;
-  if (pty_line_open('0') == 0) pty_uart = 0;
+  if (pty_line_open('0') < 0) exit(1);
+  pty_uart = 0;
 }
 
 static void bramble_launch(void) {}
@@ -674,6 +678,12 @@ static void m33_step_core(int c) {
   } else {
     cpu_step();
   }
+  /* Bramble's Thumb-2 LDR.W writes the raw word to PC. For a return
+     such as ldr.w pc, [sp], #4, bit 0 selects Thumb and is not part of
+     the fetch address. Leave exception-return tokens alone. */
+  if ((cpu.r[15] & 1u) && cpu.r[15] < 0xff000000u &&
+      (hw & 0xff70u) == 0xf850u && (fetch16(pc + 2) >> 12) == 15u)
+    cpu.r[15] &= ~1u;
   cpu_unbind_core_context(c, &ctx);
 }
 

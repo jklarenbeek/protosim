@@ -10,7 +10,7 @@ You are an AI assistant helping a user develop, debug, profile, or test AVR firm
 ## 1. Operating System Context
 Always determine the host OS before executing commands:
 - **Linux/macOS**: Executable is `bin/protosim`. Virtual UART is exposed as a PTY at `/tmp/simavr-uart0`.
-- **Windows**: Executable is `bin\protosim.exe`. Virtual UART is exposed as a TCP server at `127.0.0.1:4000`.
+- **Windows** uses `bin\protosim.exe`. Read the loopback TCP port from the startup message.
 
 You can assume the protosim executable is already compiled and ready to use in the repository and in the PATH.
 
@@ -55,17 +55,18 @@ bin/protosim app.elf --profile --callgraph --coverage --max-steps 1000000 --prof
 ### Serial UART Interaction
 If the firmware reads from or writes to `uart_rx()`/`uart_tx()`, `protosim` bridges this to the host:
 - **Linux PTY**: You can provide stimuli by writing to `/tmp/simavr-uart0` (e.g., with Python scripts, echo, or picocom).
-- **Windows TCP**: You can connect to `127.0.0.1:4000` via TCP. If doing this programmatically, use the `--wait-tcp` flag to prevent the simulator from starting until your socket explicitly connects!
+- **Windows TCP** uses the printed port on `127.0.0.1`. Add `--wait-tcp` to connect before the first instruction.
 
 #### Deterministic Testing (Headless UART)
 Instead of dealing with asynchronous PTYs or TCP sockets, you can instruct `protosim` to handle I/O deterministically within the main simulation loop:
-- `--uart0-in <string>`: Inject a literal string into the firmware's UART RX register.
+- `--uart0-in <string>` replays a literal string. Use `--uart0-in-file <path>` for binary input.
+- `--uart0-baud <baud>` sets the input rate in 8N1 frames. The default is one byte per millisecond.
 - `--uart0-out <file>`: Capture all UART TX output to a file.
-- `--exit-on-uart <string>`: Halt and exit successfully (code `0`) the moment the firmware outputs this string over TX.
+- `--exit-on-uart <string>` waits for a TX marker. A run that ends without it returns a nonzero exit status.
 
 Example Deterministic Test:
 ```bash
-bin/protosim app.elf --uart0-in "hello\n" --uart0-out out.txt --exit-on-uart "SUCCESS" --max-steps 10000000
+bin/protosim app.elf --uart0-in $'hello\n' --uart0-out out.txt --exit-on-uart "SUCCESS" --max-steps 10000000
 ```
 This is the **preferred approach** for LLMs to build self-verifying test scripts without complex asynchronous Python subprocesses.
 
@@ -96,7 +97,8 @@ Example: a watchdog chip whose heartbeat input stops after 6 s must pull its res
 bin/protosim keeper.elf -m attiny85 -f 8000000 --warp --pin-pull B3:1 --pin-log B3 --vcc 5000 --pin-wave B2:200:0:6000 --run-ms 15000
 ```
 
-### RP2040 and RP2350 (Bramble backend; Linux and macOS)
+### RP2040 and RP2350 on Linux, macOS and Windows
+Check `--help` for Bramble. Follow [Windows setup](WINDOWS.md) to enable it with MinGW. Interactive UART uses TCP on Windows and a PTY on Unix.
 protosim picks the target from the file: an Arm `.elf` or a `.uf2` runs on Bramble, an AVR `.elf` or a `.hex` on simavr (`--target avr|rp2040|rp2350` to choose).
 - Build with the Pico SDK 2.x (`arm-none-eabi-gcc`, `cmake`); `examples/rp2/build.sh` shows how. Without picotool the SDK makes `.elf` files, which run as they are.
 - Shared options work: `--uart0-in/out`, `--exit-on-uart`, the PTY at `/tmp/simavr-uart0`, `--pin-set/wave/pull/log/duty`, `--adc`, `--warp`, `--run-ms`, `--max-steps` (prints the PC of both cores), `[SLEEP]`.

@@ -16,9 +16,6 @@
 #define MAX_CG_EDGES 4096
 #define MAX_CALL_DEPTH 128
 
-/* ATmega328P: 32 KB flash = 16 K words.  One entry per flash word. */
-#define FLASH_WORDS_MAX (32768 / 2)
-
 /* ═══════════════════════════════════════════════════════════════
    Globals (declared extern for modules)
    ═══════════════════════════════════════════════════════════════ */

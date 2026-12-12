@@ -105,7 +105,7 @@ function targetMatrix() {
     ['Pins, ADC & sleep', 'Supported¹', 'Supported¹', 'Limited²'],
     ['Debug, profile & cover', 'AVR tools³', 'Unavailable', 'Unavailable'],
     ['Two-core stepping', 'Not applicable', 'Supported', 'Not working yet'],
-    ['Native platforms', 'Linux · macOS · Windows', 'Linux · macOS', 'Linux · macOS'],
+    ['Host builds', 'Linux · macOS · Windows', 'Linux · macOS · Windows⁴', 'Linux · macOS · Windows⁴'],
   ];
   return el('section', { id: 'targets', class: 'section targets-section' }, el('div', { class: 'wrap' },
     el('div', { class: 'section-heading' }, el('div', {}, label('KNOW YOUR TARGET'), el('h2', {}, 'One workbench.', el('br'), 'Different silicon.')), el('p', {}, 'Protosim chooses an emulator from your firmware, or you choose it with --target. Capabilities follow the backend.')),
@@ -116,7 +116,8 @@ function targetMatrix() {
     el('div', { class: 'matrix-notes' },
       el('p', {}, '¹ Models have limits: simavr does not distinguish all sleep modes; ATtiny timer 1 PWM is not visible at the pin. RP pin observations see SIO, not PWM or PIO.'),
       el('p', {}, '² RP2350 runs startup and UART. Timer alarms, GPIO outputs and core 1 are not working yet. RISC-V images are refused.'),
-      el('p', {}, '³ Named reports need ELF symbols. Profiling has known limits for interrupts, resets and flash above 32 KiB. ', textLink('./report.html', 'Read the technical findings.')))));
+      el('p', {}, '³ Named reports need ELF symbols. Interrupt attribution and symbol table limits can affect the results. ', textLink('./optimization.html', 'See measurements and limits.')),
+      el('p', {}, '⁴ The Windows RP2 executable passed simulation tests under Wine. ', textLink('./windows.html', 'Build and test on Windows.')))));
 }
 
 function commandBuilder(state) {
@@ -164,7 +165,7 @@ function reference(state) {
 }
 
 function documents() {
-  const docs = [['guide.html', 'The complete guide', 'CLI capabilities, real output, supported targets and troubleshooting.', 'REFERENCE'], ['onboarding.html', 'Start from the beginning', 'Toolchains, dependencies and a first firmware project.', 'ONBOARDING'], ['windows.html', 'Windows setup', 'MSYS2 UCRT64, native AVR builds and the TCP serial bridge.', 'PLATFORM'], ['report.html', 'Inside the engineering', 'The technical report: evidence, known limits and future design.', 'DEEP DIVE']];
+  const docs = [['guide.html', 'The complete guide', 'CLI capabilities, real output, supported targets and troubleshooting.', 'REFERENCE'], ['onboarding.html', 'Start from the beginning', 'Toolchains, dependencies and a first firmware project.', 'ONBOARDING'], ['windows.html', 'Windows setup', 'Build for AVR and RP2 with MSYS2 UCRT64 and connect over TCP.', 'PLATFORM'], ['report.html', 'Inside the engineering', 'The technical report: evidence, known limits and future design.', 'DEEP DIVE']];
   return el('section', { id: 'docs', class: 'section wrap docs-section' }, label('GO A LITTLE DEEPER'), el('h2', {}, 'Built to be understood.'),
     el('p', { class: 'doc-lede' }, 'The guides, APIs and examples from Protosim and Protoduino, together in one ', textLink('./docs.html', 'searchable documentation library', { class: 'underlined' }), '.'),
     el('div', { class: 'doc-links' }, docs.map(([href, title, description, kind]) => textLink(`./${href}`, [el('span', { class: 'eyebrow' }, kind), el('h3', {}, title), el('p', {}, description), el('span', { class: 'doc-link-label' }, 'Read the document')], { key: href, class: 'doc-link' }))),

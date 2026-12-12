@@ -42,7 +42,7 @@ int opt_callgraph = 0;
 const char *opt_profile_out = NULL;
 
 static uint8_t *coverage_map = NULL;
-static uint64_t *pc_cycles = NULL;
+static uint32_t flash_words;
 static func_profile_t func_table[MAX_FUNCTIONS];
 int n_funcs = 0;
 static cg_edge_t cg_edges[MAX_CG_EDGES];
@@ -55,16 +55,32 @@ static int call_depth = 0;
    ═══════════════════════════════════════════════════════════════ */
 
 static int pc_to_func(uint32_t pc) {
-  for (int i = 0; i < n_funcs; i++)
-    if (pc >= func_table[i].start && pc < func_table[i].end)
-      return i;
-  return -1;
+  /* Most steps stay in the same function. On a miss, binary search
+     the sorted table for the last start at or below pc. */
+  static int last = -1;
+  if (last >= 0 && pc >= func_table[last].start && pc < func_table[last].end)
+    return last;
+  int lo = 0, hi = n_funcs;
+  while (lo < hi) {
+    int mid = lo + (hi - lo) / 2;
+    if (func_table[mid].start <= pc) lo = mid + 1;
+    else hi = mid;
+  }
+  if (!lo || pc >= func_table[lo - 1].end) return -1;
+  last = lo - 1;
+  return last;
 }
 
 static int cmp_sym_addr(const void *a, const void *b) {
   const avr_symbol_t *sa = *(const avr_symbol_t **)a;
   const avr_symbol_t *sb = *(const avr_symbol_t **)b;
-  return (sa->addr > sb->addr) - (sa->addr < sb->addr);
+  if (sa->addr != sb->addr) return sa->addr > sb->addr ? 1 : -1;
+  /* Retain the interrupt table name and prefer sized symbols over
+     linker labels when the same byte has several names. */
+  int va = !strcmp(sa->symbol, "__vectors"), vb = !strcmp(sb->symbol, "__vectors");
+  if (va != vb) return vb - va;
+  if (sa->size != sb->size) return sa->size > sb->size ? -1 : 1;
+  return strcmp(sa->symbol, sb->symbol);
 }
 
 static int cmp_func_self_desc(const void *a, const void *b) {
@@ -101,50 +117,40 @@ void build_func_table(elf_firmware_t *f, uint32_t flashend) {
     uint32_t addr = sorted[i]->addr;
     const char *name = sorted[i]->symbol;
 
-    if (!name || !name[0])
+    if (!*name || *name == '.' || *name == '$' || addr >= flashend || (addr & 1u))
       continue;
-    if (addr >= flashend)
-      continue; /* data/bss, not text  */
-    if (name[0] == '.' || name[0] == '$')
-      continue; /* internal */
+    if (n_funcs && func_table[n_funcs - 1].start == addr) continue;
 
-    func_profile_t *fp = &func_table[n_funcs++];
-    strncpy(fp->name, name, sizeof(fp->name) - 1);
-    fp->start = addr;
-    fp->total_cycles = 0;
-    fp->call_count = 0;
-    fp->self_cycles = 0;
-
-    /* Extent = up to next symbol in flash */
-    uint32_t next = flashend;
-    for (int j = i + 1; j < (int)f->symbolcount; j++) {
-      if (sorted[j]->addr > addr && sorted[j]->addr < flashend) {
-        next = sorted[j]->addr;
+    /* Only count words actually present in a flash segment. A sparse
+       ELF can leave a large gap between the kernel and a high section. */
+    uint32_t end = 0;
+    for (const fw_chunk_t *c = f->chunks; c; c = c->next) {
+      if ((c->type == FLASH || c->type == UNKNOWN) && addr >= c->addr && addr - c->addr < c->size) {
+        end = c->size > flashend - c->addr ? flashend + 1 : c->addr + c->size;
         break;
       }
     }
-    fp->end = next;
+    if (!end) continue;
+    if (n_funcs && func_table[n_funcs - 1].end > addr)
+      func_table[n_funcs - 1].end = addr;
+    func_profile_t *fp = &func_table[n_funcs++];
+    strncpy(fp->name, name, sizeof(fp->name) - 1);
+    fp->start = addr;
+    fp->end = end;
+    fp->total_cycles = 0;
+    fp->call_count = 0;
+    fp->self_cycles = 0;
   }
   free(sorted);
 }
 
 void profiling_alloc(uint32_t flashend) {
-  uint32_t words = (flashend + 1) / 2;
-  if (words > FLASH_WORDS_MAX)
-    words = FLASH_WORDS_MAX;
-
+  flash_words = (flashend >> 1) + 1;
   if (opt_coverage) {
-    coverage_map = calloc(words, 1);
+    coverage_map = calloc((flash_words + 7) / 8, 1);
     if (!coverage_map) {
-      fprintf(stderr, "WARN: coverage_map alloc failed\n");
-      opt_coverage = 0;
-    }
-  }
-  if (opt_profile) {
-    pc_cycles = calloc(words, sizeof(uint64_t));
-    if (!pc_cycles) {
-      fprintf(stderr, "WARN: pc_cycles alloc failed\n");
-      opt_profile = 0;
+      fprintf(stderr, "ERROR: coverage allocation failed\n");
+      exit(1);
     }
   }
 }
@@ -154,22 +160,20 @@ void profiling_step(uint32_t pre_pc, uint64_t pre_cycle,
   uint64_t elapsed = post_cycle - pre_cycle;
   uint32_t word_idx = pre_pc >> 1;
 
-  /* Coverage: mark word executed */
-  if (opt_coverage && coverage_map && word_idx < FLASH_WORDS_MAX)
-    coverage_map[word_idx] = 1;
+  if (word_idx >= flash_words || pre_pc >= avr->flashend) return;
+  if (coverage_map)
+    coverage_map[word_idx >> 3] |= (uint8_t)(1u << (word_idx & 7));
 
-  /* Flat profile: accumulate cycles at this word */
-  if (opt_profile && pc_cycles && word_idx < FLASH_WORDS_MAX)
-    pc_cycles[word_idx] += elapsed;
+  if (!opt_callgraph && !opt_profile) return;
 
-  /* Call graph: detect CALL and RET instructions */
-  if (!opt_callgraph && !opt_profile)
-    return;
-
+  /* Account at the symbol we already need for the call graph. This
+     avoids an eight-byte counter for every flash word, and charges
+     a cycle only once when an ELF has aliases at the same address. */
+  int current = pc_to_func(pre_pc);
+  if (opt_profile && current >= 0) func_table[current].self_cycles += elapsed;
   uint16_t opcode = flash_read16(avr, pre_pc);
   int callee_fi = pc_to_func(post_pc);
-  int caller_fi = (call_depth > 0) ? (int)call_stack[call_depth - 1].func_idx
-                                   : pc_to_func(pre_pc);
+  int caller_fi = call_depth ? (int)call_stack[call_depth - 1].func_idx : current;
 
   if (is_any_call(opcode)) {
     /* post_pc is the callee's entry point */
@@ -216,7 +220,7 @@ void profiling_step(uint32_t pre_pc, uint64_t pre_cycle,
         edge->total_cycles += frame_cycles;
       }
     }
-  } else if (callee_fi != pc_to_func(pre_pc)) {
+  } else if (callee_fi != current) {
     /* We changed functions without a CALL or RET */
     if (callee_fi >= 0 &&
         strcmp(func_table[callee_fi].name, "__vectors") == 0) {
@@ -274,21 +278,6 @@ void finalize_call_stack(uint64_t post_cycle) {
   }
 }
 
-void finalize_self_cycles(void) {
-  if (!pc_cycles)
-    return;
-  for (int fi = 0; fi < n_funcs; fi++) {
-    func_profile_t *fp = &func_table[fi];
-    uint64_t self = 0;
-    for (uint32_t pc = fp->start; pc < fp->end; pc += 2) {
-      uint32_t wi = pc >> 1;
-      if (wi < FLASH_WORDS_MAX)
-        self += pc_cycles[wi];
-    }
-    fp->self_cycles = self;
-  }
-}
-
 void report_coverage(FILE *out, uint64_t total_cycles, uint32_t freq) {
   fprintf(out,
           "\n[COV] ════════════════════════════════════════════════════════\n"
@@ -312,10 +301,10 @@ void report_coverage(FILE *out, uint64_t total_cycles, uint32_t freq) {
     uint32_t fwords = 0, fhit = 0;
     for (uint32_t pc = fp->start; pc < fp->end; pc += 2) {
       uint32_t wi = pc >> 1;
-      if (wi >= FLASH_WORDS_MAX)
+      if (wi >= flash_words)
         break;
       fwords++;
-      if (coverage_map[wi])
+      if (coverage_map[wi >> 3] & (1u << (wi & 7)))
         fhit++;
     }
     if (fwords == 0)
@@ -356,12 +345,10 @@ void report_profile(FILE *out, uint64_t total_cycles, uint32_t freq) {
       "[PROF] "
       "═══════════════════════════════════════════════════════════════════\n");
 
-  if (!pc_cycles || n_funcs == 0) {
+  if (!opt_profile || n_funcs == 0) {
     fprintf(out, "[PROF]  (no data — requires --profile with an ELF input)\n");
     return;
   }
-
-  finalize_self_cycles();
 
   func_profile_t sorted[MAX_FUNCTIONS];
   int n = n_funcs;

@@ -13,7 +13,8 @@ for chip in ${@:-rp2040 rp2350}; do
     *) echo "unknown chip $chip"; exit 2 ;;
   esac
   b="$HERE/out/build-$chip"; mkdir -p "$b"
-  cmake -S "$HERE" -B "$b" -DPICO_BOARD=$board -DPICO_PLATFORM=$platform > "$b/configure.log" 2>&1 || { tail -20 "$b/configure.log"; exit 1; }
+  # ELF-only builds need no picotool download for RP2350 disassembly.
+  cmake -S "$HERE" -B "$b" -DPICO_BOARD=$board -DPICO_PLATFORM=$platform -DPICO_NO_COPRO_DIS=1 > "$b/configure.log" 2>&1 || { tail -20 "$b/configure.log"; exit 1; }
   make -C "$b" -j"$(nproc 2>/dev/null || echo 4)" > "$b/build.log" 2>&1 || { tail -20 "$b/build.log"; exit 1; }
   mkdir -p "$HERE/out/$chip"; cp "$b"/*.elf "$HERE/out/$chip/"
   for f in "$b"/*.uf2; do [ -f "$f" ] && cp "$f" "$HERE/out/$chip/"; done
