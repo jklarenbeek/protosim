@@ -16,7 +16,7 @@ export const repositories = {
 const descriptions = {
   'Protosim:README.md': ['guide.html', 'The complete Protosim guide', 'Guides', 'Build, run and inspect firmware. Targets, CLI flags, debugging, profiling and worked examples.'],
   'Protosim:ONBOARD.md': ['onboarding.html', 'Your first simulation', 'Guides', 'From a fresh machine to the toolchain, a firmware project and its first run.'],
-  'Protosim:WINDOWS.md': ['windows.html', 'Protosim on Windows', 'Guides', 'MSYS2 UCRT64 builds for AVR and RP2, TCP serial connections and Wine tests.'],
+  'Protosim:WINDOWS.md': ['windows.html', 'Protosim on Windows', 'Guides', 'MSYS2 UCRT64 builds for AVR and RP2, TCP serial connections, native Windows Server checks and Wine tests.'],
   'Protosim:documents/optimization-campaign.md': ['optimization.html', 'Protosim optimization campaign', 'Engineering', 'Current measurements, test commands, Windows support and remaining work from the technical report.'],
   'Protosim:SKILL.md': ['agents.html', 'Working with a coding agent', 'Guides', 'Instructions for bounded CLI simulation, debugging, profiling and UART experiments.'],
   'Protosim:documents/checks/README.md': ['checks.html', 'Technical report checks', 'Engineering', 'Reproduce the evidence behind the technical report and inspect its recorded results.', 'Recorded evidence'],

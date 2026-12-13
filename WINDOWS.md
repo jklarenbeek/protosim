@@ -1,8 +1,9 @@
 # protosim on Windows 11 — Setup Guide
 
 Build with **MSYS2 UCRT64 + MinGW**. The AVR port has run on Windows 11.
-The combined AVR and RP2 executable passed the [Wine checks](documents/optimization-campaign.md).
-Testing the RP2 backend on a native Windows installation remains open.
+The combined AVR and RP2 executable passed on
+[native Windows Server 2025](documents/optimization-campaign.md#09-native-windows)
+and in a separate Wine run. The RP2 suite has yet to run on Windows 11.
 Protosim keeps both emulator checkouts at their pinned revisions.
 
 ---
@@ -137,10 +138,16 @@ The [Native Windows workflow](.github/workflows/native-windows.yml)
 builds the AVR demo and RP2 firmware once and verifies them on Linux.
 A fresh Windows Server 2025 runner downloads the same ELF files and
 installs MSYS2 UCRT64. It builds AVR alone, enables Bramble without
-cleaning, then checks the demo, ELF stack reservations, PWM and SPI registers and both RP2
-targets. The log records the OS build, compiler and backend revisions.
+cleaning, then checks the demo, ELF stack reservations, PWM and SPI
+registers and both RP2 targets. The log records the OS build, compiler
+and backend revisions.
 Select **Actions → Native Windows → Run workflow** to repeat the checks
 on demand. Pushes to `main` that touch the listed inputs also run them.
+
+Use `mingw32-make` for the Windows build. The Makefile selects
+`cmd.exe` even when Git Bash is on PATH. It uses backslashes to launch
+the test programs because the command interpreter treats a forward slash
+in an unquoted command name as the start of an option.
 
 The same `bin\protosim.exe` runs AVR, RP2040 and RP2350 Arm images. Make
 enables Bramble when its submodule is present. Use `mingw32-make BRAMBLE=0`
@@ -211,7 +218,8 @@ Bramble host services for virtual networking, inter-instance wires, GDB,
 wall-clock alarms, SPI flash files and host-thread scheduling. Protosim
 provides its own time limits and UART. RP2350 remains experimental with
 the [same limitations](README.md#rp2040-and-rp2350) as on Unix. The
-[campaign](documents/optimization-campaign.md) records the Wine checks.
+[campaign](documents/optimization-campaign.md#09-native-windows) records
+the native and Wine results separately.
 
 ## How the Windows compatibility works
 

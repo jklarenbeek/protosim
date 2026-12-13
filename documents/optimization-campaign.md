@@ -31,7 +31,9 @@ SPI driver tests. [Protoduino 10 and TUI 08](../libraries/protoduino/docs/optimi
 compared the same UART workloads on Linux and Windows under Wine.
 All eleven transcripts matched, including three baud rates on ATmega2560,
 RP2040 and RP2350 and two single-core controls. Board measurements remain
-open. The remaining host gate is **09** on native Windows.
+open. [Order 09](#09-native-windows) passed on Windows Server 2025.
+The next campaign checks require Protoduino board measurements for
+optimization **10**, TUI **08** and library **03a** and **03c**.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -54,7 +56,7 @@ open. The remaining host gate is **09** on native Windows.
 | 08g | 08, 08f | Verified under Wine and Linux | Accelerate [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
 | 08j | 08, Protoduino 03b | Verified under Wine and Linux | Check PL022 internal loopback and per-controller reset. Retain external device behavior and compare the AVR and RP2 firmware transcripts on both hosts. |
 | 08k | 08b | Verified under Wine and Linux | [Load the RP2350 stack](#08k-shared-rp2-sram) in a fortified build. Check the last bank of each chip, preserve adjacent bytes and run the same ELF files on each host. |
-| 09 | 03 | Needs native Windows | Repeat the Windows suite in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
+| 09 | 03, 08k | Verified on Windows Server 2025 | Repeat the [Windows suite](#09-native-windows) in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 
 PS11 and the reset and PTY fixes already present in the checkout have
@@ -563,6 +565,47 @@ calls took 9 and 6 µs. The one-byte and seven-byte pipe batches took
 1,300 and 1,830 µs on RP2040 and 815 and 1,063 µs on RP2350.
 The 37-page site passed 11 tests. Its RP2350 pin command stopped at
 125 ms on both hosts and captured both GP25 edges before the step limit.
+
+## 09 Native Windows
+
+The [13 December 2026 run](https://github.com/jklarenbeek/protosim/actions/runs/49136674441)
+passed on Ubuntu and native Windows Server 2025 Datacenter, build
+`10.0.26100`. The [Windows job](https://github.com/jklarenbeek/protosim/actions/runs/49136674441/job/151152605445)
+used fresh MSYS2 UCRT64 packages with GCC 16.2.0 Rev7, GNU Make 4.4.1
+and Python 3.14.11.
+
+| Source | Tested revision |
+|---|---|
+| Protosim | `9610f359515db6add88a785d7ec2af516456423e` |
+| simavr | `a6fc4cc754ebf4ffb1e615ba7c2ab8a6d6f8b967` |
+| Bramble | `b4380de55429f3b543d0dafc0c41d45736e80923` |
+
+The [workflow](../.github/workflows/native-windows.yml) builds the AVR
+demo and 27 RP2 ELFs on Ubuntu 24.04 with the Pico SDK 2.2.0 and Arm GNU
+14.2.Rel1 for RP2. It runs the AVR demo, SRAM, PWM and SPI tests and
+53 Bramble checks before handing the same files to a fresh Windows host.
+See the [Windows guide](../WINDOWS.md#rp2040-and-rp2350-on-windows)
+for the commands and the list of firmware probes.
+
+On Windows the AVR demo printed `protosim-demo ready` at 329,990 cycles
+with `BRAMBLE=0` and again after enabling `BRAMBLE=1` without cleaning.
+The SRAM, PWM and SPI tests passed, followed by all 30 checks in the
+[RP2 suite](../tests/test_windows_rp2.py). RP2040 and RP2350 listened
+on separate loopback ports at the same time. Both echoed input. An
+RP2040 reconnect continued the running program without a second greeting.
+The same 30 checks passed separately under isolated Wine 11.23. The
+native run covers the simulator examples. The Protoduino UART replays
+in [08k](#08k-shared-rp2-sram) used Linux and Wine.
+
+The Linux stage first exposed [the SRAM fault](#08k-shared-rp2-sram).
+Two more failures occurred only on the native runner. In the
+[first Windows build](https://github.com/jklarenbeek/protosim/actions/runs/49135065513),
+MinGW Make found Bash on PATH and sent it a Windows `if not exist`
+command. The Makefile now selects `cmd.exe` on Windows. The
+[next build](https://github.com/jklarenbeek/protosim/actions/runs/49135825431)
+passed both AVR checks, then `cmd.exe` tried to execute `build` when
+given `build/bramble/test_rp2_sram.exe`. The three test commands now
+use native path separators.
 
 ## 08k Shared RP2 SRAM
 
@@ -1314,7 +1357,8 @@ The 08a rerun passed all six replay groups, high-flash profiling, 29
 reset checks, 30 Bramble checks and 11 Windows checks. Both hosts switched
 to AVR-only and back without cleaning. Wine's `where gcc` failed with a
 working compiler, so the Windows simavr build now runs `gcc --version`
-to check availability. A native Windows run remains order 09.
+to check availability. See [order 09](#09-native-windows) for the later
+native Windows run.
 
 The 08b rerun passed 31 Bramble checks, six replay groups, high-flash
 profiling, 29 reset checks and 12 Windows RP2 checks under an isolated
