@@ -124,9 +124,9 @@ static void usage(const char *self) {
       "  --exit-on-uart <str>   Exit successfully when exact string is printed\n"
       "  --wait-tcp             Wait for TCP client before starting simulation\n"
       "\nLLM Profiling tools (ELF only):\n"
-      "  --coverage             Per-function code coverage report\n"
-      "  --profile              Cycle-exact flat performance profile\n"
-      "  --callgraph            Call graph with per-edge cycle costs\n"
+      "  --coverage             AVR symbol, word and estimated instruction coverage\n"
+      "  --profile              AVR self cycles and interrupt totals\n"
+      "  --callgraph            AVR call edges excluding interrupt time\n"
       "  --profile-out <file>   Write profiling reports to file\n"
       "\nOn the RP2040 and RP2350 the reset, bootloader, EEPROM, soft line, supply, profiling\n"
       "and breakpoint options are not served; protosim says so and stops.\n");

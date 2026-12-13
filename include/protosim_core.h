@@ -42,13 +42,13 @@ static inline uint16_t flash_read16(avr_t *a, uint32_t pc) {
 
 static inline int is_CALL(uint16_t op) { return (op & 0xFE0E) == 0x940E; }
 static inline int is_RCALL(uint16_t op) { return (op & 0xF000) == 0xD000; }
-static inline int is_ICALL(uint16_t op) { return op == 0x9509; }
+static inline int is_ICALL(uint16_t op) { return op == 0x9509 || op == 0x9519; }
 static inline int is_RET(uint16_t op) { return op == 0x9508; }
 static inline int is_RETI(uint16_t op) { return op == 0x9518; }
 
 static inline int is_any_call(uint16_t op) {
-  return is_CALL(op) || is_RCALL(op) || is_ICALL(op);
+  /* GCC uses RCALL .+0 for stack allocation, without a matching RET. */
+  return is_CALL(op) || (is_RCALL(op) && op != 0xd000) || is_ICALL(op);
 }
-static inline int is_any_ret(uint16_t op) { return is_RET(op) || is_RETI(op); }
 
 #endif /* PROTOSIM_CORE_H */

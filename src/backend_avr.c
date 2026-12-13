@@ -276,7 +276,10 @@ static void fix_interrupt_flags(avr_t *a) {
   }
 }
 
-static void profile_reset(avr_t *a) { finalize_call_stack(reset_total_cycles(a)); }
+static void profile_reset(avr_t *a) {
+  (void)a;
+  finalize_call_stack();
+}
 
 static void avr_start(const char *filename) {
   /* ── Load firmware ───────────────────────────────────────── */
@@ -457,6 +460,7 @@ static void avr_launch(void) {
 static int avr_step(long steps, sim_cycles_t *asleep) {
   uint32_t pre_pc = avr->pc;
   uint64_t pre_cycle = avr->cycle;
+  int was_sleeping = avr->state == cpu_Sleeping;
 
   int state = avr_run(avr);
 
@@ -464,8 +468,9 @@ static int avr_step(long steps, sim_cycles_t *asleep) {
   *asleep = (state == cpu_Sleeping && avr->cycle > pre_cycle) ? avr->cycle - pre_cycle : 0;
 
   if ((opt_coverage || opt_profile || opt_callgraph) && avr->cycle >= pre_cycle) {
-    uint64_t now = reset_total_cycles(avr);
-    profiling_step(pre_pc, now - (avr->cycle - pre_cycle), avr->pc, now);
+    /* A sleeping step can enter an interrupt without executing pre_pc.
+       A stopped debugger can return without advancing the clock at all. */
+    profiling_step(pre_pc, avr->cycle - pre_cycle, !was_sleeping);
   }
 
   if (state == cpu_Done || state == cpu_Crashed) {
@@ -507,7 +512,7 @@ static void avr_report(void) {
   /* ── Profiling reports ───────────────────────────────────── */
   if (opt_coverage || opt_profile || opt_callgraph) {
     uint64_t total = reset_total_cycles(avr);
-    finalize_call_stack(total);
+    finalize_call_stack();
     FILE *pout = stdout;
     if (opt_profile_out && !(pout = fopen(opt_profile_out, "w"))) {
       perror(opt_profile_out);

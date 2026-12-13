@@ -80,6 +80,7 @@ endif
 	$(CC) $(CFLAGS) -c $< -o $@
 
 src/protosim.o src/uart_replay.o: include/uart_replay.h
+src/backend_avr.o src/profiling.o: include/profiling.h include/protosim_core.h
 
 # Keep the two sets of emulator headers separate.
 src/backend_bramble.o: src/backend_bramble.c src/bramble_irqs.h include/sim.h include/pty_line.h

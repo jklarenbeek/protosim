@@ -6,6 +6,7 @@
 #include <inttypes.h>
 #include "debug.h"
 #include "protosim_core.h"
+#include "sim_core.h"
 #include "avr_ioport.h"
 #include "avr_eeprom.h"
 
@@ -48,7 +49,9 @@ void dump_registers(avr_t *a) {
   printf("  X=0x%04x  Y=0x%04x  Z=0x%04x\n", X, Y, Z);
   uint16_t sp = a->data[R_SPL] | ((uint16_t)a->data[R_SPH] << 8);
   printf("  SP=0x%04x\n", sp);
-  print_sreg(a->sreg[0]);
+  uint8_t sreg;
+  READ_SREG_INTO(a, sreg);
+  print_sreg(sreg);
   printf("[DBG] =========================================\n");
 }
 

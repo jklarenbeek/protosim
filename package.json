@@ -1,6 +1,6 @@
 {
   "name": "protosim",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "AVR, RP2040 and RP2350 simulator with PTY support (simavr and Bramble)",
   "scripts": {
     "site:build": "node web/build.mjs",

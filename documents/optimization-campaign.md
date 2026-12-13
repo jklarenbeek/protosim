@@ -14,11 +14,11 @@ working, retain the pinned backend revisions and test the same ELF on
 each supported host. Check the [Windows guide](../WINDOWS.md) for the
 UCRT64 build and the [CLI guide](../README.md) for option semantics.
 
-Protoduino library **03** passed with a fake I²C controller.
-[Order 08g](#08g-rp2350-sleep-performance) now covers sleeping RP2350
-cores, both timer alarm banks and per-core SysTick on Linux and Windows
-under Wine. Take Protoduino library **03b** next for independent SPI
-transfers. Then return to **06** for AVR interrupt attribution.
+Protoduino library **03b** passed with a simulated SPI controller and
+GPIO traces. [Order 06](#06-avr-interrupt-attribution) now checks AVR
+interrupts, coverage and register reports on Linux and Windows under
+Wine. Take Protoduino library **04** next for bounded UTF-8 records,
+then return here for CLI diagnostics in **07**.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -27,7 +27,7 @@ transfers. Then return to **06** for AVR interrupt attribution.
 | 03 | 01–02 | Verified under Wine | Enable Bramble with MinGW. Require both RP2 images, live loopback UART, multicore FIFO, GPIO, ADC, watchdog and a failing assertion. Switch between AVR-only and dual-backend builds without cleaning. |
 | 04 | 01 | Verified | Remove the 32 KiB coverage/profile limit (PS03). Exercise a sparse ATmega2560 image at `0x20000`, aliases, resets and totals. |
 | 05 | 01, 04 | Verified under Wine and Linux | Recheck PS05, PS08 and the HEX findings PS09/10/14. Validate data and flash extents before copying. Use fixtures for discontiguous sections, checksums, address overflow, final flash byte, overlays and malformed ranges. Require diagnostics and unchanged app bytes outside the overlay. |
-| 06 | 04 | Ready | Reproduce PS04 and PS06 with an interrupted foreground call, nested calls and known SREG values. Check RETI attribution and reset boundaries. Separate symbol coverage from instruction coverage and expose table truncation. |
+| 06 | 04 | Verified under Wine and Linux | [Reproduce PS04 and PS06](#06-avr-interrupt-attribution) with an interrupted foreground call, nested calls and known SREG values. Check RETI attribution and reset boundaries. Separate symbol coverage from instruction coverage and expose table truncation. |
 | 07 | 01 | Ready | Finish PS01 and PS12 diagnostics. Help works before firmware selection. Add version and backend provenance, distinguish every stop reason and verify caller behavior in CLI and MCP tests. Check PS07 startup error handling. |
 | 08a | 02–03 | Verified in simulation | Resolve paired stores on the Cortex-M33. Run the register probe and Protoduino pipe test below on Linux and Windows under Wine. Cover conditional execution, offsets, writeback and adjacent memory. Recheck shell startup separately. |
 | 08b | 08a | Verified under Wine and Linux | Restore [Pico SDK 2.2 startup](#rp2350-shell-follow-up) on RP2350. Trace ROM lookup and clock setup. Require a working RAM vector table, a nonzero UART divisor, one alarm interrupt and the existing paired-transfer and UTF-8 results on both hosts. Recheck simulated time after clock setup. |
@@ -110,6 +110,104 @@ checks and 29 Bramble checks. All 11 Windows RP2 checks passed. The
 Protoduino memory and module-loading tests passed on Linux, including
 the ATtiny85, ATmega328P and ATmega2560 stack probes. Native Windows
 verification remains order **09**.
+
+## 06 AVR interrupt attribution
+
+On 13 December 2026 the [interrupt fixture](../tests/profile_interrupt.S)
+made Timer 0 overflow while interrupts were masked. The pending interrupt
+arrived at the end of `call inner`. At cycle 23 on ATmega328P, simavr had
+pushed the destination `0x006c` onto the stack and set the PC to vector
+16 at `0x0040`. At `8f80aa3` the profiler recorded a call from `outer` to
+`irq_handler`. It lost the real `inner` call. The next `RET` closed the
+wrong foreground frame. The simulator still executed the expected code.
+
+The [profiler](../src/profiling.c) now follows simavr's running interrupt
+stack. It resolves a call interrupted at dispatch from the saved two- or
+three-byte word address. Each interrupt level has its own cycle counter
+and stack boundary. A call or return completes before a newly dispatched
+interrupt starts. `RETI` resumes the interrupted clock. Reset and stop
+charge only the observed portion of open calls. A jump across symbols
+keeps the existing frame. The profiler skips GCC's `rcall .+0` stack
+allocation idiom and recognizes extended indirect calls.
+
+| Target | Earlier false edge | Restored `outer → inner` | `main → outer` cycles before → after | Separate interrupt cycles |
+|---|---|---:|---:|---:|
+| ATmega328P | `outer → irq_handler` | 6 | 39 → 35 | 17 |
+| ATmega2560 | `outer → irq_handler` | 7 | 44 → 40 | 20 |
+
+With Timer 1 preempting Timer 0 on ATmega328P, vectors 13 and 16 recorded
+18 and 33 cycles respectively. The interrupted foreground call still took
+35 cycles. A pin reset at cycle 32 interrupted the first ISR helper after
+one cycle. Across both starts the two helper calls accumulated six cycles,
+the two `inner` calls six cycles and the two interrupts 26 cycles. The
+[regression](../tests/test_avr_profile.py) also dispatches at a `RET`.
+
+The register dump used to report only carry. For `0x83` the firmware
+read `0x83` into r20 while the dump showed `0x01`. The dump now uses
+simavr's `READ_SREG_INTO`. All eight patterns (`00 80 02 01 83 5a a5 ff`)
+matched r20 on both hosts. A separate Linux probe invoked the pinned
+GDB implementation's `gdb_read_register` for register 32 on the same
+firmware. All eight values matched.
+
+### Coverage and limits
+
+The coverage fixture reached four of five symbols and four of seven
+estimated instructions. The existing `[COV] TOTAL` stayed at four of
+eleven flash words, preserving the MCP percentage. The estimate skips
+operand words of long jumps, calls and direct loads and stores. Embedded
+data and padding still affect the denominator. The 513th symbol, 129th
+active frame and 4,097th edge now produce explicit warnings. The last
+retained symbol ends at the next address. Excess returns leave the
+retained frames intact.
+
+The sleeping control parked the PC on a `CALL`. Previously four sleep
+advances charged 4,004 cycles to that symbol and created a spurious edge.
+It now has zero hits and zero calls. A stopped debugger with no cycle
+advance also skips instrumentation. The outer loop's step budget during a
+debugger pause remains a separate PS02 issue. The first sleep interval can
+still be bundled into the instruction that entered sleep by simavr.
+
+### Cost and verification
+
+Build both hosts with the pinned backends. Run the same images under
+an isolated Wine prefix with the Windows executable.
+
+```sh
+python3 tests/test_avr_profile.py bin/protosim --wine bin/protosim.exe
+avr-gcc -mmcu=atmega328p -nostdlib -DREPEAT tests/profile_interrupt.S -o repeat.elf
+bin/protosim repeat.elf -m atmega328p --warp --max-steps 2800001 \
+  --uart0-out uart.bin --profile --coverage --profile-out report.txt
+```
+
+The repeated fixture used 132 flash bytes and zero static RAM bytes.
+Both versions executed 5,900,003 simulated cycles at 16 MHz. The corrected
+report counted 100,000 calls to `inner` (600,000 cycles) and 100,000
+interrupts (1,700,000 cycles). Host times below are median milliseconds
+including startup from seven alternating trials after warmup. The spread
+between runs exceeded the change in medians. These measurements establish
+correctness without a demonstrated speedup.
+
+| Dual-backend build | Profile and coverage ms before → after | Both off ms before → after | Text B change | Data B change | BSS B change |
+|---|---:|---:|---:|---:|---:|
+| Linux GCC 16.2.1 | 215.09 → 215.95 | 114.00 → 114.07 | +2160 | 0 | −98208 |
+| MSYS2 UCRT64 GCC 16.2.0 under Wine 11.23 | 164.18 → 164.27 | 164.26 → 164.30 | +1988 | 0 | −98208 |
+
+The edge and vector tables allocate 98,304 and 4,096 bytes only when
+profiling is enabled. Linux GCC `-O2 -fstack-usage` reported a reduction
+from 98,400 to 112 bytes per call-tree display level. The graph summary
+fell from 99,936 to 1,632 bytes and the flat report from 49,248 to 4,192.
+One sorted edge table now serves both views. Equal costs sort by flash
+address so ties yield the same reports on both hosts.
+
+All 12 reports matched byte for byte after CRLF normalization on Linux
+and Windows under Wine, in both AVR-only and dual-backend builds. The
+Linux undefined behavior checks passed. Both hosts passed all 94 image
+invocations. Linux also passed the high-flash test, six UART replay
+groups and 30 reset checks. The local dual-backend executables passed
+the 12 report comparisons again. Protoduino's SPI suite passed all 21
+host and AVR checks. The ATmega328P and ATmega2560 loopback and timing
+sketches gave identical UART bytes on both simulator hosts. Native
+Windows and physical AVR timing remain unverified.
 
 ## 08a evidence from Protoduino 05–06
 
@@ -992,9 +1090,10 @@ traces the earlier instruction that led to this symptom.
   ATmega328P. Calls in the same symbol reuse its index. A change of symbol
   uses a binary search.
 * The profiler coalesces aliases and clips symbol ranges to loaded flash
-  chunks. The result remains a word-based estimate. In particular, a
-  two-word instruction records a visit at its starting word. The existing
-  512-symbol, 4,096-edge and 128-frame limits still apply.
+  chunks. The legacy word percentage counts hits at starting words.
+  [Order 06](#06-avr-interrupt-attribution) also reports symbols reached,
+  estimates instruction coverage and warns when results exceed the
+  512-symbol, 4,096-edge or 128-frame limits.
 * The Windows executable was built with MSYS2 UCRT64 GCC 16.2.0 and
   GNU Make 4.4.1 under Wine 11.23. The pinned revisions were simavr
   `a6fc4cc` and Bramble `b4380de`. The two backends share the CPU and
@@ -1010,6 +1109,7 @@ The AVR checks use avr-gcc. Set `PICO_SDK_PATH` and put Arm GNU in
 ```sh
 bash tests/test_uart_replay.sh
 bash tests/test_profile.sh
+python3 tests/test_avr_profile.py
 bash tests/test_reset_cause.sh
 bash tests/test_bramble.sh
 ```

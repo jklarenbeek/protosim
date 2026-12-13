@@ -273,9 +273,9 @@ and it does not make the PWM of timer 1 of an ATtiny at its pin.
 
 | Flag | Argument | Effect |
 |------|----------|--------|
-| `--coverage` | — | Per-function code coverage % at end of run. |
-| `--profile` | — | Cycle-exact flat profile sorted by self-cycles. |
-| `--callgraph` | — | Call graph: per-edge call counts + cycle costs + hot path. |
+| `--coverage` | — | Word coverage, symbols reached and estimated instruction coverage. |
+| `--profile` | — | Simulated self cycles by ELF symbol and totals by interrupt vector. |
+| `--callgraph` | — | Call counts, cycle costs excluding interrupts, call tree and hot path. |
 | `--profile-out` | `<file>` | Write profiling reports to a file instead of stdout. |
 
 > `--profile` and `--callgraph` always enable each other — they share the same call-stack tracking.
@@ -393,94 +393,80 @@ AVR-GCC calling convention: `r24`/`r25` = first integer argument (or return valu
 
 ### Code coverage
 
-```
-bin\protosim.exe examples\demo\demo.elf --coverage --max-steps 1000000 \
-  --profile-out coverage.txt
+Build the [interrupt example](tests/profile_interrupt.S) and run it for
+64 simulator steps. On Windows use `bin\protosim.exe` in place of
+`bin/protosim`.
 
-cat coverage.txt
-```
-
-```
-[COV] ════════════════════════════════════════════════════════
-[COV]  Code Coverage Report
-[COV] ════════════════════════════════════════════════════════
-[COV]  Function                           Words     Hit  Coverage
-[COV]  --------------------------------  ------  ------  --------
-[COV]  uart_init                             12       8     66.7%
-[COV]  uart_tx                                7       5     71.4%
-[COV]  uart_send                             12      11     91.7%
-[COV]  compute                               13      13    100.0%
-[COV]  unused_handler                         4       0      0.0%  ← NEVER REACHED
-[COV]  main                                  19      12     63.2%
-[COV]  --------------------------------  ------  ------  --------
-[COV]  TOTAL                              16432      98      0.6%
-[COV]
-[COV]  Simulated time : 103.987 ms @ 16000000 Hz  (1663787 cycles)
-[COV] ════════════════════════════════════════════════════════
+```sh
+avr-gcc -mmcu=atmega328p -nostdlib tests/profile_interrupt.S -o irq.elf
+bin/protosim irq.elf -m atmega328p -f 16000000 --warp --max-steps 64 \
+  --uart0-out uart.bin --coverage --profile --profile-out report.txt
 ```
 
-`← NEVER REACHED` means zero flash words in that function were executed in this run. Either it is dead code, or the simulation step budget did not reach the conditions that invoke it. Increase `--max-steps` or add input via the virtual UART.
+The example visits every named range. The vector table contains gaps,
+and instructions such as `CALL` use two flash words. This leads to three
+different coverage numbers in the same report.
+
+```text
+[COV]  ELF symbol range                   Words     Hit  Coverage
+[COV]  __vectors                             34       2      5.9%  ← PARTIAL
+[COV]  main                                   2       1     50.0%
+[COV]  done                                   1       1    100.0%
+[COV]  outer                                 17      14     82.4%
+[COV]  inner                                  3       3    100.0%
+[COV]  irq_handler                            4       3     75.0%
+[COV]  irq_helper                             2       2    100.0%
+[COV]  tail                                   2       2    100.0%
+[COV]  TOTAL                                 65      28     43.1%
+[COV]  Symbols reached: 8 / 8 (100.0%)
+[COV]  Instruction starts (linear estimate): 28 / 58 (48.3%)
+```
+
+* `TOTAL` counts distinct executed starting words over all flash words in
+  the retained ELF ranges. This is also the percentage returned by MCP.
+* A symbol is reached if at least one instruction starts anywhere in its
+  range. Aliases at one address share a row. `NEVER REACHED` applies only
+  to this run and its inputs.
+* The instruction estimate scans each range in order and skips the second
+  word of `CALL`, `JMP`, `LDS` and `STS`. Padding, tables in program memory
+  and self-modifying code can skew this estimate.
 
 ---
 
 ### Flat profile + call graph
 
-```
-bin\protosim.exe examples\demo\demo.elf \
-  --profile --callgraph --max-steps 1000000 \
-  --profile-out profile.txt
+In the same example, Timer 0 interrupts `outer` exactly as its `CALL`
+enters `inner`. The timer handler calls `irq_helper`. After `RETI`,
+`inner` runs for six cycles and returns to `outer`.
 
-cat profile.txt
-```
+```text
+[IRQ]  Vector  Entries  Cycles including callees, excluding nested IRQs
+[IRQ]      16        1  17
 
-**Flat profile:**
-```
-[PROF] ═══════════════════════════════════════════════════════════════════
-[PROF]  Flat Performance Profile  (cycle-exact — firmware unmodified)
-[PROF] ═══════════════════════════════════════════════════════════════════
-[PROF]  Rank  Function                Self Cycles   Self %   Calls   Cyc/Call
-[PROF]  ----  ----------------------  -----------  -------  ------  ---------
-[PROF]     1  uart_tx                    1645845    98.92%      92      17889  ◄ HOT
-[PROF]     2  compute                      16330     0.98%      71        230
-[PROF]     3  main                          1002     0.06%       1       1002
-[PROF]     4  uart_send                      248     0.01%       1        248
-[PROF]     5  uart_init                       15     0.00%       1         15
-[PROF]
-[PROF]  Total cycles   : 1663787
-[PROF]  Simulated time : 103.987 ms @ 16000000 Hz
-[PROF] ═══════════════════════════════════════════════════════════════════
-```
-
-**Call graph (edge summary):**
-```
-[CG]  Edge Summary (sorted by total cycles consumed):
 [CG]  Caller           Callee           Calls  Total Cycles  % Time  Avg Cycles
-[CG]  ---------------  ---------------  -----  ------------  ------  ----------
-[CG]  main             uart_tx             70       1279835  76.92%       18283  ◄ HOT
-[CG]  uart_send        uart_tx             21        366010  22.00%       17429  ◄ HOT
-[CG]  main             uart_send            1        366258  22.01%      366258  ◄ HOT
-[CG]  main             compute             71         16330   0.98%         230
-[CG]  main             uart_init            1            15   0.00%          15
+[CG]  main             outer                1            35  26.32%          35
+[CG]  outer            inner                1             6   4.51%           6
+[CG]  outer            tail                 1             5   3.76%           5
+[CG]  irq_handler      irq_helper           1             5   3.76%           5
 ```
 
-**Call tree + hot path:**
-```
-[CG]  Call Tree:
-[CG]   main
-[CG]     → uart_tx      70 calls  1279835 cyc  76.92%
-[CG]     → uart_send     1 calls   366258 cyc  22.01%
-[CG]       → uart_tx    21 calls   366010 cyc  22.00%
-[CG]     → compute      71 calls    16330 cyc   0.98%
-[CG]     → uart_init     1 calls       15 cyc   0.00%
-[CG]
-[CG]  Hot Path: main → uart_tx
-[CG]  (hottest single edge: 100.0% of total runtime)
-[CG]
-[CG]  Total cycles : 1663787  (103.987 ms @ 16000000 Hz)
-```
+The flat profile charges self cycles to the symbol containing the executing
+PC. The 17 cycles for interrupt vector 16 include the vector jump (3),
+handler (9) and helper (5). These cycles already appear in the flat profile.
+The IRQ summary excludes time spent in nested interrupts. Steps that advance
+a sleeping CPU without executing an instruction add no coverage or calls.
+Time outside named ranges and separate idle steps appears as unattributed.
 
-`Self cycles` = time spent inside that function's own instructions, excluding callees.
-`Total cycles` in the call graph = time including everything that function called.
+Each call edge includes the callee and its ordinary descendants, through
+return, reset or the end of the run. Interrupts pause the interrupted
+caller's clock. A tail jump or fall-through keeps the original frame.
+The call tree shows up to eight levels below each root. The hot path
+follows the most expensive outgoing edges. Recursive calls can overlap in
+the edge totals.
+
+Unresolved calls are counted separately. Warnings identify partial results
+when a run exceeds 512 distinct symbol addresses, 128 call frames or 4,096
+edges. See the [interrupt regression results](documents/optimization-campaign.md#06-avr-interrupt-attribution).
 
 ---
 
@@ -633,7 +619,7 @@ The bridge starts automatically when protosim launches. Your firmware's `uart_tx
 |---------|-------|-----|
 | `Cannot create AVR core for <mcu>` | Unknown MCU name | Use `atmega328p`, `atmega2560`, etc. |
 | `symbol 'X' not found — skipping` | Symbol not in ELF | Check with `avr-nm firmware.elf \| grep X` |
-| Profiling reports show raw addresses | HEX input used | Recompile to ELF; HEX has no symbol table |
+| No symbol profile | HEX input used | Use an ELF with symbols. |
 | Simulation never stops | No `--max-steps` | Always pass `--max-steps <n>` |
 | `[DBG] CPU CRASHED` | Stack overflow or illegal opcode | Add `--dump-sram 0x0800:64` and `--dump-regs` at the last known good breakpoint |
 | UART output garbled | Wrong baud | Match `BAUD` in firmware to consumer — baud is virtual, but rates must match |
