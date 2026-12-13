@@ -19,6 +19,8 @@ static int pending = EOF;
 static int soft_ready;
 static sim_cycles_t interval, remainder, fraction;
 static uint32_t divisor;
+static void (*observer)(uint8_t);
+void uart_replay_observe(void (*fn)(uint8_t)) { observer = fn; }
 
 /* Prefix lengths for Knuth-Morris-Pratt. No output history or line buffer:
    zero bytes are input like any other, including between partial matches. */
@@ -38,6 +40,7 @@ static int prepare_match(const char *marker) {
 }
 
 static void receive(uint8_t byte) {
+  if (observer) observer(byte);
   if (output && fputc(byte, output) == EOF) {
     perror("--uart0-out");
     uart_replay_failed = 1;

@@ -1,4 +1,5 @@
 #include "worker.h"
+#include "bus.h"
 #include <inttypes.h>
 #include <math.h>
 #include <stdlib.h>
@@ -77,6 +78,9 @@ bool cs_update(void) {
   cs_state *s = state;
   cs_board *b = &s->board;
   cs_pending = false;
+#ifdef CS_BUS
+  if (b->device_count && !cs_bus_step(s->error)) goto failed;
+#endif
   sim_cycles_t now = sim->now();
   double dt = (now - last) / (double)sim->hz();
   last = now;
@@ -165,6 +169,14 @@ bool cs_attach(const char *file, const char *trace) {
 #ifndef CS_ANALOG
   if (s->analog) {
     snprintf(s->error, CS_ERROR, "passive components require ANALOG=1");
+    goto failed;
+  }
+#endif
+#ifdef CS_BUS
+  if (!cs_bus_attach(b, s->error)) goto failed;
+#else
+  if (b->device_count) {
+    snprintf(s->error, CS_ERROR, "controller devices require BUS=1");
     goto failed;
   }
 #endif

@@ -10,5 +10,7 @@ int uart_replay_start(const char *literal, const char *path, uint32_t baud,
 extern int uart_replay_matched;
 extern int uart_replay_failed;
 int uart_replay_finish(void);
+/* An optional device can observe TX alongside capture and assertions. */
+void uart_replay_observe(void (*fn)(uint8_t));
 
 #endif

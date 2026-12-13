@@ -114,5 +114,32 @@ class Circuit(unittest.TestCase):
             self.assertEqual(sum(x[3]!=y[3] for x,y in zip(rows,rows[1:])),24)
             self.assertAlmostEqual(rows[-1][-1],.65,delta=.025)
 
+    def test_bus_devices(self):
+        source = EX / "bus.circuit.json"
+        capture = self.tmp / "uart"
+        for chip in ("avr","rp2040","rp2350"):
+            elf = "build/circuit/bus.elf" if chip=="avr" else f"examples/rp2/out/{chip}/bus_probe.elf"
+            for args in ([],["--warp"]):
+                run(elf,"--circuit",source,"--run-ms",10,"--uart0-out",capture,"--exit-on-uart","USI",*args)
+                self.assertEqual(capture.read_bytes(),b"USI")
+            for device, expected in (("terminal",b"U"),("mirror",b"U"),("sensor",b"US")):
+                data = json.loads(source.read_bytes())
+                del data["devices"][device]
+                run(elf,"--circuit",self.write(data),"--run-ms",5,"--uart0-out",capture,"--exit-on-uart","USI","--warp",ok=False)
+                self.assertEqual(capture.read_bytes(),expected)
+        data=json.loads(source.read_bytes())
+        self.assertIn(b"terminal: device unavailable",
+                      run("build/circuit/bus.elf","-m","attiny85","--circuit",source,
+                          "--run-ms",1,ok=False).stderr)
+        run("--circuit-check",source,"--save",self.file)
+        self.assertEqual(json.loads(self.file.read_bytes()),data)
+        dev=data["devices"]
+        dev["copy"]=dev["sensor"]
+        run("--circuit-check",self.write(data),ok=False)
+        del dev["copy"]
+        for invalid in ({"initial":[256]}, {"address":128}, {"kind":"unknown"}, {"port":2}):
+            dev["sensor"] = json.loads(source.read_bytes())["devices"]["sensor"] | invalid
+            run("--circuit-check",self.write(data),ok=False)
+
 if __name__ == "__main__":
     unittest.main()

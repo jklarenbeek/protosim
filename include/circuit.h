@@ -7,6 +7,7 @@
 #define CS_PARTS 96
 #define CS_NETS 64
 #define CS_NAME 32
+#define CS_DEVICES 8
 #define CS_ERROR 256
 #define CS_GND 0
 #define CS_VCC 1
@@ -34,9 +35,18 @@ typedef struct {
   double value;
 } cs_part;
 
+typedef enum { CS_UART_ECHO, CS_SPI_LOOP, CS_I2C_MEMORY } cs_bus_kind;
+typedef struct {
+  char id[CS_NAME];
+  cs_bus_kind kind;
+  uint8_t port, address, mask, data[256];
+} cs_device;
+
 typedef struct {
   yyjson_doc *doc;
   cs_part parts[CS_PARTS];
+  cs_device devices[CS_DEVICES];
+  int device_count;
   char net[CS_NETS][CS_NAME];
   int count, nets;
   double vcc;

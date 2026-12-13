@@ -79,10 +79,61 @@ static int net(cs_board *b, const char *name) {
   return b->nets++;
 }
 
+static bool devices(cs_board *b, yyjson_val *items, char *error) {
+  if (!items) return true;
+  if (!yyjson_is_obj(items) || yyjson_obj_size(items) > CS_DEVICES)
+    FAIL("expected at most %d devices", CS_DEVICES);
+  size_t i, n;
+  yyjson_val *k, *v;
+  yyjson_obj_foreach(items, i, n, k, v) {
+    const char *id = yyjson_get_str(k);
+    if (!identifier(id)) FAIL("invalid device id");
+    cs_device *d = &b->devices[b->device_count++];
+    strcpy(d->id, id);
+    yyjson_val *kind = yyjson_obj_get(v, "kind"), *port = yyjson_obj_get(v, "port");
+    if (!number(port, 0, 1, true)) FAIL("%s: invalid port", id);
+    d->port = yyjson_get_num(port);
+    if (yyjson_equals_str(kind, "uart-echo")) {
+      if (!members(v, " kind port extensions ", error)) return false;
+      if (d->port) FAIL("%s: UART echo uses port 0", id);
+      d->kind = CS_UART_ECHO;
+    } else if (yyjson_equals_str(kind, "spi-loopback")) {
+      if (!members(v, " kind port xor extensions ", error)) return false;
+      yyjson_val *mask = yyjson_obj_get(v, "xor");
+      if (mask && !number(mask, 0, 255, true)) FAIL("%s: invalid SPI xor byte", id);
+      d->kind = CS_SPI_LOOP;
+      d->mask = mask ? yyjson_get_num(mask) : 0;
+    } else if (yyjson_equals_str(kind, "i2c-memory")) {
+      if (!members(v, " kind port address initial extensions ", error)) return false;
+      yyjson_val *address = yyjson_obj_get(v, "address"), *initial = yyjson_obj_get(v, "initial");
+      if (!number(address, 8, 119, true)) FAIL("%s: invalid 7-bit I2C address", id);
+      d->kind = CS_I2C_MEMORY;
+      d->address = yyjson_get_num(address);
+      if (initial) {
+        if (!yyjson_is_arr(initial) || yyjson_arr_size(initial) > 256) FAIL("%s: invalid initial memory", id);
+        size_t j, m;
+        yyjson_val *item;
+        yyjson_arr_foreach(initial, j, m, item) {
+          if (!number(item, 0, 255, true)) FAIL("%s: invalid memory byte", id);
+          d->data[j] = yyjson_get_num(item);
+        }
+      }
+    } else
+      FAIL("%s: unknown device model", id);
+    for (size_t j = 0; j < i; j++) {
+      cs_device *other = &b->devices[j];
+      if (other->kind == d->kind && other->port == d->port && other->address == d->address)
+        FAIL("%s: device address or port in use", id);
+    }
+  }
+  return true;
+}
+
 static bool compile(cs_board *b, char *error) {
   yyjson_val *root = yyjson_doc_get_root(b->doc);
   if (!valid_tree(root, 0)) FAIL("duplicate key, embedded NUL or excessive nesting or object size");
-  if (!members(root, " $circuit title vcc tickUs components extensions ", error)) return false;
+  if (!members(root, " $circuit title vcc tickUs components devices extensions ", error)) return false;
+  if (!devices(b, yyjson_obj_get(root, "devices"), error)) return false;
   if (!yyjson_equals_str(yyjson_obj_get(root, "$circuit"), "0.1")) FAIL("expected $circuit version 0.1");
   yyjson_val *title = yyjson_obj_get(root, "title"), *vcc = yyjson_obj_get(root, "vcc"),
              *tick = yyjson_obj_get(root, "tickUs");

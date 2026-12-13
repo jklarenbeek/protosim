@@ -32,6 +32,34 @@ only, or combine `CIRCUIT=1 ANALOG=0` for digital simulation. A disabled
 component model fails at attachment. Loading or saving a valid document
 does not require the component model to be enabled.
 
+## Test controller devices
+
+The [peripheral example](../examples/circuits/bus.circuit.json) uses the
+optional `devices` object. Set up to eight named devices in JSON. The
+editor preserves them when saving. The worker attaches them to emulated
+controllers, so these tests exercise firmware transactions without modelling
+the electrical waveform on each wire. Use `BUS=0` to omit the adapters.
+
+| Kind | Configuration and behaviour |
+| --- | --- |
+| uart-echo | Hardware UART `port` 0. Return one queued byte per simulation update when RX is ready. Overflow of the 64-byte queue stops the run. |
+| spi-loopback | One peer per `port`. Return the transmitted byte XORed with `xor` (0 by default). |
+| i2c-memory | Choose a `port` and 7-bit `address` from 8 through 119. Supply up to 256 `initial` bytes. A write starts with a register index. Reads and subsequent writes advance the index, wrapping at 256. |
+
+Use port 0 or 1 where supported. The memory starts at zero outside the
+initial bytes and survives an MCU reset within one run. Start a new run to
+reload it. Keep UART input replay disabled when testing the echo device.
+
+```sh
+avr-gcc -mmcu=atmega328p -Os examples/circuits/bus.c -o build/circuit/bus.elf
+bin/protosim build/circuit/bus.elf --circuit examples/circuits/bus.circuit.json --run-ms 10 --warp --exit-on-uart USI
+```
+
+For either Pico, substitute the corresponding `bus_probe.elf` built by
+`examples/rp2/build.sh`. The probe sends U, waits for its echo, checks the
+SPI reply, sends S, then reads, updates and rereads the I²C memory before
+sending I. The simulator exits successfully only if it sees all three bytes.
+
 ## Circuit JSON 0.1
 
 ```json

@@ -71,6 +71,13 @@ ifeq ($(CIRCUIT),1)
         CFLAGS += -DCS_ANALOG
         CS_OBJS += src/circuit/analog.o
     endif
+    ifeq ($(BUS),1)
+        CFLAGS += -DCS_BUS
+        CS_OBJS += src/circuit/bus.o src/circuit/bus_avr.o
+        ifeq ($(BRAMBLE),1)
+            CS_OBJS += src/circuit/bus_rp.o
+        endif
+    endif
     LDFLAGS += -lm
 endif
 OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o $(CS_OBJS)
@@ -105,7 +112,10 @@ build/circuit/yyjson.o: build/circuit/yyjson.c build/circuit/yyjson.h
 	$(CC) -O2 -c $< -o $@
 ifeq ($(CIRCUIT),1)
 src/protosim.o $(filter src/circuit/%,$(CS_OBJS)): include/circuit.h build/circuit/yyjson.h src/circuit/worker.h include/sim.h
-src/circuit/worker.o src/circuit/digital.o: FORCE
+src/circuit/worker.o src/circuit/digital.o src/circuit/bus.o: FORCE
+src/circuit/worker.o src/circuit/bus.o src/circuit/bus_avr.o src/circuit/bus_rp.o: src/circuit/bus.h
+src/circuit/bus_rp.o: src/circuit/bus_rp.c build/bramble/include/emulator.h
+	$(CC) -O2 -Wall -Iinclude -Ibuild/circuit $(BRAMBLE_INC) -c src/circuit/bus_rp.c -o $@
 endif
 
 $(OBJS) $(BRAMBLE_OBJS): Makefile

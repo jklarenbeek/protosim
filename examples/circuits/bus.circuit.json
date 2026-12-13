@@ -1,0 +1,12 @@
+{
+  "$circuit": "0.1",
+  "title": "Peripheral loopback",
+  "vcc": 3.3,
+  "tickUs": 10,
+  "components": {},
+  "devices": {
+    "terminal": { "kind": "uart-echo", "port": 0 },
+    "mirror": { "kind": "spi-loopback", "port": 0, "xor": 255 },
+    "sensor": { "kind": "i2c-memory", "port": 0, "address": 80, "initial": [17, 34, 51] }
+  }
+}

@@ -63,6 +63,7 @@ jobs:
           make -C examples/demo
           mkdir -p build/circuit
           avr-gcc -mmcu=atmega328p -Os examples/circuits/feedback.c -o build/circuit/feedback.elf
+          avr-gcc -mmcu=atmega328p -Os examples/circuits/bus.c -o build/circuit/bus.elf
           PICO_SDK_PATH="$PWD/pico-sdk" bash examples/rp2/build.sh
       - name: Verify the firmware on Linux
         run: |
@@ -93,6 +94,7 @@ jobs:
           path: |
             examples/demo/demo.elf
             build/circuit/feedback.elf
+            build/circuit/bus.elf
             examples/rp2/out/rp2040/*.elf
             examples/rp2/out/rp2350/*.elf
             libraries/protoduino/tools/out/board_uart-*.elf

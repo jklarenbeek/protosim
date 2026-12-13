@@ -17,7 +17,7 @@ Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 | CS05 | CS04 | Launch the same simulation from a separate Clay and SDL3 application. | Verified on Linux |
 | CS06 | CS05 | Edit, wire, save and reopen the same JSON. | Verified on Linux |
 | CS07 | CS06 | Inspect voltage and logic traces by simulation time. | Verified on Linux |
-| CS08 | CS07 | Test optional UART, SPI and I²C devices with firmware. | Pending |
+| CS08 | CS07 | Test optional UART, SPI and I²C devices with firmware. | Verified on Linux |
 | CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Pending |
 | CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Pending |
 | CS11 | CS10 | Future SPICE adapter, subject to a separate decision. | Deferred |
@@ -55,3 +55,11 @@ at sample 128. It checks the resulting level at sample 129. The captured
 like builds, without assuming that text sizes are portable. Run
 `SDL_VIDEODRIVER=dummy make GUI=1 test-circuit-gui` after compiling the AVR
 example and both Pico examples. Native platform results belong to CS10.
+
+## CS08 · Controller devices
+
+The same JSON document and separate AVR and Pico SDK probes returned
+`USI` on ATmega328P, RP2040 and RP2350 in normal and warp mode. Removing
+the UART or SPI peer left only `U`. Removing the I²C memory left `US`.
+The tests also check a missing hardware port, duplicate addresses,
+invalid bytes, save and reload. See the [device guide](circuits.md).

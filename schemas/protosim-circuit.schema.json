@@ -11,6 +11,11 @@
     "vcc": { "type": "number", "minimum": 0.1, "maximum": 5.5, "title": "Supply (V)" },
     "tickUs": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 10 },
     "extensions": { "type": "object" },
+    "devices": {
+      "type": "object", "maxProperties": 8,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/device" }
+    },
     "components": {
       "type": "object",
       "maxProperties": 96,
@@ -19,6 +24,22 @@
     }
   },
   "$defs": {
+    "device": {
+      "type": "object", "required": ["kind", "port"], "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "port": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "address": { "type": "integer", "minimum": 8, "maximum": 119 },
+        "initial": { "type": "array", "maxItems": 256, "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
+        "xor": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "extensions": { "type": "object" }
+      },
+      "oneOf": [
+        { "properties": { "kind": { "const": "uart-echo" }, "port": { "const": 0 }, "address": false, "initial": false, "xor": false } },
+        { "properties": { "kind": { "const": "spi-loopback" }, "address": false, "initial": false } },
+        { "properties": { "kind": { "const": "i2c-memory" }, "xor": false }, "required": ["address"] }
+      ]
+    },
     "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,31}$" },
     "component": {
       "type": "object",
