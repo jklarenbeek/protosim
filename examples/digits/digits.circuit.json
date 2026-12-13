@@ -1,0 +1,30 @@
+{
+  "$circuit": "0.1",
+  "title": "Broken segments  /  A neural decoder",
+  "vcc": 5,
+  "tickUs": 150,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 2350,
+    "baud": 115200,
+    "question": "What happens when one segment is dark?",
+    "observe": "OLED left is input, right is prediction. Set Fault to 5 V to lose the middle bar."
+  },
+  "components": {
+    "Bit0": {"kind": "output","a": "ones","x": 1,"y": 1,"pin": "B0"},
+    "Bit1": {"kind": "output","a": "twos","x": 1,"y": 2,"pin": "B1"},
+    "Bit2": {"kind": "output","a": "fours","x": 1,"y": 3,"pin": "B2"},
+    "Bit3": {"kind": "output","a": "eights","x": 1,"y": 4,"pin": "B3"},
+    "One": {"kind": "led","a": "ones","x": 3,"y": 1},
+    "Two": {"kind": "led","a": "twos","x": 3,"y": 2},
+    "Four": {"kind": "led","a": "fours","x": 3,"y": 3},
+    "Eight": {"kind": "led","a": "eights","x": 3,"y": 4},
+    "Fault": {"kind": "source","a": "drop","x": 5,"y": 4,"value": 0},
+    "Knob": {"kind": "adc","a": "drop","x": 7,"y": 4,"channel": 0}
+  },
+  "devices": {
+    "Map": {"kind": "ssd1306","address": 60,"port": 0}
+  }
+}

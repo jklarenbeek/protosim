@@ -1,0 +1,26 @@
+{
+  "$circuit": "0.1",
+  "title": "School of ten  /  Learning digits",
+  "vcc": 5,
+  "tickUs": 140,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 2100,
+    "baud": 115200,
+    "question": "Does the worst error always shrink?",
+    "observe": "Each OLED bar is one training pass. Press F2 for epoch numbers and errors."
+  },
+  "components": {
+    "Ready": {"kind": "output","a": "ready","x": 1,"y": 1,"pin": "B0"},
+    "Bit3": {"kind": "output","a": "mid","x": 1,"y": 2,"pin": "B3"},
+    "Bit5": {"kind": "output","a": "high","x": 1,"y": 3,"pin": "B5"},
+    "Trained": {"kind": "led","a": "ready","x": 3,"y": 1},
+    "Partial": {"kind": "led","a": "mid","x": 3,"y": 2},
+    "Large": {"kind": "led","a": "high","x": 3,"y": 3}
+  },
+  "devices": {
+    "Map": {"kind": "ssd1306","address": 60,"port": 0}
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$circuit": "0.1",
+  "title": "Shadow seeker  /  Four eyes, two wheels",
+  "vcc": 5,
+  "tickUs": 140,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 2100,
+    "baud": 115200,
+    "question": "Will the robot follow or avoid a light?",
+    "observe": "Try swapping the light sources. F2 prints the four-bit eye mask and learned turn."
+  },
+  "components": {
+    "Left": {"kind": "output","a": "west","x": 1,"y": 1,"pin": "B0"},
+    "Right": {"kind": "output","a": "east","x": 1,"y": 2,"pin": "B1"},
+    "WheelL": {"kind": "led","a": "west","x": 3,"y": 1},
+    "WheelR": {"kind": "led","a": "east","x": 3,"y": 2},
+    "SightL": {"kind": "source","a": "sideL","x": 1,"y": 3,"value": 4},
+    "FrontL": {"kind": "source","a": "aheadL","x": 1,"y": 4,"value": 3.2},
+    "SightR": {"kind": "source","a": "sideR","x": 5,"y": 3,"value": 1.9},
+    "FrontR": {"kind": "source","a": "aheadR","x": 5,"y": 4,"value": 1},
+    "L0": {"kind": "adc","a": "sideL","x": 3,"y": 3,"channel": 0},
+    "L1": {"kind": "adc","a": "aheadL","x": 3,"y": 4,"channel": 1},
+    "R0": {"kind": "adc","a": "sideR","x": 7,"y": 3,"channel": 2},
+    "R1": {"kind": "adc","a": "aheadR","x": 7,"y": 4,"channel": 3},
+    "Ready": {"kind": "output","a": "ready","x": 5,"y": 1,"pin": "B2"},
+    "Learned": {"kind": "led","a": "ready","x": 7,"y": 1}
+  }
+}

@@ -154,6 +154,27 @@ class Labs(unittest.TestCase):
         self.assertEqual(reverse.volts("reverse")[-1], 5)
         self.assertNotIn("lift", reverse.tx)
 
+    def test_training(self):
+        learn = Trial("learn")
+        self.assertIn("learned 10/10", learn.tx)
+        errors = [int(s.split()[1]) for s in learn.tx.splitlines()[1:-1]]
+        self.assertGreater(errors[0], 64)
+        self.assertLess(errors[-1], 24)
+        self.assertEqual(learn.volts("ready")[-1], 5)
+        intact = Trial("digits")
+        self.assertIn("correct 10", intact.tx)
+        damaged = Trial("digits", Fault=5)
+        self.assertIn("8 63 0", damaged.tx)
+        self.assertNotIn("correct 10", damaged.tx)
+
+    def test_wheels(self):
+        for left, right, wheels, label in ((4, 1, (5, 0), "right"), (1, 4, (0, 5), "left"),
+                                           (1, 1, (5, 5), "forward"), (4, 4, (0, 0), "stop")):
+            t = Trial("lightbot", SightL=left, FrontL=left, SightR=right, FrontR=right)
+            self.assertIn("patterns 16", t.tx)
+            self.assertIn(label, t.tx)
+            self.assertEqual((t.volts("west")[-1], t.volts("east")[-1]), wheels)
+
 
 if __name__ == "__main__":
     unittest.main()
