@@ -137,7 +137,7 @@ The [Native Windows workflow](.github/workflows/native-windows.yml)
 builds the AVR demo and RP2 firmware once and verifies them on Linux.
 A fresh Windows Server 2025 runner downloads the same ELF files and
 installs MSYS2 UCRT64. It builds AVR alone, enables Bramble without
-cleaning, then checks the demo, PWM and SPI registers and both RP2
+cleaning, then checks the demo, ELF stack reservations, PWM and SPI registers and both RP2
 targets. The log records the OS build, compiler and backend revisions.
 Select **Actions → Native Windows → Run workflow** to repeat the checks
 on demand. Pushes to `main` that touch the listed inputs also run them.
@@ -166,6 +166,9 @@ environment or copy the generated `rp2040` and `rp2350` directories into
 choose another directory containing both sets of firmware. Rebuild older
 image sets to include these regression tests.
 
+- `mingw32-make BRAMBLE=1 test-rp2-sram` loads both SDK `uart_echo.elf`
+  files before boot. It checks the stack reservations in the last SRAM
+  bank of each chip, adjacent bytes and the first CPU register.
 - `uart_tx_irq.elf` checks RX while the TX FIFO is full and sleep
   between 9,600-baud refills on both chips.
 - `gpio_probe.elf` checks SIO latches and interrupt status on both chips.
@@ -199,7 +202,7 @@ builds. Make generates the version information and builds the
 [local GDB listener](scripts/prepare-gdb.py) before linking the
 simavr archive. The
 [Bramble adapter](scripts/prepare-bramble.py) checks the pinned sources
-and writes the adjusted CPU, instruction, NVIC, GPIO, PWM, SPI and memory bus files to `build/bramble`.
+and writes the adjusted headers, CPU, instruction, NVIC, GPIO, PWM, SPI and memory bus files to `build/bramble`.
 The resulting executable runs without Python.
 
 The Windows build uses the same deterministic core scheduling, IRQ and

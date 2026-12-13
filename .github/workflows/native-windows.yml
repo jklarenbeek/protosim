@@ -21,6 +21,7 @@ on:
       - tests/test_windows_rp2.py
       - tests/test_sleep.py
       - tests/test_pwm*
+      - tests/test_rp2_sram.c
       - tests/test_spi_loopback.c
 
 permissions:
@@ -59,7 +60,7 @@ jobs:
           make -j4 BRAMBLE=1
           bin/protosim --version
           bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
-          make BRAMBLE=1 test-pwm-clock test-spi-loopback
+          make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
           bash tests/test_bramble.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -122,6 +123,6 @@ jobs:
           mingw32-make -j4 BRAMBLE=1 || exit /b 1
           bin\protosim.exe --version || exit /b 1
           bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready" || exit /b 1
-          mingw32-make BRAMBLE=1 test-pwm-clock test-spi-loopback
+          mingw32-make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
       - name: Test RP2040 and RP2350 with native TCP listeners
         run: python -u tests/test_windows_rp2.py

@@ -46,7 +46,7 @@ ifeq ($(BRAMBLE),1)
         SRCS += src/pty_line.c
     endif
     BRAMBLE_OBJS = $(patsubst $(BRAMBLE_DIR)/src/%.c,build/bramble/%.o,$(BRAMBLE_SRCS))
-    BRAMBLE_INC = -I$(BRAMBLE_DIR)/include -I$(BRAMBLE_DIR)/include/rp2350_rv -I$(BRAMBLE_DIR)/include/rp2350_arm
+    BRAMBLE_INC = -Ibuild/bramble/include -Ibuild/bramble/include/rp2350_rv -Ibuild/bramble/include/rp2350_arm
     BRAMBLE_CFLAGS = -O2 -std=gnu99 $(BRAMBLE_INC)
     CFLAGS += -DPROTOSIM_BRAMBLE
     SRCS += src/backend_bramble.c src/bramble_peripherals.c src/bramble_pwm.c
@@ -99,7 +99,11 @@ src/bramble_peripherals.o src/bramble_win32.o src/bramble_pwm.o: src/%.o: src/%.
 	$(CC) -Wall $(BRAMBLE_CFLAGS) -c $< -o $@
 
 ifeq ($(BRAMBLE),1)
-$(BRAMBLE_OBJS): | bramble-dirs
+# Both direct and nested includes of emulator.h must see the same cpu_state_t.
+$(BRAMBLE_OBJS) src/backend_bramble.o src/bramble_win32.o src/bramble_peripherals.o src/bramble_pwm.o: build/bramble/include/emulator.h
+build/bramble/include/emulator.h: $(BRAMBLE_DIR)/include/emulator.h scripts/prepare-bramble.py \
+    $(wildcard $(BRAMBLE_DIR)/include/*.h $(BRAMBLE_DIR)/include/*/*.h) | bramble-dirs
+	$(PYTHON) scripts/prepare-bramble.py $< $@
 ifeq ($(OS),Windows_NT)
 build/bramble/devtools.o: BRAMBLE_CFLAGS += -include include/bramble_timeout_win32.h
 build/bramble/devtools.o: include/bramble_timeout_win32.h
@@ -146,6 +150,11 @@ build/bramble/%.o: $(BRAMBLE_DIR)/src/%.c
 	$(CC) $(BRAMBLE_CFLAGS) -c $< -o $@
 
 ifeq ($(BRAMBLE),1)
+.PHONY: test-rp2-sram
+test-rp2-sram: tests/test_rp2_sram.c build/bramble/elf.o
+	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra $^ -o build/bramble/test_rp2_sram$(suffix $(TARGET))
+	build/bramble/test_rp2_sram$(suffix $(TARGET))
+
 .PHONY: test-pwm-clock
 test-pwm-clock: tests/test_pwm_clock.c src/bramble_pwm.o build/bramble/gpio.o build/bramble/pwm.o
 	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $^ -o build/bramble/test_pwm_clock$(suffix $(TARGET))

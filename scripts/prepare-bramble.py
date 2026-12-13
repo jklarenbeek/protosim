@@ -1,4 +1,4 @@
-"""Adapt Bramble's interrupts, timers, GPIO, PWM, SPI and exclusive monitor in build/bramble.
+"""Adapt Bramble's SRAM, interrupts, timers, GPIO, PWM, SPI and exclusive monitor in build/bramble.
 
 The pinned NVIC already selects among 52 external lines. Keep its normal
 priority, masking, exception and timing paths, including tail-chaining.
@@ -6,6 +6,7 @@ Fail the build if a submodule update changes any of these sites.
 """
 import hashlib
 from pathlib import Path
+import shutil
 import sys
 
 
@@ -17,6 +18,13 @@ def adapt(source):
         if text.count(old) != count:
             raise SystemExit(f"{source}: review the RP2350 adapter for {old!r}")
         text = text.replace(old, new)
+
+    if source.name == "emulator.h":
+        # ELF segments arrive before flash metadata selects the target.
+        # Size only the backing store for the larger chip. RAM_SIZE and
+        # RAM_TOP still describe the RP2040 map and boot checks.
+        replace("uint8_t ram[RAM_SIZE];", "uint8_t ram[RAM_SIZE_RP2350];")
+        return text
 
     if source.name in ("gpio.c", "membus.c"):
         replace('#include "gpio.h"', '#include "bramble_gpio.h"')
@@ -201,4 +209,10 @@ void sim_nvic_signal_vector(uint32_t irq) {""")
 if __name__ == "__main__":
     src = Path(sys.argv[1])
     dest = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("build/bramble") / src.name
-    dest.write_text(adapt(src), encoding="utf-8")
+    text = adapt(src)
+    if src.name == "emulator.h":
+        # devtools.h includes "emulator.h" relative to its own directory.
+        # Keep that lookup and all other Bramble headers in the same tree.
+        shutil.copytree(src.parent, dest.parent, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("emulator.h"))
+    dest.write_text(text, encoding="utf-8")

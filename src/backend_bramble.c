@@ -493,6 +493,7 @@ static void reset_runtime_peripherals(int soft) {
 }
 
 static void bramble_start(const char *path) {
+  _Static_assert(sizeof(cpu.ram) == RAM_SIZE_RP2350, "use the shared Bramble SRAM layout");
   cpu_init();
   memset(cpu.flash, 0xFF, FLASH_SIZE_MAX);
   reset_runtime_peripherals(0);
@@ -527,10 +528,10 @@ static void bramble_start(const char *path) {
     gpio_reset(); /* Image detection selected the 48-pin layout after gpio_init(). */
     clocks_reset(); /* RP2350 reset mask, PLL power and 16.16 dividers */
     reset_m33();
-    static uint8_t m33_sram[520 * 1024];
-    memset(m33_sram, 0, sizeof(m33_sram));
-    rp2350_sram_ptr = m33_sram;
-    mem_set_ram_ptr(m33_sram, 0x20000000, 520 * 1024);
+    /* Keep the initialized ELF segments and the instruction fetch path
+       on the same storage. Only the addressable extent changes. */
+    rp2350_sram_ptr = cpu.ram;
+    mem_set_ram_ptr(cpu.ram, RAM_BASE, sizeof(cpu.ram));
     static rp2350_periph_state_t m33_periph;
     rp2350_periph_init(&m33_periph, 1);
     membus_rp2350_periph = &m33_periph;
@@ -615,11 +616,6 @@ static void m33_step_core(int c) {
   if (!cpu_bind_core_context(c, &ctx)) return;
 
   uint32_t pc = cpu.r[15];
-  /* Bramble fetches instructions below RAM_TOP from the RAM of the RP2040,
-     while the M33 reads and writes the 520 KB of the RP2350: code the SDK
-     runs from RAM was not there (BR13). The bytes at the PC are copied over
-     for the fetch; that RAM is not used otherwise on an RP2350. */
-  if (pc - RAM_BASE < RAM_SIZE - 4 && rp2350_sram_ptr) memcpy(&cpu.ram[pc - RAM_BASE], rp2350_sram_ptr + (pc - RAM_BASE), 4);
   /* back from an exception taken inside a block */
   if (it->depth && it->resume[it->depth - 1] == pc && cores[c].exception_depth < it->depth + 0) {
     it->depth--;
