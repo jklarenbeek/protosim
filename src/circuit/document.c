@@ -193,7 +193,8 @@ static bool lesson(cs_lesson *l, yyjson_val *obj, char *error) {
 static bool compile(cs_board *b, char *error) {
   yyjson_val *root = yyjson_doc_get_root(b->doc);
   if (!valid_tree(root, 0)) FAIL("duplicate key, embedded NUL or excessive nesting or object size");
-  if (!members(root, " $circuit title vcc tickUs components devices lesson extensions ", error)) return false;
+  if (!members(root, " $circuit title vcc tickUs traceEdges components devices lesson extensions ", error))
+    return false;
   if (!lesson(&b->lesson, yyjson_obj_get(root, "lesson"), error)) return false;
   if (!devices(b, yyjson_obj_get(root, "devices"), error)) return false;
   if (!yyjson_equals_str(yyjson_obj_get(root, "$circuit"), "0.1")) FAIL("expected $circuit version 0.1");
@@ -202,6 +203,9 @@ static bool compile(cs_board *b, char *error) {
   if (title && !yyjson_is_str(title)) FAIL("invalid title");
   if (!number(vcc, 0.1, 5.5, false)) FAIL("expected vcc in volts (0.1 to 5.5)");
   if (tick && !number(tick, 1, 100000, true)) FAIL("invalid tickUs");
+  yyjson_val *edges = yyjson_obj_get(root, "traceEdges");
+  if (edges && !yyjson_is_bool(edges)) FAIL("invalid traceEdges");
+  b->trace_edges = !edges || yyjson_get_bool(edges);
   b->vcc = yyjson_get_num(vcc);
   b->tick_us = tick ? (unsigned)yyjson_get_num(tick) : 10;
   net(b, "GND");
@@ -225,11 +229,12 @@ static bool compile(cs_board *b, char *error) {
     yyjson_val *x = yyjson_obj_get(v, "x"), *y = yyjson_obj_get(v, "y"), *value = yyjson_obj_get(v, "value");
     cs_kind type = c->kind;
     bool rgb = cs_rgb(type);
-    const char *fields = type == RGBW_LED ? " kind a red green blue white anode value x y extensions "
-                         : rgb            ? " kind a red green blue anode value x y extensions "
-                         : type == SK6812 ? " kind a value order x y extensions "
-                         : cs_three(type) ? " kind a b control value x y extensions "
-                                          : " kind a b pin channel value x y extensions ";
+    const char *fields = type == RGBW_LED  ? " kind a red green blue white anode value x y extensions "
+                         : rgb             ? " kind a red green blue anode value x y extensions "
+                         : type == SK6812  ? " kind a value order count x y extensions "
+                         : type == WS2812B ? " kind a value count x y extensions "
+                         : cs_three(type)  ? " kind a b control value x y extensions "
+                                           : " kind a b pin channel value x y extensions ";
     if (!members(v, fields, error)) return false;
     bool pair = !rgb && (type == SWITCH || type >= RESISTOR);
     bool valued = (pair && type < NTC) || c->kind == SOURCE || c->kind == TX_BIT || c->kind == CLOCK_SOURCE;
@@ -260,6 +265,12 @@ static bool compile(cs_board *b, char *error) {
     if (cs_pixel(type)) {
       if (b->pixels == CS_PIXELS) FAIL("%s: too many addressable pixel probes", id);
       c->pixel = b->pixels++;
+      yyjson_val *length = yyjson_obj_get(v, "count");
+      if (length && !number(length, 1, CS_LIGHTS, true)) FAIL("%s: invalid strip length", id);
+      c->lights = length ? (int)yyjson_get_num(length) : 1;
+      c->first = b->lights;
+      b->lights += c->lights;
+      if (b->lights > CS_LIGHTS) FAIL("%s: at most %d addressable LEDs in one circuit", id, CS_LIGHTS);
     }
     c->value = cs_default(type);
     if (pin) {

@@ -48,11 +48,12 @@ typedef struct {
   cs_kind kind;
   int a, b, channel, x, y;
   double value;
-  int control, die[4], pixel;
+  int control, die[4], pixel, first, lights;
   bool anode, grbw;
 } cs_part;
 
 #define CS_PIXELS 16
+#define CS_LIGHTS 288
 #define CS_OLED_BYTES 1024
 static inline bool cs_rgb(cs_kind k) { return k == RGB_LED || k == RGBW_LED; }
 static inline bool cs_pixel(cs_kind k) { return k == WS2812B || k == SK6812; }
@@ -116,11 +117,12 @@ typedef struct {
   cs_lesson lesson;
   cs_part parts[CS_PARTS];
   cs_device devices[CS_DEVICES];
-  int device_count, pixels, screen; // screen is the one-based OLED device index, or zero
+  int device_count, pixels, lights, screen; // screen is the one-based OLED device index, or zero
   char net[CS_NETS][CS_NAME];
   int count, nets;
   double vcc;
   unsigned tick_us;
+  bool trace_edges;
 } cs_board;
 
 extern const char *const cs_kinds[];

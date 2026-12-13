@@ -13,7 +13,7 @@ static cs_state *state;
 static FILE *record;
 static sim_cycles_t last, interval;
 static unsigned rows;
-static bool interactive, dirty, with_flow, latch;
+static bool interactive, dirty, with_flow, latch, sample_tick;
 #ifdef CS_SD
 void cs_card_trace(const char *id, bool write, uint32_t sector, const uint8_t *bytes) {
   if (!with_flow) return;
@@ -47,12 +47,12 @@ bool cs_pending;
 static void edge(void *arg, int level) { cs_pending = true; }
 
 static sim_cycles_t tick(sim_cycles_t when, void *arg) {
-  cs_pending = true;
+  cs_pending = sample_tick = true;
   return when + interval;
 }
 
 static void reset(void) {
-  dirty = true;
+  dirty = sample_tick = true;
   for (int i = 0; i < state->board.count; i++)
     state->applied[i] = -1;
   cs_pending = true;
@@ -202,6 +202,10 @@ emit:
 #ifdef CS_PIXEL_DECODER
   if (b->pixels) cs_pixels(s, now, sim->hz(), with_flow ? record : NULL, interactive);
 #endif
+  // Compact trace mode samples the scope on ticks. All pin edges above
+  // still run through the solver and protocol decoders.
+  if (!b->trace_edges && !sample_tick) return true;
+  sample_tick = false;
   if (sample(now)) return true;
   snprintf(s->error, CS_ERROR, "trace write or batch acknowledgement failed");
 failed:

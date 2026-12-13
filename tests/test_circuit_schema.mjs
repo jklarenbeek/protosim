@@ -50,6 +50,9 @@ try {
     {kind:"led", a:"A", control:"B"},
     {kind:"diode", a:"A", b:"B", red:"C"},
     {kind:"ws2812b", a:"A", order:"grbw"},
+    {kind:"sk6812-rgbw",a:"A",count:0},
+    {kind:"ws2812b",a:"A",count:289},
+    {kind:"led",a:"A",count:1},
   ]) assert(!check({...doc,components:{Test: component}}), component.kind);
   assert(!check({...doc,devices:{Sky:{kind:"ssd1306",address:72,port:0}}}));
   for (const Card of [

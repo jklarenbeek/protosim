@@ -1,14 +1,15 @@
 {
   "$circuit": "0.1",
   "title": "Night train  /  A palette on an SD card",
-  "vcc": 5, "tickUs": 20,
+  "vcc": 5, "tickUs": 50, "traceEdges": false,
   "lesson": {
-    "target":"atmega328p", "hz":16000000, "ms":140, "baud":115200,
+    "target":"atmega328p", "hz":16000000, "ms":680, "baud":115200,
     "question":"Where does the white light come from?",
     "observe":"Read the four RGBW words with F2. Follow the white bands to the last pixel. Try another palette."
   },
   "components": {
     "D8": {"kind":"output","pin":"B0","a":"data","x":1,"y":1},
+    "Express": {"kind":"sk6812-rgbw","a":"data","count":144,"order":"grbw","x":3,"y":2},
     "D4": {"kind":"output","pin":"D4","a":"select","x":1,"y":4},
     "Idle": {"kind":"led","a":"select","x":4,"y":4}
   },

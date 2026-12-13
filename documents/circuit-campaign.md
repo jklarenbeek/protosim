@@ -45,8 +45,8 @@ Physical board measurements stay in the
 | Order | Depends on | Acceptance gate | Status |
 | --- | --- | --- | --- |
 | CS20 | CS19 | Read and write a virtual SPI SDHC card on AVR and RP2. Check chip select, CRC, removal, write protection and FAT32. | Verified locally |
-| CS21 | CS17, CS20 | Read a palette from the card and decode complete 144-pixel RGBW frames. Preserve single-probe behavior. | In progress |
-| CS22 | CS20, CS21 | Inspect and edit both models, replay, check module switches, verify hosts and publish. | Ready after CS21 |
+| CS21 | CS17, CS20 | Read a palette from the card and decode complete 144-pixel RGBW frames. Preserve single-probe behavior. | Verified locally |
+| CS22 | CS20, CS21 | Inspect and edit both models, replay, check module switches, verify hosts and publish. | In progress |
 
 ## CS01 · JSON document
 

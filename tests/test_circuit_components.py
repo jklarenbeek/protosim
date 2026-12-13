@@ -211,6 +211,36 @@ class Bench(unittest.TestCase):
         self.trace(parts, ms=1, elf=elf, hz=8000000)
         self.assertFalse(self.events)
 
+    def test_light_strip(self):
+        doc = json.loads(Path("examples/marquee/marquee.circuit.json").read_bytes())
+        parts = doc["components"]
+        parts["Tail"] = dict(kind="sk6812-rgbw", a="data", value=143, order="grbw")
+        parts["Window"] = dict(kind="sk6812-rgbw", a="data", count=4, value=141, order="grbw")
+        elf = "examples/marquee/marquee.elf"
+        def capture(edges):
+            self.trace(parts, devices=doc["devices"], elf=elf, ms=72, tickUs=50, traceEdges=edges)
+            return [r["$strip"] for r in self.events if "$strip" in r]
+        updates = capture(False)
+        sparse = len(self.signals)
+        self.assertEqual(updates, capture(True))
+        self.assertGreater(len(self.signals), sparse + 2 * 144 * 32 * 2)
+        frames = [bytes.fromhex(v) for _, name, v in updates if name == "Express"]
+        windows = [bytes.fromhex(v) for _, name, v in updates if name == "Window"]
+        tail = [bytes(r["$pixel"][2:]) for r in self.events if "$pixel" in r]
+        self.assertGreaterEqual(len(frames), 2)
+        self.assertEqual(windows, [f[-12:] for f in frames])
+        self.assertEqual(tail, [f[-4:] for f in frames])
+        self.assertEqual(tail[0], b"\0\0\0\xff")
+        palette = [bytes.fromhex(w) for w in doc["devices"]["Shield"]["text"].split()[:4]]
+        expected = bytes(v * (i % 12 + 5) // 16 for i in range(144) for v in palette[i // 12 % 4])
+        for frame in frames:
+            self.assertEqual(frame,expected)
+            expected=expected[-16:]+expected[:-16]
+        # Swapping the two leading wire channels changes only red and green.
+        parts["Express"]["order"] = "rgbw"
+        doc["devices"]["Shield"]["text"] = "FF000000 00000000 00000000 00000000 0"
+        self.assertEqual(bytes.fromhex(capture(False)[0][2])[44:48],b"\0\xff\0\0")
+
     def test_weather(self):
         def read_display(chip, temp, expected):
             avr = chip == "uno"
@@ -318,6 +348,10 @@ class Bench(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.json"
             for bad in (
+                dict(kind="sk6812-rgbw", a="wire", count=0),
+                dict(kind="ws2812b", a="wire", count=289),
+                dict(kind="ws2812b", a="wire", count=1.5),
+                dict(kind="led", a="wire", count=1),
                 dict(kind="npn", a="out", b="GND"),
                 dict(kind="rgb", a="GND", red="VCC"),
                 dict(kind="ntc", a="VCC", b="GND", value=-273),

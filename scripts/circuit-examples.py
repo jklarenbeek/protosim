@@ -75,7 +75,7 @@ def simulate(worker, elf, path, doc, trace, serial):
             if isinstance(row, dict):
                 if "$tx" in row:
                     tx.append(row["$tx"][1])
-                elif not row.keys() & {"$pixel", "$oled", "$sd"}:
+                elif not row.keys() & {"$pixel", "$strip", "$oled", "$sd"}:
                     raise ValueError("Unexpected device event")
                 continue
             if len(row) != 1 + len(nets) + len(parts) or row[0] < last:
