@@ -12,7 +12,7 @@ work order. The companion Protoduino campaign lives at
 Take the first ready order that can be verified. Keep AVR-only builds
 working, retain the pinned backend revisions and test the same ELF on
 each supported host. Check the [Windows guide](../WINDOWS.md) for the
-UCRT64 build and the [CLI guide](../README.md) for option semantics.
+UCRT64 and CLANGARM64 builds and the [CLI guide](../README.md) for option semantics.
 
 Protoduino library **04** verified bounded UTF-8 records. [Order 07](#07-cli-and-mcp-diagnostics)
 verified startup, stop reasons and caller behavior. Protoduino library
@@ -34,12 +34,14 @@ RP2040 and RP2350 and two single-core controls. Board measurements remain
 open. [Order 09](#09-native-windows) passed on Windows Server 2025.
 [Order 09a](#09a-protoduino-replay) confirmed that all eleven UART and
 twelve bus model transcripts also matched on native Windows.
+[Order 09b](#09b-windows-11-arm64) corrected AVR device selection and
+verified the same suite on Windows 11 Arm64 and Windows Server 2025 x64.
 The [board verification campaign](../libraries/protoduino/docs/board-verification.md)
 provides test images and digital trace checks for Protoduino optimization
 **10**, TUI **08** and library **03a** and **03c**. The next gate is a
 set of physical recordings with the board and instrument settings.
 
-Protosim v1.0.13 pins Protoduino v0.0.15 at `62e18ef` for the
+Protosim v1.0.13 and v1.0.14 pin Protoduino v0.0.15 at `62e18ef` for the
 [AVR compiler and replay checks](#09a-protoduino-replay). The Pages
 tests check every guide's Protoduino source links against this checkout,
 including the two sketches moved into `examples/7-text-ui`. Protosim
@@ -86,7 +88,7 @@ and captures. The first Windows Server run in **09** predates these workloads.
 | 08k | 08b | Verified under Wine and Linux | [Load the RP2350 stack](#08k-shared-rp2-sram) in a fortified build. Check the last bank of each chip, preserve adjacent bytes and run the same ELF files on each host. |
 | 09 | 03, 08k | Verified on Windows Server 2025 | Repeat the [Windows suite](#09-native-windows) in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
 | 09a | 09, Protoduino 10 simulator controls | Verified on Linux, Wine and Windows Server 2025 | Compare [eleven UART and twelve bus workloads](#09a-protoduino-replay) byte for byte with the same ELFs on native Windows. |
-| 09b | 09, 09a | Native run pending | Verify the [Windows 11 Arm64 build](#09b-windows-11-arm64) and repeat the same checks on Windows Server x64. |
+| 09b | 09, 09a | Verified on Windows 11 Arm64 and Windows Server 2025 x64 | Verify the [Windows 11 Arm64 build](#09b-windows-11-arm64) and repeat the same checks on Windows Server x64. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 | 10a | 10 | Verified on Fedora and Ubuntu | [Build on Fedora and Ubuntu](#10a-release-revisions) and verify that the tag, manifests, compiled binary and both backend revisions agree before publishing packages. |
 
@@ -708,7 +710,7 @@ ran Protosim `468d69d` on Windows Server 2025 Datacenter build
 `10.0.26100` with UCRT64 GCC 16.2.0 Rev7, GNU Make 4.4.1 and
 Python 3.14.11. The AVR demo, all 30 RP2 checks and the 23 additional
 Protoduino replays passed. The UART bytes matched Linux exactly.
-Windows 11 and physical instruments remain separate checks.
+Windows 11 has its own check in [09b](#09b-windows-11-arm64).
 
 ## 09b Windows 11 Arm64
 
@@ -735,6 +737,31 @@ The [Timer 0 regression](../tests/test_avr_aliases.py) checks all four
 ATmega324 names, the ATmega328 family, the default and an unknown name.
 With that fix, the x64 Clang build under Wine matched all 135,000 traced
 steps from Linux and the three ATmega328P bus recordings.
+
+The [Ubuntu rerun](https://github.com/jklarenbeek/protosim/actions/runs/49151886285/job/151200418971)
+at `f2fc32c` passed the alias test, all 53 RP2 checks and the 23
+Protoduino comparisons. All 51 ELF files and 23 reference recordings
+were byte-identical to the first run after extraction. The SHA-256 of
+the second `verified-firmware` archive was
+`ea7c47d3cc0392bbdbde0445897b4bbdab1c05d057cd747fd7511180ce8c46db`.
+Native Linux and the Windows x64 Clang build under isolated Wine 11.23
+each passed 94 AVR image runs, 12 profiles and all 23 comparisons.
+The Windows executable also passed the 30 RP2 checks under Wine.
+
+On 13 December 2026 both native jobs passed on the same revision and
+firmware. Each used GNU Make 4.4.1 and Python 3.14.11 with simavr
+`a6fc4cc`, Bramble `b4380de` and Protoduino `62e18ef`.
+
+| Windows host | MSYS2 toolchain | Protosim executable |
+|---|---|---|
+| [Windows 11 Enterprise 10.0.26200](https://github.com/jklarenbeek/protosim/actions/runs/49151886285/job/151202066883) | CLANGARM64, Clang 23.1.7 | Arm64 |
+| [Windows Server 2025 Datacenter 10.0.26100](https://github.com/jklarenbeek/protosim/actions/runs/49151886285/job/151202066858) | UCRT64, GCC 16.2.0 Rev7 | AMD64 |
+
+Both jobs passed the alias test and reached the AVR demo marker at
+329,990 cycles with and without Bramble. The four SRAM, PWM and SPI
+checks, 30 RP2 checks and 23 byte comparisons all passed, including
+the three ATmega328P cases. These results cover simulated peripherals.
+Windows 11 on x64 hardware remains unverified for RP2.
 
 ## 08k Shared RP2 SRAM
 

@@ -9,6 +9,11 @@ and Bramble sources.
 | Windows x64 | UCRT64 | GCC | `ucrt64\bin` |
 | Windows 11 Arm64 | CLANGARM64 | Clang | `clangarm64\bin` |
 
+The [native tests](documents/optimization-campaign.md#09b-windows-11-arm64)
+passed on Windows 11 Enterprise Arm64 and Windows Server 2025 x64.
+Earlier Windows 11 testing covered AVR. RP2 on Windows 11 x64 remains
+unverified.
+
 ## Step 1 — Install MSYS2
 
 Install [MSYS2](https://www.msys2.org/) and Git for Windows. These
@@ -116,6 +121,11 @@ python -B tests\test_avr_aliases.py bin\protosim.exe
 python -u tests\test_windows_rp2.py
 python -Bu tests\test_board_kit.py libraries\protoduino\tools\out
 ```
+
+The first test distinguishes ATmega324 and ATmega328 aliases by their
+Timer 0 vectors. The second covers RP2040 and RP2350 execution, including
+simultaneous loopback connections and reconnects. The last compares 11
+UART and 12 bus model recordings with Linux byte for byte.
 
 Select **Actions → Native Windows → Run workflow** to rebuild the
 firmware and run both Windows jobs. Pushes to `main` that touch the
