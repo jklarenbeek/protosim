@@ -40,7 +40,9 @@ static void test_terminal(void) {
   assert(t.grid[22][79].cp == '!' && t.grid[23][0].cp == 0xfffd);
 }
 
+void test_oled(void);
 int main(void) {
+  test_oled();
   test_terminal();
   assert(SDL_Init(SDL_INIT_VIDEO));
   desktop a = {.path = "build/circuit/editor-test.json",
@@ -115,6 +117,58 @@ int main(void) {
   assert(a.board.device_count == 1 && a.board.devices[0].mask == 15);
   yyjson_val *meta = yyjson_obj_get(yyjson_doc_get_root(a.board.doc), "extensions");
   assert(yyjson_get_uint(yyjson_obj_get(yyjson_obj_get(meta, "host"), "revision")) == 17);
+  /* Use the second palette page. Wire and edit a third and a fifth pin,
+     then exercise bus address collision checks, deletion and undo. */
+  click(&a, 70, 80);
+  assert(a.palette_page == 1);
+  click(&a, 55, 250); // N-channel
+  click(&a, 526, 340);
+  assert(a.board.parts[a.selected].kind == NMOS);
+  click(&a, 293, 424); // C1 net A
+  click(&a, 461, 340); // gate
+  assert(a.board.parts[1].control == a.board.parts[0].a);
+  assert(edit_new(&a, RGBW_LED, 7, 3));
+  assert(edit_set(&a, FIELD_E, "moon"));
+  assert(edit_set(&a, FIELD_ANODE, ""));
+  assert(a.board.parts[2].anode && !strcmp(a.board.net[a.board.parts[2].die[3]], "moon"));
+  assert(view_frame(&a, NULL));
+  click(&a, 52, 465); // OLED
+  assert(a.device && a.board.screen && !edit_device(&a, CS_SSD1306));
+  click(&a, 52, 440); // TMP102
+  assert(a.device == 3 && edit_set(&a, FIELD_TEMP, "-6.25"));
+  assert(!edit_set(&a, FIELD_ADDRESS, "60"));
+  assert(view_frame(&a, NULL));
+  assert(edit_remove(&a) && edit_undo(&a) && a.board.devices[2].temperature == -6.25);
+  edit_save(&a);
+  assert(cs_load(&a.board, a.path, a.status) && a.board.screen == 2 &&
+         a.board.devices[2].temperature == -6.25);
+  for (int j = 0; j < a.undo_count; j++)
+    free(a.undo[j]);
+  a.undo_count = 0;
+  a.ms = NULL;
+  assert(cs_load(&a.board, "examples/weather/weather.circuit.json", a.status));
+  a.firmware = "examples/weather/weather.elf";
+  session_start(&a);
+  pump(&a, false);
+  assert(a.run.screens && a.run.screens[at(&a.run, 0)->frame][6] == 0);
+  assert(a.run.screens[at(&a.run, a.run.count - 1)->frame][6] == 0xc0);
+  session_stop(&a);
+  assert(cs_load(&a.board, "examples/pixels/pixels.circuit.json", a.status));
+  a.firmware = "examples/pixels/pixels.elf";
+  session_start(&a);
+  pump(&a, false);
+  assert(a.run.colors && a.run.colors[0][2] == 0);
+  bool white = false, pink = false;
+  for (int j = 0; j < a.run.count; j++) {
+    white |= a.run.colors[j][2] == 255;
+    pink |= a.run.colors[j][2] == 0xe6007018;
+  }
+  assert(white && pink);
+  session_stop(&a);
+  assert(cs_parse(&a.board, json, strlen(json), a.status));
+  a.probes[0] = 0;
+  a.probes[1] = 1;
+  printf("PASS device palette, gate and white terminals, OLED and pixel replay\n");
   /* Type through SDL, wait for the real AVR to reply on its simulated
      UART, then disconnect an unbounded worker at a batch boundary. */
   a.firmware = "examples/uart_echo/uart_echo.elf";

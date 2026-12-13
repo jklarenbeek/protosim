@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS15 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS18 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -37,8 +37,8 @@ Physical board measurements stay in the
 | --- | --- | --- | --- |
 | CS16 | CS15 | Check forward and reverse conduction, gain, saturation, gate polarity, temperature and branch balance. | Verified on Linux |
 | CS17 | CS16 | Verify independent LED dies and decode timed RGB and RGBW GPIO transmissions. | Verified on Linux |
-| CS18 | CS17 | Run firmware against an I²C temperature sensor and OLED on AVR and RP2. | Active |
-| CS19 | CS18 | Wire components in the editor, replay pixels, verify lean builds and publish the component guide. | Ready after CS18 |
+| CS18 | CS17 | Run firmware against an I²C temperature sensor and OLED on AVR and RP2. | Verified on Linux |
+| CS19 | CS18 | Wire components in the editor, replay pixels, verify lean builds and publish the component guide. | Local checks passed |
 
 ## CS01 · JSON document
 
@@ -252,6 +252,28 @@ Ubuntu and macOS 15. The same Windows x64 worker passed seven worker and
 five flow tests under Wine. The [native workflow](../.github/workflows/native-windows.yml)
 also exercises the lesson replay, live keyboard and sampled PWM controls
 on the CS14–15 release. View the run for the exact revision in Actions.
+
+## CS16–CS19 · Component expansion
+
+Build the new examples with `make -C examples` and the Pico SDK build
+from CS15. Run `python3 -B tests/test_circuit_components.py` and
+`SDL_VIDEODRIVER=dummy make GUI=1 test-circuit-gui`. The eleven worker
+checks and eleven desktop comparisons passed on Linux. The X11 editor
+also passed on Xvfb. Separate builds verified the original worker without
+circuits, minimal digital mode and isolated analog, bus and pixel modules.
+
+The paired bipolar lamp test initially failed before firmware enabled PB1.
+An intermediate trial overshot the supply and dropped the PNP saturation
+conductance. Extending the saturation slope across zero during iteration
+let the two base paths settle to 2.5 V. The terrarium exercise exposed
+a clipped scope. The plot now expands to include its 5.28 V flyback peak.
+
+JarenJS accepted all 89 documents. All 83 firmware lessons passed their
+outcome checks, with 609,846 samples and 15,723 UART bytes on this host.
+The 79 original JSONL traces and raw UART files matched the preceding
+release byte for byte. The weather station displayed the same frame
+on AVR and RP2 for a common sensor input. The OLED tests cover all
+three addressing modes, mirroring, inversion and display blanking.
 
 The next independent order is CS11, only if a separate solver is requested.
 Physical UART and bus measurements belong to the board campaign. None

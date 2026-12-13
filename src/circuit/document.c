@@ -105,6 +105,22 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
       if (mask && !number(mask, 0, 255, true)) FAIL("%s: invalid SPI xor byte", id);
       d->kind = CS_SPI_LOOP;
       d->mask = mask ? yyjson_get_num(mask) : 0;
+    } else if (yyjson_equals_str(kind, "ssd1306")) {
+      if (!members(v, " kind port address extensions ", error)) return false;
+      yyjson_val *address = yyjson_obj_get(v, "address");
+      if (!number(address, 60, 61, true)) FAIL("%s: expected OLED address 60 or 61", id);
+      if (b->screen) FAIL("%s: one OLED per circuit", id);
+      b->screen = b->device_count;
+      d->kind = CS_SSD1306;
+      d->address = yyjson_get_num(address);
+    } else if (yyjson_equals_str(kind, "tmp102")) {
+      if (!members(v, " kind port address temperature extensions ", error)) return false;
+      yyjson_val *address = yyjson_obj_get(v, "address"), *temp = yyjson_obj_get(v, "temperature");
+      if (!number(address, 72, 75, true) || (temp && !number(temp, -40, 125, false)))
+        FAIL("%s: invalid TMP102 address or temperature", id);
+      d->kind = CS_TMP102;
+      d->address = yyjson_get_num(address);
+      d->temperature = temp ? yyjson_get_num(temp) : 25;
     } else if (yyjson_equals_str(kind, "i2c-memory")) {
       if (!members(v, " kind port address initial extensions ", error)) return false;
       yyjson_val *address = yyjson_obj_get(v, "address"), *initial = yyjson_obj_get(v, "initial");
@@ -124,7 +140,7 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
       FAIL("%s: unknown device model", id);
     for (size_t j = 0; j < i; j++) {
       cs_device *other = &b->devices[j];
-      if (other->kind == d->kind && other->port == d->port && other->address == d->address)
+      if ((other->kind == d->kind || d->address) && other->port == d->port && other->address == d->address)
         FAIL("%s: device address or port in use", id);
     }
   }

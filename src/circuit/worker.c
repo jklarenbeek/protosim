@@ -181,6 +181,9 @@ bool cs_update(void) {
     }
   }
 emit:
+#ifdef CS_BUS
+  if (with_flow && b->screen) cs_oled_trace(record, interactive, now, b->devices[b->screen - 1].id);
+#endif
 #ifdef CS_PIXEL_DECODER
   if (b->pixels) cs_pixels(s, now, sim->hz(), with_flow ? record : NULL, interactive);
 #endif

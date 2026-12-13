@@ -91,6 +91,15 @@ int main(int argc, char **argv) {
   SDL_SetWindowMinimumSize(a.window, 1024, 760);
   view_init();
   a.selected = a.board.count ? 0 : -1;
+  for (int j = 0; j < a.board.count; j++) {
+    cs_kind k = a.board.parts[j].kind;
+    if (k >= NTC || cs_pixel(k)) {
+      a.palette_page = 1;
+      a.selected = j;
+      break;
+    }
+  }
+  if (a.board.screen) a.palette_page = 1;
   a.probes[0] = a.board.nets > 2 ? 2 : 1;
   a.probes[1] = a.board.nets > 3 ? 3 : 0;
   a.needs_frame = true;

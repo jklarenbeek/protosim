@@ -51,21 +51,31 @@ static bool put(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *key, yyjson_
 
 bool edit_set(desktop *a, field target, const char *text) {
   bool supply = target == FIELD_VCC || target == FIELD_TICK;
-  if (!supply && a->selected < 0) return false;
-  cs_part *c = supply ? NULL : &a->board.parts[a->selected];
+  if (!supply && a->selected < 0 && !a->device) return false;
+  cs_part *c = supply || a->selected < 0 ? NULL : &a->board.parts[a->selected];
   yyjson_mut_doc *d = yyjson_doc_mut_copy(a->board.doc, NULL);
   if (!d) return false;
-  yyjson_mut_val *obj = supply ? yyjson_mut_doc_get_root(d) : selected(a, d);
+  yyjson_mut_val *root = yyjson_mut_doc_get_root(d);
+  yyjson_mut_val *obj = supply      ? root
+                        : a->device ? yyjson_mut_obj_get(yyjson_mut_obj_get(root, "devices"),
+                                                         a->board.devices[a->device - 1].id)
+                                    : selected(a, d);
   bool channel = target == FIELD_PIN && c->kind == ADC_PIN;
-  const char *key = target == FIELD_A      ? "a"
-                    : target == FIELD_B    ? "b"
-                    : target == FIELD_VCC  ? "vcc"
-                    : target == FIELD_TICK ? "tickUs"
-                    : channel              ? "channel"
-                    : target == FIELD_PIN  ? "pin"
-                                           : "value";
+  const char *key = target >= FIELD_A && target <= FIELD_E ? cs_key(c->kind, target - FIELD_A)
+                    : target == FIELD_ANODE                ? "anode"
+                    : target == FIELD_ORDER                ? "order"
+                    : target == FIELD_PORT                 ? "port"
+                    : target == FIELD_ADDRESS              ? "address"
+                    : target == FIELD_TEMP                 ? "temperature"
+                    : target == FIELD_VCC                  ? "vcc"
+                    : target == FIELD_TICK                 ? "tickUs"
+                    : channel                              ? "channel"
+                    : target == FIELD_PIN                  ? "pin"
+                                                           : "value";
   yyjson_mut_val *value;
-  if (supply || target == FIELD_VALUE || channel) {
+  if (target == FIELD_ANODE)
+    value = yyjson_mut_bool(d, !c->anode);
+  else if (supply || target == FIELD_VALUE || channel || (target >= FIELD_PORT && target <= FIELD_TEMP)) {
     char *end;
     double v = strtod(text, &end);
     if (end == text || *end || !isfinite(v)) {
@@ -109,7 +119,17 @@ bool edit_new(desktop *a, cs_kind kind, int x, int y) {
   yyjson_mut_obj_add_int(d, obj, "x", x);
   yyjson_mut_obj_add_int(d, obj, "y", y);
   yyjson_mut_obj_add_str(d, obj, "a", id);
-  if (pair(kind)) yyjson_mut_obj_add_str(d, obj, "b", "GND");
+  if (cs_rgb(kind) || cs_three(kind)) {
+    for (int j = 1; j < cs_pins(kind); j++) {
+      char net[CS_NAME];
+      snprintf(net, sizeof net, "%.20s_%d", id, j);
+      yyjson_mut_obj_add_strcpy(d, obj, cs_key(kind, j),
+                                cs_three(kind) && j == 1 ? (kind == PNP || kind == PMOS ? "VCC" : "GND")
+                                                         : net);
+    }
+    if (cs_rgb(kind)) put(d, obj, "a", yyjson_mut_str(d, "GND"));
+  } else if (pair(kind))
+    yyjson_mut_obj_add_str(d, obj, "b", "GND");
   if (valued(kind)) {
     double v = kind == LAMP           ? 470
                : kind == CLOCK_SOURCE ? 5
@@ -117,7 +137,7 @@ bool edit_new(desktop *a, cs_kind kind, int x, int y) {
                : kind == CAPACITOR    ? 1e-7
                : kind == INDUCTOR     ? 1e-3
                : kind == SOURCE       ? a->board.vcc
-                                      : 0;
+                                      : cs_default(kind);
     yyjson_mut_obj_add_real(d, obj, "value", v);
   }
   if (kind <= ADC_PIN) {
@@ -142,18 +162,55 @@ bool edit_new(desktop *a, cs_kind kind, int x, int y) {
       yyjson_mut_obj_add_str(d, obj, "pin", pin);
   }
   if (!commit(a, d, CIRCUIT)) return false;
+  a->device = 0;
   a->selected = a->board.count - 1;
   if (a->selected < 2 && a->selected >= 0) a->probes[a->selected] = a->board.parts[a->selected].a;
   return true;
 }
 
-bool edit_remove(desktop *a) {
-  if (a->selected < 0) return false;
+bool edit_device(desktop *a, cs_bus_kind kind) {
   yyjson_mut_doc *d = yyjson_doc_mut_copy(a->board.doc, NULL);
   if (!d) return false;
-  yyjson_mut_obj_remove_key(parts(d), a->board.parts[a->selected].id);
+  yyjson_mut_val *root = yyjson_mut_doc_get_root(d);
+  yyjson_mut_val *devices = yyjson_mut_obj_get(root, "devices");
+  if (!devices) devices = yyjson_mut_obj_add_obj(d, root, "devices");
+  bool sensor = kind == CS_TMP102;
+  char id[CS_NAME];
+  int suffix = 0;
+  do {
+    snprintf(id, sizeof id, "%s%d", sensor ? "Temp" : "OLED", ++suffix);
+  } while (yyjson_mut_obj_get(devices, id));
+  int addr = sensor ? 72 : 60;
+  for (; addr < (sensor ? 75 : 61); ++addr) {
+    bool used = false;
+    for (int i = 0; i < a->board.device_count; i++) {
+      cs_device *dev = &a->board.devices[i];
+      if (!dev->port && dev->address == addr) used = true;
+    }
+    if (!used) break;
+  }
+  yyjson_mut_val *obj = yyjson_mut_obj_add_obj(d, devices, id);
+  yyjson_mut_obj_add_str(d, obj, "kind", sensor ? "tmp102" : "ssd1306");
+  yyjson_mut_obj_add_int(d, obj, "port", 0);
+  yyjson_mut_obj_add_int(d, obj, "address", addr);
+  if (sensor) yyjson_mut_obj_add_int(d, obj, "temperature", 25);
   if (!commit(a, d, CIRCUIT)) return false;
   a->selected = -1;
+  a->device = a->board.device_count;
+  return true;
+}
+bool edit_remove(desktop *a) {
+  if (a->selected < 0 && !a->device) return false;
+  yyjson_mut_doc *d = yyjson_doc_mut_copy(a->board.doc, NULL);
+  if (!d) return false;
+  if (a->device)
+    yyjson_mut_obj_remove_key(yyjson_mut_obj_get(yyjson_mut_doc_get_root(d), "devices"),
+                              a->board.devices[a->device - 1].id);
+  else
+    yyjson_mut_obj_remove_key(parts(d), a->board.parts[a->selected].id);
+  if (!commit(a, d, CIRCUIT)) return false;
+  a->selected = -1;
+  a->device = 0;
   return true;
 }
 
@@ -165,6 +222,7 @@ bool edit_undo(desktop *a) {
   a->undo_count--;
   reset_view(a);
   a->selected = -1;
+  a->device = 0;
   a->dirty = true;
   strcpy(a->status, "Undone");
   return true;

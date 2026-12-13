@@ -2,7 +2,7 @@
 
 Build the optional circuit worker to load a schematic alongside a firmware
 image. Each simulation owns an MCU clock and a circuit. No board is needed.
-Start with [79 circuit lessons](circuit-lessons.md) to choose an experiment,
+Start with [83 circuit lessons](circuit-lessons.md) to choose an experiment,
 or follow the [campaign](circuit-campaign.md) for measurements and host coverage.
 
 ## Run the feedback oscillator
@@ -29,7 +29,9 @@ the [pwm_probe image](../examples/rp2/pwm_probe/pwm_probe.c) with
 [pwm.circuit.json](../examples/circuits/pwm.circuit.json) for 12 ms.
 
 Plain `make` omits the circuit loader and solver. Add `BRAMBLE=0` for AVR
-only, or combine `CIRCUIT=1 ANALOG=0` for digital simulation. A disabled
+only, or combine `CIRCUIT=1 ANALOG=0` for digital simulation. Use
+`PIXELS=0` to omit the timed pixel decoders and `BUS=0` to omit controller
+devices including the OLED and TMP102. A disabled
 component model fails at attachment. Loading or saving a valid document
 does not require the component model to be enabled.
 
@@ -45,6 +47,8 @@ the electrical waveform on each wire. Use `BUS=0` to omit the adapters.
 | --- | --- |
 | uart-echo | Hardware UART `port` 0. Return one queued byte per simulation update when RX is ready. Overflow of the 64-byte queue stops the run. |
 | spi-loopback | One peer per `port`. Return the transmitted byte XORed with `xor` (0 by default). |
+| ssd1306 | One 128 × 64 OLED. Set `port` and 7-bit `address` 60 or 61. |
+| tmp102 | Set `port`, `address` 72 through 75 and `temperature` from −40 through 125 °C. |
 | i2c-memory | Choose a `port` and 7-bit `address` from 8 through 119. Supply up to 256 `initial` bytes. A write starts with a register index. Reads and subsequent writes advance the index, wrapping at 256. |
 
 Use port 0 or 1 where supported. The memory starts at zero outside the
@@ -98,19 +102,27 @@ distinct terminals and unique MCU bindings. The worker checks the target.
 | switch | `value` 1 shorts `a` to `b`, 0 opens the switch. |
 | source | Fix `a` at `value` volts between ground and the supply. |
 | pullup, pulldown | Weak logic drive, modelled as 50 kΩ in passive networks. |
+| diode, schottky, zener | Anode `a`, cathode `b`. Optional `value` is the forward knee or Zener voltage in V. |
+| npn, pnp | Collector `a`, emitter `b`, base `control`. Optional `value` is forward current gain. |
+| nmos, pmos | Drain `a`, source `b`, gate `control`. Optional `value` is threshold magnitude in V. |
+| ntc | 100 kΩ at 25 °C between `a` and `b`. Set `value` in °C. |
+| rgb, rgbw | Common `a` with `red`, `green`, `blue` and for RGBW, `white`. Use `anode: true` for common anode. Each die has a series resistor of `value` Ω, default 220. |
+| ws2812b, sk6812-rgbw | Data net `a`. Set `value` to the zero-based LED index. SK6812 accepts `order` as `rgbw` or `grbw`. |
 | resistor, capacitor, inductor | Between `a` and `b`. Positive `value` in Ω, F or H. |
 
 Use `vcc` in volts, 3.3 for RP2. Select direction explicitly. Avoid other
 CLI stimuli on the same pins or channels. Floating digital nodes appear as
 JSON null and sample as zero. Conflicting ideal drivers stop the run.
-The linear solver uses backward Euler, a 1 TΩ leakage path on free passive
+The nodal solver uses backward Euler, a 1 TΩ leakage path on free passive
 nodes and a finite capacitor conductance at a zero-time edge. Start with
 `tickUs` much smaller than the shortest time constant and halve it to
 check convergence. The default is 10 µs. A net change takes effect after
 a backend step. Output-enable changes without an edge may take a tick.
 Short pulses inside one step can be missed. Reset re-arms the sample timer
 and preserves external capacitor and inductor state. This is an idealised
-model without pad current limits, nonlinear semiconductor models or SPICE.
+model without pad current limits. Semiconductor circuits use bounded
+nonlinear iterations with simplified static characteristics. Check the
+model assumptions before drawing conclusions about physical hardware.
 
 ## Exchange with other tools
 
@@ -200,6 +212,9 @@ Use + and − to change playback speed. Run starts a fresh simulation.
 
 - Click a component type, then click the canvas. Drag parts to reposition.
   Right-drag pans, the wheel zooms and Home restores the initial view.
+- Click **Parts 1/2** to switch palettes or scroll over it. The second page
+  contains transistors, diodes, LEDs, sensors and the OLED. Click an I²C
+  device on the canvas to edit its address, port or temperature.
 - Click a terminal, then the destination terminal to assign the first net
   name to the second terminal. Change the name in the inspector to disconnect.
   The editor draws orthogonal connections. Only matching names connect.

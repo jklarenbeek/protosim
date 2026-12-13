@@ -44,14 +44,17 @@
         "kind": { "type": "string" },
         "port": { "type": "integer", "minimum": 0, "maximum": 1 },
         "address": { "type": "integer", "minimum": 8, "maximum": 119 },
+        "temperature": { "type": "number", "minimum": -40, "maximum": 125, "default": 25 },
         "initial": { "type": "array", "maxItems": 256, "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
         "xor": { "type": "integer", "minimum": 0, "maximum": 255 },
         "extensions": { "type": "object" }
       },
       "oneOf": [
-        { "properties": { "kind": { "const": "uart-echo" }, "port": { "const": 0 }, "address": false, "initial": false, "xor": false } },
-        { "properties": { "kind": { "const": "spi-loopback" }, "address": false, "initial": false } },
-        { "properties": { "kind": { "const": "i2c-memory" }, "xor": false }, "required": ["address"] }
+        { "properties": { "kind": { "const": "uart-echo" }, "temperature": false, "port": { "const": 0 }, "address": false, "initial": false, "xor": false } },
+        { "properties": { "kind": { "const": "spi-loopback" }, "temperature": false, "address": false, "initial": false } },
+        { "properties": { "kind": { "const": "ssd1306" }, "temperature": false, "address": { "enum": [60,61] }, "xor": false, "initial": false }, "required": ["address"] },
+        { "properties": { "kind": { "const": "tmp102" }, "address": { "minimum": 72, "maximum": 75 }, "xor": false, "initial": false }, "required": ["address"] },
+        { "properties": { "kind": { "const": "i2c-memory" }, "temperature": false, "xor": false }, "required": ["address"] }
       ]
     },
     "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,31}$" },

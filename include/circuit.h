@@ -113,7 +113,7 @@ typedef struct {
   cs_lesson lesson;
   cs_part parts[CS_PARTS];
   cs_device devices[CS_DEVICES];
-  int device_count, pixels;
+  int device_count, pixels, screen; // screen is the one-based OLED device index, or zero
   char net[CS_NETS][CS_NAME];
   int count, nets;
   double vcc;

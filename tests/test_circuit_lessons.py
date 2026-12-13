@@ -69,6 +69,7 @@ def recordings(directory, sketches):
         "49": "PASS", "50": b"\0\0\1\xfeZ", "52": b"\0\0\1\xff[",
         "60": "ticker   W 3", "61": "PASS",
     } if sketches else {
+        "weather": "23.5C", "rp2-pico_weather": "-6.3C",
         "circuits-bus": "USI", "demo": "666", "reset_cause": "power-on",
         "uart_echo": "Ready\r\nHi!", "uart_interrupt": "Echo: T",
         "rp2-blink_sleep": "blink 2", "rp2-bus_probe": "USI", "rp2-exclusive_byte": "byte ok",
@@ -85,7 +86,7 @@ def recordings(directory, sketches):
         "35": ("porch",), "40": ("blink",), "60": ("beat",)
     } if sketches else {
         "circuits-feedback": ("drive",), "deep_callstack": ("eight", "two"),
-        "struct_watch": ("alive", "trail"), "pixels": ("data","rgbw"), "rp2-pwm_probe": ("moona", "moonb"),
+        "struct_watch": ("alive", "trail"), "pixels": ("data","rgbw"), "terrarium": ("gate",), "rp2-pwm_probe": ("moona", "moonb"),
         "rp2-multicore": ("dancer",)
     })
     paths = list(directory.glob("*.bin"))

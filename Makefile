@@ -81,7 +81,7 @@ ifeq ($(CIRCUIT),1)
     endif
     ifeq ($(BUS),1)
         CFLAGS += -DCS_BUS
-        CS_OBJS += src/circuit/bus.o src/circuit/bus_avr.o
+        CS_OBJS += src/circuit/bus.o src/circuit/bus_avr.o src/circuit/oled.o
         ifeq ($(BRAMBLE),1)
             CS_OBJS += src/circuit/bus_rp.o
         endif
@@ -112,11 +112,11 @@ GUI_SRCS = src/circuit/desktop.c src/circuit/editor.c src/circuit/session.c src/
 all: $(GUI_TARGET)
 build/circuit/clay.h: scripts/circuit-deps.py
 	$(PYTHON) $< clay.h
-$(GUI_TARGET): $(GUI_SRCS) src/circuit/desktop.h src/circuit/terminal.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
+$(GUI_TARGET): $(GUI_SRCS) src/circuit/desktop.h src/circuit/models.h src/circuit/terminal.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
 	$(GUI_COMPILE) $(GUI_SRCS) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o $@
 .PHONY: test-circuit-gui
-test-circuit-gui: $(GUI_TARGET) tests/test_circuit_gui.c
-	$(GUI_COMPILE) -Isrc/circuit tests/test_circuit_gui.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
+test-circuit-gui: $(GUI_TARGET) tests/test_circuit_gui.c tests/test_circuit_oled.c
+	$(GUI_COMPILE) -Isrc/circuit tests/test_circuit_gui.c tests/test_circuit_oled.c src/circuit/oled.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
 	$(if $(filter Windows_NT,$(OS)),build\circuit\test-editor.exe,build/circuit/test-editor)
 	$(PYTHON) tests/test_circuit_gui.py
 endif
@@ -131,7 +131,7 @@ ifeq ($(CIRCUIT),1)
 src/protosim.o $(filter src/circuit/%,$(CS_OBJS)): include/circuit.h build/circuit/yyjson.h src/circuit/worker.h include/sim.h
 src/circuit/analog.o src/circuit/current.o: src/circuit/models.h
 src/circuit/worker.o src/circuit/digital.o src/circuit/current.o src/circuit/bus.o: FORCE
-src/circuit/worker.o src/circuit/bus.o src/circuit/bus_avr.o src/circuit/bus_rp.o: src/circuit/bus.h
+src/circuit/worker.o src/circuit/bus.o src/circuit/bus_avr.o src/circuit/bus_rp.o src/circuit/oled.o: src/circuit/bus.h
 src/circuit/bus_rp.o: src/circuit/bus_rp.c build/bramble/include/emulator.h
 	$(CC) -O2 -Wall -Iinclude -Ibuild/circuit $(BRAMBLE_INC) $(JSON_CFLAGS) -c src/circuit/bus_rp.c -o $@
 endif

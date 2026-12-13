@@ -44,6 +44,14 @@ try {
   verifyLessons('libraries/protoduino/examples');
   console.log('PASS', count, 'circuit documents from both repositories');
   const doc = load('examples/circuits/feedback.circuit.json');
+  for (const component of [
+    {kind:"rgbw", a:"GND", red:"A", green:"B", blue:"C"},
+    {kind:"npn", a:"A", b:"B"},
+    {kind:"led", a:"A", control:"B"},
+    {kind:"diode", a:"A", b:"B", red:"C"},
+    {kind:"ws2812b", a:"A", order:"grbw"},
+  ]) assert(!check({...doc,components:{Test: component}}), component.kind);
+  assert(!check({...doc,devices:{Sky:{kind:"ssd1306",address:72,port:0}}}));
   const adjusted = api.setValueAtPointer(doc, '/components/C1/value', 220e-9);
   assert(check(adjusted));
   assert.deepEqual(adjusted.components, load('examples/circuits/jarenjs.circuit.json').components);

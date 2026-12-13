@@ -1,0 +1,59 @@
+{
+  "$circuit": "0.1",
+  "title": "Pocket weather station  /  Pico 2",
+  "vcc": 3.3,
+  "tickUs": 10,
+  "lesson": {
+    "target": "rp2350",
+    "ms": 80,
+    "baud": 115200,
+    "question": "How cold is it on the other side of the I²C bus?",
+    "observe": "Edit the TMP102 temperature. Watch the firmware redraw the thermometer and mix a new colour."
+  },
+  "components": {
+    "Red": {
+      "kind": "output",
+      "a": "red",
+      "pin": "GP10",
+      "x": 1,
+      "y": 1
+    },
+    "Green": {
+      "kind": "output",
+      "a": "green",
+      "pin": "GP11",
+      "x": 1,
+      "y": 2
+    },
+    "Blue": {
+      "kind": "output",
+      "a": "blue",
+      "pin": "GP12",
+      "x": 1,
+      "y": 3
+    },
+    "Aurora": {
+      "kind": "rgb",
+      "a": "GND",
+      "red": "red",
+      "green": "green",
+      "blue": "blue",
+      "value": 47,
+      "x": 4,
+      "y": 2
+    }
+  },
+  "devices": {
+    "Air": {
+      "kind": "tmp102",
+      "port": 0,
+      "address": 72,
+      "temperature": -6.25
+    },
+    "Sky": {
+      "kind": "ssd1306",
+      "port": 0,
+      "address": 60
+    }
+  }
+}

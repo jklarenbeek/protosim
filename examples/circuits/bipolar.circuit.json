@@ -1,0 +1,19 @@
+{
+  "$circuit":"0.1", "title":"Fire and ice  /  Two sides of the same pulse", "vcc":5, "tickUs":5,
+  "lesson":{
+    "target":"atmega328p","hz":16000000,"ms":5,
+    "question":"Why does one lamp turn on just as the other goes out?",
+    "observe":"Compare the PNP and NPN base currents. Increase one base resistor to 220 kΩ and watch its lamp."
+  },
+  "components":{
+    "Q1":{"kind":"pnp","a":"hot","b":"VCC","control":"high","x":6,"y":1},
+    "Q2":{"kind":"npn","a":"cold","b":"GND","control":"low","x":6,"y":3},
+    "Heater":{"kind":"lamp","a":"hot","b":"GND","value":470,"x":8,"y":1},
+    "Cooler":{"kind":"lamp","a":"cold","b":"VCC","value":470,"x":8,"y":3},
+    "R1":{"kind":"resistor","a":"signal","b":"high","value":4700,"x":4,"y":1},
+    "R2":{"kind":"resistor","a":"signal","b":"low","value":4700,"x":4,"y":3},
+    "PB1":{"kind":"output","a":"signal","pin":"B1","x":1,"y":2},
+    "Half":{"kind":"source","a":"half","value":2.5,"x":1,"y":4},
+    "ADC0":{"kind":"adc","a":"half","channel":0,"x":3,"y":4}
+  }
+}

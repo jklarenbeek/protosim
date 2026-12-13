@@ -8,6 +8,6 @@ bool cs_rp_device(cs_peer *p) {
     spi_attach_device(d->port, cs_spi_transfer, NULL, p);
     return true;
   }
-  return i2c_attach_device(d->port, d->address, cs_memory_write, cs_memory_read, cs_memory_start,
-                           cs_memory_start, p) == 0;
+  return i2c_attach_device(d->port, d->address, cs_i2c_write, cs_i2c_read, cs_i2c_start, cs_i2c_start, p) ==
+         0;
 }

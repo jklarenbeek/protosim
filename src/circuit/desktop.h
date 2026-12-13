@@ -13,7 +13,7 @@
 #define CS_UNDO 16
 typedef struct {
   uint64_t cycle;
-  int tx;
+  int tx, frame;
   double v[CS_NETS];
   float amps[CS_PARTS];
 } point;
@@ -25,6 +25,10 @@ typedef struct {
   bool paused, waiting, failed;
   bool switches[CS_PARTS];
   point *points;
+  uint8_t (*screens)[CS_OLED_BYTES], image[CS_OLED_BYTES];
+  uint32_t (*colors)[CS_PIXELS], rgbw[CS_PIXELS];
+  bool changed;
+  int frame;
   int start, count;
   unsigned hz, room;
   int last_tx;
@@ -34,7 +38,23 @@ typedef struct {
   FILE *capture;
 } session;
 
-typedef enum { FIELD_NONE, FIELD_VALUE, FIELD_PIN, FIELD_A, FIELD_B, FIELD_VCC, FIELD_TICK } field;
+typedef enum {
+  FIELD_NONE,
+  FIELD_VALUE,
+  FIELD_PIN,
+  FIELD_A,
+  FIELD_B,
+  FIELD_C,
+  FIELD_D,
+  FIELD_E,
+  FIELD_ANODE,
+  FIELD_ORDER,
+  FIELD_PORT,
+  FIELD_ADDRESS,
+  FIELD_TEMP,
+  FIELD_VCC,
+  FIELD_TICK
+} field;
 typedef struct {
   cs_board board;
   session run;
@@ -44,16 +64,17 @@ typedef struct {
   field editing;
   char *undo[CS_UNDO];
   int undo_count, selected, add_kind, wire, side, probes[2];
+  int device, palette_page;
   bool dirty, confirm, dragging, panning, needs_frame, quit, logic;
   bool console, live, replay, freeze, hide_flow, electrons;
   uint64_t frame_time;
-  double phase[CS_PARTS][6], elapsed, speed, frame;
+  double phase[CS_PARTS][12], elapsed, speed, frame;
   double pan_x, pan_y, zoom, drag_x, drag_y, cursor;
 } desktop;
 
 static inline bool pair(cs_kind kind) { return kind == SWITCH || kind >= RESISTOR; }
 static inline bool valued(cs_kind kind) {
-  return pair(kind) || kind == SOURCE || kind == CLOCK_SOURCE || kind == TX_BIT;
+  return cs_pixel(kind) || pair(kind) || kind == SOURCE || kind == CLOCK_SOURCE || kind == TX_BIT;
 }
 static inline point *at(session *s, int i) { return &s->points[(s->start + i) % CS_SAMPLES]; }
 void session_start(desktop *app);
@@ -66,6 +87,7 @@ bool edit_set(desktop *app, field target, const char *text);
 bool edit_move(desktop *app, int x, int y);
 bool edit_new(desktop *app, cs_kind kind, int x, int y);
 bool edit_remove(desktop *app);
+bool edit_device(desktop *app, cs_bus_kind kind);
 bool edit_undo(desktop *app);
 void edit_save(desktop *app);
 void view_init(void);

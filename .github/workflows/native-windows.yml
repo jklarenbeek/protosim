@@ -19,10 +19,12 @@ on:
       - examples/**
       - scripts/circuit-examples.py
       - tests/test_circuit_lessons.py
+      - tests/test_circuit_components.py
       - scripts/circuit-deps.py
       - tests/test_circuit.py
       - tests/test_circuit_flow.py
       - tests/test_circuit_gui.*
+      - tests/test_circuit_oled.c
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
       - tests/test_avr_images.py
@@ -85,6 +87,7 @@ jobs:
           make -j4 CIRCUIT=1
           python3 tests/test_circuit.py
           python3 tests/test_circuit_flow.py
+          python3 -B tests/test_circuit_components.py
           python3 tests/bench_circuit.py --repeat 3
       - name: Run the example circuits and prepare the ATtiny85 keyboard and PWM probes
         run: |
@@ -113,6 +116,9 @@ jobs:
           path: |
             examples/demo/demo.elf
             examples/uart_echo/uart_echo.elf
+            examples/weather/weather.elf
+            examples/pixels/pixels.elf
+            examples/terrarium/terrarium.elf
             build/circuit/feedback.elf
             build/circuit/bus.elf
             build/circuit/shell.elf
@@ -229,6 +235,7 @@ jobs:
           mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 CIRCUIT=1 || exit /b 1
           python -B tests\test_circuit.py || exit /b 1
           python -B tests\test_circuit_flow.py || exit /b 1
+          python -B tests\test_circuit_components.py || exit /b 1
           python -B tests\test_circuit_lessons.py --interactive
       - name: Verify native desktop events and simulation traces
         shell: cmd
@@ -289,3 +296,4 @@ jobs:
           python3 -B tests/test_circuit_lessons.py --interactive
           python3 tests/test_circuit.py
           python3 tests/test_circuit_flow.py
+          python3 -B tests/test_circuit_components.py

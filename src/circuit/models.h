@@ -38,7 +38,7 @@ static inline int cs_model(const cs_part *c, const double *volts, cs_branch out[
     cs_branch base = junction(k, b, drive, .65, 100, sign);
     double gm = base.g * c->value;
     out[0] = (cs_branch){a, b, 0, 0, 0, 0};
-    if (gm && sign * v >= 0) {
+    if (gm) { /* Keep the saturation slope across zero during Newton trials. */
       if (sign * v * .1 <= gm * (sign * drive - .65))
         out[0].g = .1;
       else

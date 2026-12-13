@@ -1,6 +1,6 @@
 # Circuit lessons
 
-Each of the 26 Protosim firmware examples and 53 Protoduino sketches has
+Each of the 30 Protosim firmware examples and 53 Protoduino sketches has
 a companion circuit. Start with a question, predict the signal, then
 change one component and compare the results.
 [Watch eight seconds of current reversing in the feedback oscillator](https://jklarenbeek.github.io/protosim/assets/circuit-replay.mp4).
@@ -105,7 +105,11 @@ parameter by JSON Pointer. Its [220 nF result](../examples/circuits/jarenjs.circ
 runs on the feedback ELF. The same image also provides time for the
 [standalone switch](../examples/circuits/switch.circuit.json). The
 [single PWM filter](../examples/circuits/pwm.circuit.json) uses the
-`pwm_probe` image. Those three variants share firmware with other rows.
+`pwm_probe` image. Three more circuits reuse firmware.
+Run the [NPN and PNP lamp pair](../examples/circuits/bipolar.circuit.json)
+and [four-die RGBW mixer](../examples/circuits/prism.circuit.json)
+with `examples/terrarium/terrarium.elf`. The
+[peak detector](../examples/circuits/hold.circuit.json) uses the feedback ELF.
 
 ## Protosim experiments
 
@@ -117,6 +121,9 @@ runs on the feedback ELF. The same image also provides time for the
 | [feedback](../examples/circuits/feedback.c) | [ATmega328P feedback oscillator](../examples/circuits/feedback.circuit.json) | atmega328p | What turns the current around? |
 | [deep_callstack](../examples/deep_callstack/deep_callstack.c) | [Fibonacci lighthouse](../examples/deep_callstack/deep_callstack.circuit.json) | atmega328p | How far does 55 travel through a, b and c? |
 | [demo](../examples/demo/demo.c) | [The last three bits](../examples/demo/demo.circuit.json) | atmega328p | What digit survives a sum of squares? |
+| [pixels](../examples/pixels/pixels.c) | [Firefly parade](../examples/pixels/pixels.circuit.json) | atmega328p | Can two lights share a wire and show different colours? |
+| [terrarium](../examples/terrarium/terrarium.c) | [Terrarium](../examples/terrarium/terrarium.circuit.json) | atmega328p | Where does coil current go after switch-off? |
+| [weather](../examples/weather/weather.c) | [Pocket weather station](../examples/weather/weather.circuit.json) | atmega328p | How does an I²C reading turn into a thermometer? |
 | [reset_cause](../examples/reset_cause/reset_cause.c) | [Message in a bottle](../examples/reset_cause/reset_cause.circuit.json) | atmega328p | How does a chip know it just woke up? |
 | [struct_watch](../examples/struct_watch/struct_watch.c) | [One hundred hearts](../examples/struct_watch/struct_watch.circuit.json) | atmega328p | When does the last heart go dark? |
 | [uart_echo](../examples/uart_echo/uart_echo.c) | [Echo cave](../examples/uart_echo/uart_echo.circuit.json) | atmega328p | Why does the first exclamation mark disappear? |
@@ -137,6 +144,7 @@ runs on the feedback ELF. The same image also provides time for the
 | [multicore](../examples/rp2/multicore/multicore.c) | [Two-core square dance](../examples/rp2/multicore/multicore.circuit.json) | rp2040 | Which core flips GP15? |
 | [paired_store](../examples/rp2/paired_store/paired_store.c) | [Two words at a time](../examples/rp2/paired_store/paired_store.circuit.json) | rp2350 | Will both words survive the round trip? |
 | [pwm_control](../examples/rp2/pwm_control/pwm_control.c) | [The reluctant metronome](../examples/rp2/pwm_control/pwm_control.circuit.json) | rp2040 | Can a stopped PWM slice leave a pin high? |
+| [pico_weather](../examples/rp2/pico_weather/pico_weather.c) | [Pocket weather station](../examples/rp2/pico_weather/pico_weather.circuit.json) | rp2350 | How do signed fractions appear on the OLED? |
 | [pwm_probe](../examples/rp2/pwm_probe/pwm_probe.c) | [Quarter moon and gibbous moon](../examples/rp2/pwm_probe/pwm_probe.circuit.json) | rp2040 | Which moon holds more charge? |
 | [sdk_startup](../examples/rp2/sdk_startup/sdk_startup.c) | [First light at 115200](../examples/rp2/sdk_startup/sdk_startup.circuit.json) | rp2350 | How long do 23 UART frames take? |
 | [sleep_timers](../examples/rp2/sleep_timers/sleep_timers.c) | [Alarm clock race](../examples/rp2/sleep_timers/sleep_timers.circuit.json) | rp2350 | Which alarm reaches a sleeping core first? |

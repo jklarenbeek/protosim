@@ -2,6 +2,7 @@
 #define CLAY_IMPLEMENTATION
 #include "clay.h"
 #include "desktop.h"
+#include "models.h"
 #include <cairo.h>
 #include <assert.h>
 
@@ -13,9 +14,17 @@ static int W, H;
 static cairo_t *cr;
 static const Color ink = 0x172b3b, grey = 0x536777, line = 0xd6e0e6, paper = 0xf9fcfd, teal = 0x007e73,
                    bright = 0x41dfbb, blue = 0x3364c4, trace = 0x82adff, white = 0xffffff;
-static const char *names[] = {"Output", "Input",    "Open drain", "ADC",      "LED",
-                              "Switch", "Pull up",  "Pull down",  "Voltage",  "TX bit",
-                              "Clock",  "Resistor", "Capacitor",  "Inductor", "Lamp"};
+static const char *names[] = {"Output",   "Input",     "Open drain", "ADC",         "LED",   "Switch",
+                              "Pull up",  "Pull down", "Voltage",    "TX bit",      "Clock", "WS2812B",
+                              "SK6812 W", "Resistor",  "Capacitor",  "Inductor",    "Lamp",  "NTC probe",
+                              "Diode",    "Schottky",  "Zener",      "NPN",         "PNP",   "N-MOSFET",
+                              "P-MOSFET", "RGB LED",   "RGBW LED",   "OLED 128×64", "TMP102"};
+enum { ADD_OLED = CS_KINDS, ADD_TEMP };
+static const int pages[][15] = {{OUTPUT, INPUT_PIN, DRAIN, ADC_PIN, LED, SWITCH, PULLUP, PULLDOWN, SOURCE,
+                                 TX_BIT, CLOCK_SOURCE, RESISTOR, CAPACITOR, INDUCTOR, LAMP},
+                                {DIODE, SCHOTTKY, ZENER, NPN, PNP, NMOS, PMOS, RGB_LED, RGBW_LED, WS2812B,
+                                 SK6812, NTC, ADD_TEMP, ADD_OLED, -1}};
+static Box page_button(void) { return (Box){10, palette.y + 6, 128, 32}; }
 static void clay_fail(Clay_ErrorData err) {
   fprintf(stderr, "%.*s\n", err.errorText.length, err.errorText.chars);
   exit(1);
@@ -114,19 +123,84 @@ static void button(Box b, const char *label, Color bg, Color fg) {
 }
 static Box tool(int i) { return (Box){W - 350 + 84 * i, 13, 76, 34}; }
 static Box item(int i) { return (Box){palette.x + 10, palette.y + 44 + 27 * i, 128, 25}; }
-static Box prop(field f) {
-  int row = f == FIELD_A                         ? 0
-            : f == FIELD_B                       ? 1
-            : f == FIELD_PIN || f == FIELD_VALUE ? 2
-            : f == FIELD_VCC                     ? 3
-                                                 : 4;
-  return (Box){panel.x + 15, panel.y + 87 + row * 47, 219, 38};
+static Box prop(cs_part *c, field f) {
+  bool rgb = c && cs_rgb(c->kind), three = c && cs_three(c->kind);
+  int row = f >= FIELD_A && f <= FIELD_E         ? f - FIELD_A
+            : f >= FIELD_PORT && f <= FIELD_TEMP ? f - FIELD_PORT
+            : f == FIELD_ANODE                   ? 5
+            : f == FIELD_ORDER                   ? 1
+            : f == FIELD_VCC                     ? 3 + three
+            : f == FIELD_TICK                    ? 4 + three
+            : rgb                                ? 6
+                                                 : 2 + three;
+  double h = rgb ? 34 : three ? 39 : 47;
+  return (Box){panel.x + 15, panel.y + 87 + row * h, 219, rgb ? 30 : three ? 34 : 38};
 }
-static bool visible(cs_part *c, field f) {
-  if (f == FIELD_VCC || f == FIELD_TICK) return true;
+static bool visible(desktop *a, cs_part *c, field f) {
+  if (f == FIELD_VCC || f == FIELD_TICK) return !(c && cs_rgb(c->kind));
+  if (a->device)
+    return f == FIELD_ADDRESS || f == FIELD_PORT ||
+           (f == FIELD_TEMP && a->board.devices[a->device - 1].kind == CS_TMP102);
   if (!c) return false;
-  return f == FIELD_A || (f == FIELD_B && pair(c->kind)) || (f == FIELD_PIN && c->kind <= ADC_PIN) ||
-         (f == FIELD_VALUE && valued(c->kind));
+  return (f >= FIELD_A && f <= FIELD_E && (int)f - FIELD_A < cs_pins(c->kind)) ||
+         (f == FIELD_PIN && c->kind <= ADC_PIN) || (f == FIELD_VALUE && valued(c->kind)) ||
+         (f == FIELD_ANODE && cs_rgb(c->kind)) || (f == FIELD_ORDER && c->kind == SK6812);
+}
+static const char *key_name(cs_part *c, field f) {
+  if (f == FIELD_VCC) return "Supply (V)";
+  if (f == FIELD_TICK) return "Tick (µs)";
+  if (f == FIELD_PORT) return "I²C bus";
+  if (f == FIELD_ADDRESS) return "Address";
+  if (f == FIELD_TEMP) return "Temp (°C)";
+  if (f == FIELD_PIN) return c->kind == ADC_PIN ? "Channel" : "Pin";
+  if (f == FIELD_ANODE) return "Polarity";
+  if (f == FIELD_ORDER) return "Order";
+  cs_kind k = c->kind;
+  if (f >= FIELD_A && f <= FIELD_E) {
+    int j = f - FIELD_A;
+    if (cs_rgb(k)) return ((const char *[]){"Common", "Red", "Green", "Blue", "White"})[j];
+    if (k == NPN || k == PNP) return ((const char *[]){"Collector", "Emitter", "Base"})[j];
+    if (k == NMOS || k == PMOS) return ((const char *[]){"Drain", "Source", "Gate"})[j];
+    if (k >= DIODE && k <= ZENER) return j ? "Cathode" : "Anode";
+    if (cs_pixel(k)) return "Data";
+    return j ? "Net B" : "Net A";
+  }
+  switch (k) {
+  case CLOCK_SOURCE:
+    return "Hz";
+  case TX_BIT:
+    return "Bit 0–7";
+  case LAMP:
+  case RESISTOR:
+    return "R (Ω)";
+  case CAPACITOR:
+    return "C (F)";
+  case INDUCTOR:
+    return "L (H)";
+  case SWITCH:
+    return "Switch";
+  case DIODE:
+  case SCHOTTKY:
+    return "Knee (V)";
+  case ZENER:
+    return "Vz (V)";
+  case NPN:
+  case PNP:
+    return "Gain";
+  case NMOS:
+  case PMOS:
+    return "|Vth| (V)";
+  case NTC:
+    return "Temp (°C)";
+  case RGB_LED:
+  case RGBW_LED:
+    return "Each (Ω)";
+  case WS2812B:
+  case SK6812:
+    return "Index";
+  default:
+    return "Volts";
+  }
 }
 static void field_value(desktop *a, field f, char *s) {
   cs_part *c = a->selected < 0 ? NULL : &a->board.parts[a->selected];
@@ -134,14 +208,26 @@ static void field_value(desktop *a, field f, char *s) {
     snprintf(s, 64, "%.9g", a->board.vcc);
   else if (f == FIELD_TICK)
     snprintf(s, 64, "%u", a->board.tick_us);
-  else if (f == FIELD_VALUE)
+  else if (a->device) {
+    cs_device *d = &a->board.devices[a->device - 1];
+    if (f == FIELD_TEMP)
+      snprintf(s, 64, "%.6g", d->temperature);
+    else if (f == FIELD_ADDRESS)
+      snprintf(s, 64, "%u  (0x%02X)", d->address, d->address);
+    else
+      snprintf(s, 64, "%d", d->port);
+  } else if (f == FIELD_VALUE)
     snprintf(s, 64, "%.9g", c->value);
+  else if (f == FIELD_ORDER)
+    strcpy(s, c->grbw ? "GRBW" : "RGBW");
+  else if (f == FIELD_ANODE)
+    strcpy(s, c->anode ? "Anode" : "Cathode");
   else if (f == FIELD_PIN && c->kind == ADC_PIN)
     snprintf(s, 64, "%d", c->channel);
   else if (f == FIELD_PIN)
     strcpy(s, c->pin);
   else
-    strcpy(s, a->board.net[f == FIELD_A ? c->a : c->b]);
+    strcpy(s, a->board.net[cs_net(c, f - FIELD_A)]);
 }
 /* Colour measures signed potential. Amber markers carry conventional
    current. Integrate their phase rather than multiplying speed by uptime,
@@ -364,13 +450,15 @@ static void chrome(desktop *a, point *cur) {
   button(tool(3), "Save", teal, white);
   if (a->console) return;
   rect(palette.x, palette.y, palette.width, palette.height, white);
-  title(18, palette.y + 29, "Components", 16, ink, 1, 0);
-  for (int k = 0; k < CS_KINDS; k++) {
-    Box b = item(k);
+  button(page_button(), a->palette_page ? "‹   Devices  2/2" : "Parts  1/2   ›", 0xe3f2f2, teal);
+  for (int j = 0; j < 15; j++) {
+    int k = pages[a->palette_page][j];
+    if (k < 0) break;
+    Box b = item(j);
     bool sel = a->add_kind == k;
     roundbox(b.x, b.y, b.width, b.height, 5, sel ? teal : paper);
     label(b.x + 9, b.y + 17, "+", 16, sel ? white : teal);
-    label(b.x + 30, b.y + 17, names[k], 14, sel ? white : ink);
+    label(b.x + 29, b.y + 17, names[k], 14, sel ? white : ink);
   }
   rect(panel.x, panel.y, panel.width, panel.height, white);
   cs_part *c = a->selected < 0 ? NULL : &a->board.parts[a->selected];
@@ -380,26 +468,20 @@ static void chrome(desktop *a, point *cur) {
     char id[80];
     snprintf(id, sizeof id, "%s  /  %s", c->id, names[c->kind]);
     label(panel.x + 16, panel.y + 63, id, 15, teal);
+  } else if (a->device) {
+    cs_device *d = &a->board.devices[a->device - 1];
+    char id[80];
+    snprintf(id, sizeof id, "%s  /  %s", d->id, d->kind == CS_TMP102 ? "TMP102" : "SSD1306");
+    label(panel.x + 16, panel.y + 63, id, 15, teal);
   } else
     label(panel.x + 16, panel.y + 63, "Select a component", 14, grey);
   for (field f = FIELD_VALUE; f <= FIELD_TICK; f++)
-    if (visible(c, f)) {
-      Box b = prop(f);
-      const char *key = f == FIELD_A                             ? "Net A"
-                        : f == FIELD_B                           ? "Net B"
-                        : f == FIELD_PIN                         ? (c->kind == ADC_PIN ? "Channel" : "Pin")
-                        : f == FIELD_VCC                         ? "Supply (V)"
-                        : f == FIELD_TICK                        ? "Tick (µs)"
-                        : c->kind == CLOCK_SOURCE                ? "Hz"
-                        : c->kind == TX_BIT                      ? "Bit 0–7"
-                        : c->kind == RESISTOR || c->kind == LAMP ? "R (Ω)"
-                        : c->kind == CAPACITOR                   ? "C (F)"
-                        : c->kind == INDUCTOR                    ? "L (H)"
-                        : c->kind == SWITCH                      ? "Switch"
-                                                                 : "Volts";
+    if (visible(a, c, f)) {
+      Box b = prop(c, f);
+      const char *key = key_name(c, f);
       bool active = f == a->editing;
       roundbox(b.x, b.y, b.width, b.height, 5, active ? 0xd4f4ed : 0xeff4f7);
-      label(b.x + 10, b.y + 24, key, 14, grey);
+      label(b.x + 10, b.y + b.height / 2 + 5, key, 14, grey);
       char val[64];
       field_value(a, f, val);
       if (active)
@@ -407,14 +489,21 @@ static void chrome(desktop *a, point *cur) {
       else if (f == FIELD_VALUE && c->kind == SWITCH)
         strcpy(val, c->value ? "Closed" : "Open");
       clip((Box){b.x + 90, b.y, b.width - 94, b.height});
-      title(b.x + b.width - 10, b.y + 24, val, 14, ink, 1, 2);
+      title(b.x + b.width - 10, b.y + b.height / 2 + 5, val, 14, ink, 1, 2);
       cairo_restore(cr);
     }
   rect(panel.x + 15, panel.y + 328, 219, 1, line);
   if (cur) {
     char value[64] = "Click a part";
     if (c) amperes(value, sizeof value, cur->amps[a->selected]);
-    label(panel.x + 16, panel.y + 356, c && pair(c->kind) ? "I   A to B" : "I   into A", 14, grey);
+    if (a->device) strcpy(value, "Controller");
+    label(panel.x + 16, panel.y + 356,
+          a->device                ? "I²C"
+          : c && cs_rgb(c->kind)   ? "I   common"
+          : c && cs_three(c->kind) ? (c->kind <= PNP ? "I   collector" : "I   drain")
+          : c && pair(c->kind)     ? "I   A to B"
+                                   : "I   into A",
+          14, grey);
     title(panel.x + 231, panel.y + 356, value, 15, teal, 1, 2);
     for (int k = 0; k < 41; k++) {
       double v = (k - 20) / 20.;
@@ -450,9 +539,95 @@ static double px(desktop *a, int i) {
 static double py(desktop *a, int i) {
   return a->dragging && i == a->selected ? a->drag_y : a->board.parts[i].y * GRID;
 }
-static int part_net(cs_part *c, int j) { return j ? c->b : c->a; }
-static int offset(cs_part *c, int j) { return pair(c->kind) && !j ? -65 : 65; }
+static int offset(cs_part *c, int j) {
+  if (cs_three(c->kind)) return j == 2 ? -65 : 65;
+  if (cs_rgb(c->kind)) return j ? -65 : 65;
+  return (pair(c->kind) && !j) || cs_pixel(c->kind) ? -65 : 65;
+}
+static int pin_y(cs_part *c, int j) {
+  if (cs_three(c->kind)) return j == 0 ? -19 : j == 1 ? 19 : 0;
+  if (cs_rgb(c->kind) && j) return c->kind == RGB_LED ? (j - 2) * 24 : (2 * j - 5) * 9;
+  return 0;
+}
+static double injection(cs_part *c, point *cur, int i, int j) {
+  if (cs_rgb(c->kind) || cs_three(c->kind)) {
+    double leads[5] = {0};
+    cs_leads(c, cur->v, leads);
+    return -leads[j];
+  }
+  return j ? cur->amps[i] : -cur->amps[i];
+}
 
+static void lamp_mix(desktop *a, point *cur, cs_part *c) {
+  int channels = c->kind == RGBW_LED || c->kind == SK6812 ? 4 : 3;
+  unsigned v[4] = {0};
+  if (cur && cs_rgb(c->kind)) {
+    double leads[5] = {0};
+    cs_leads(c, cur->v, leads);
+    for (int j = 0; j < channels; j++)
+      v[j] = round(255 * sqrt(fmin(1, fabs(leads[j + 1]) / .02)));
+  } else if (cur) {
+    uint32_t rgba = a->run.colors[cur - a->run.points][c->pixel];
+    for (int j = 0; j < 4; j++)
+      v[j] = (rgba >> (24 - 8 * j)) & 255;
+  }
+  Color mix = 0;
+  for (int j = 0; j < 3; j++)
+    mix = (mix << 8) | (int)fmin(255, v[j] + v[3]);
+  dot(0, 0, 17, 0x293f53);
+  dot(0, 0, 14, mix ? mix : 0x405266);
+  if (cs_rgb(c->kind)) {
+    Color leds[] = {0xe4485a, 0x0d9c67, 0x3c77e3, 0x909eac};
+    for (int j = 1; j <= channels; j++) {
+      int y = pin_y(c, j);
+      wire(-57, y, -41, y, 2, potential(a, cur, c->die[j - 1]));
+      char text[2] = {"RGBW"[j - 1], 0};
+      title(-33, y + 4, text, 11, leds[j - 1], 1, 1);
+    }
+    wire(35, 0, 57, 0, 2, potential(a, cur, c->a));
+    title(28, 5, c->anode ? "+" : "−", 15, grey, 1, 1);
+  } else {
+    wire(-57, 0, -29, 0, 2, potential(a, cur, c->a));
+    char index[16];
+    snprintf(index, sizeof index, "#%d", (int)c->value);
+    title(36, 4, index, 12, teal, 1, 1);
+  }
+  char levels[24];
+  if (channels == 4)
+    snprintf(levels, sizeof levels, "%02X%02X%02X + %02X", v[0], v[1], v[2], v[3]);
+  else
+    snprintf(levels, sizeof levels, "#%02X%02X%02X", v[0], v[1], v[2]);
+  title(channels == 4 ? 9 : 0, 30, levels, channels == 4 ? 10 : 11, grey, 1, 1);
+}
+
+static void transistor(desktop *a, cs_part *c, point *cur, Color fg) {
+  bool bipolar = c->kind <= PNP, positive = c->kind == PNP || c->kind == PMOS;
+  wire(-57, 0, -13, 0, 2.4, potential(a, cur, c->control));
+  wire(-13, -12, -13, 12, 3, fg);
+  title(-35, -6, bipolar ? "B" : "G", 11, grey, 1, 1);
+  for (int j = 0; j < 2; j++) {
+    int y = pin_y(c, j);
+    wire(16, y, 57, y, 2.4, potential(a, cur, cs_net(c, j)));
+    title(43, y + (j ? -5 : 13), bipolar ? (j ? "E" : "C") : (j ? "S" : "D"), 11, grey, 1, 1);
+    wire(bipolar ? -13 : -7, bipolar ? y * .23 : y * .49, 16, bipolar ? y : y * .49, 2.2, fg);
+    if (!bipolar) wire(16, y * .49, 16, y, 2.2, fg);
+  }
+  if (!bipolar) {
+    wire(-7, -12, -7, 12, 2.4, fg);
+    wire(-7, 0, 16, 0, 1.8, fg);
+    wire(16, 0, 16, 12, 1.8, fg);
+  }
+  cairo_save(cr);
+  cairo_translate(cr, 4, bipolar ? 13 : 0);
+  cairo_rotate(cr, (bipolar ? .47 : M_PI) + (positive ? M_PI : 0));
+  cairo_move_to(cr, 6, 0);
+  cairo_line_to(cr, -4, -4);
+  cairo_line_to(cr, -4, 4);
+  color(fg);
+  cairo_fill(cr);
+  cairo_restore(cr);
+  title(-12, 30, names[c->kind], 11, teal, 1, 1);
+}
 static point *cursor_point(desktop *a) {
   session *s = &a->run;
   if (!s->count) return NULL;
@@ -475,15 +650,37 @@ static void component(desktop *a, int i, point *cur) {
   roundbox(-57, -37, 114, 74, 7, sel ? 0xe9f9f4 : white);
   Color fg = sel ? teal : ink;
   clip((Box){-56, -37, 112, 74});
-  title(0, -16, c->id, 14, fg, 1, 1);
-  if (pair(c->kind)) {
+  bool multi = cs_rgb(c->kind) || cs_three(c->kind) || cs_pixel(c->kind);
+  title(0, multi ? -22 : -16, c->id, multi ? 12 : 14, fg, 1, 1);
+  if (cs_rgb(c->kind) || cs_pixel(c->kind))
+    lamp_mix(a, cur, c);
+  else if (cs_three(c->kind))
+    transistor(a, c, cur, fg);
+  else if (pair(c->kind)) {
     wire(-65, 0, -28, 0, 2.7, potential(a, cur, c->a));
     wire(28, 0, 65, 0, 2.7, potential(a, cur, c->b));
     if (cur) {
-      markers(a, i, 4, -56, 0, -28, 0, cur->amps[i]);
-      markers(a, i, 5, 28, 0, 56, 0, cur->amps[i]);
+      markers(a, i, 10, -56, 0, -28, 0, cur->amps[i]);
+      markers(a, i, 11, 28, 0, 56, 0, cur->amps[i]);
     }
-    if (c->kind == LAMP) {
+    if (c->kind >= DIODE && c->kind <= ZENER) {
+      wire(-28, 0, 28, 0, 2.4, fg);
+      cairo_move_to(cr, -9, -10);
+      cairo_line_to(cr, 9, 0);
+      cairo_line_to(cr, -9, 10);
+      color(fg);
+      cairo_fill(cr);
+      wire(9, -10, 9, 10, 2.5, fg);
+      if (c->kind != DIODE) {
+        wire(9, -10, 4, -10, 2, fg);
+        wire(9, 10, 14, 10, 2, fg);
+        if (c->kind == SCHOTTKY) {
+          wire(4, -10, 4, -6, 2, fg);
+          wire(14, 10, 14, 6, 2, fg);
+        }
+      }
+      snprintf(val, sizeof val, "%s %.3g V", c->kind == ZENER ? "Vz" : "Vf", c->value);
+    } else if (c->kind == LAMP) {
       double light = cur ? fmin(1, fabs(cur->v[c->a] - cur->v[c->b]) / a->board.vcc) : 0;
       if (light > 0) {
         color(0xffc225);
@@ -501,7 +698,7 @@ static void component(desktop *a, int i, point *cur) {
         amperes(val, sizeof val, cur->amps[i]);
       else
         snprintf(val, sizeof val, "%.4g Ω", c->value);
-    } else if (c->kind == RESISTOR) {
+    } else if (c->kind == RESISTOR || c->kind == NTC) {
       double prev = -28, h = 0;
       for (int n = 0; n < 6; n++) {
         double next = -22.5 + 9 * n, q = n % 2 ? 7 : -7;
@@ -512,6 +709,11 @@ static void component(desktop *a, int i, point *cur) {
       wire(prev, h, 28, 0, 2.4, ink);
       snprintf(val, sizeof val, c->value >= 1e3 ? "%.4g kΩ" : "%.4g Ω",
                c->value >= 1e3 ? c->value / 1e3 : c->value);
+      if (c->kind == NTC) {
+        wire(-14, 10, 14, -10, 2, teal);
+        wire(-23, 10, -14, 10, 2, teal);
+        snprintf(val, sizeof val, "%.4g °C", c->value);
+      }
     } else if (c->kind == CAPACITOR) {
       for (int j = -1; j < 2; j += 2) {
         wire(28 * j, 0, 4 * j, 0, 2.4, ink);
@@ -558,14 +760,18 @@ static void component(desktop *a, int i, point *cur) {
   }
   title(0, 26, val, 13, grey, 0, 1);
   cairo_restore(cr);
-  for (int j = 0; j <= pair(c->kind); j++) {
-    int t = offset(c, j), net = part_net(c, j);
+  for (int j = 0; j < cs_pins(c->kind); j++) {
+    cairo_save(cr);
+    cairo_translate(cr, 0, pin_y(c, j));
+    int t = offset(c, j), net = cs_net(c, j);
     Color col = potential(a, cur, net);
     wire(t, 0, t * 0.88, 0, 2.6, col);
     if (a->wire == i && a->side == j) dot(t, 0, 10, 0xface65);
     dot(t, 0, 5.6, col);
     dot(t, 0, 2, white);
-    if (net < 2) {
+    if (net < 2 && pin_y(c, j)) {
+      title(t + (t > 0 ? 6 : -6), 4, net ? "V+" : "0", 11, col, 1, t > 0 ? 0 : 2);
+    } else if (net < 2) {
       wire(t, 0, t, 32, 2, col);
       if (net == CS_GND)
         for (int k = 0; k < 3; k++)
@@ -573,8 +779,53 @@ static void component(desktop *a, int i, point *cur) {
       else
         title(t, 49, "VCC", 12, col, 1, 1);
     }
+    cairo_restore(cr);
   }
   cairo_restore(cr);
+}
+
+static Box device_box(desktop *a, int i) {
+  int y = board.y + 61;
+  if (a->board.devices[i].kind == CS_SSD1306) return (Box){board.x + board.width - 307, y, 287, 186};
+  if (a->board.screen) y += 197;
+  int row = 0;
+  for (int j = 0; j < i; j++)
+    if (a->board.devices[j].kind == CS_TMP102) row++;
+  int step = a->board.device_count > 5 ? 22 : 36;
+  return (Box){board.x + board.width - 307, y + step * row, 287, step - 3};
+}
+static void devices(desktop *a, point *cur) {
+  for (int j = 0; j < a->board.device_count; j++) {
+    cs_device *d = &a->board.devices[j];
+    if (d->kind != CS_SSD1306 && d->kind != CS_TMP102) continue;
+    Box b = device_box(a, j);
+    bool screen = d->kind == CS_SSD1306;
+    if (a->device == j + 1) roundbox(b.x - 3, b.y - 3, b.width + 6, b.height + 6, 10, bright);
+    roundbox(b.x, b.y, b.width, b.height, 8, screen ? ink : 0xe1f2f1);
+    char id[64], value[32];
+    snprintf(id, sizeof id, "%s     I²C %d   0x%02X", screen ? "SSD1306" : "TMP102", d->port, d->address);
+    int baseline = screen ? 25 : b.height / 2 + 5;
+    title(b.x + 14, b.y + baseline, id, 13, screen ? white : ink, 1, 0);
+    if (!screen)
+      snprintf(value, sizeof value, "%.4g °C", d->temperature);
+    else
+      strcpy(value, "128 × 64");
+    title(b.x + b.width - 14, b.y + baseline, value, 13, screen ? bright : teal, 1, 2);
+    if (!screen) continue;
+    int x = b.x + 15, y = b.y + 40;
+    roundbox(x - 3, y - 3, 262, 134, 5, 0x07121d);
+    if (cur && a->run.screens) {
+      const uint8_t *frame = a->run.screens[cur->frame];
+      for (int k = 0; k < CS_OLED_BYTES; k++) {
+        if (!frame[k]) continue;
+        for (int bit = 0; bit < 8; bit++)
+          if (frame[k] & (1 << bit))
+            cairo_rectangle(cr, x + 2 * (k % 128), y + 16 * (k / 128) + 2 * bit, 2, 2);
+      }
+      color(0xa6f1ff);
+      cairo_fill(cr);
+    }
+  }
 }
 
 static void schematic(desktop *a, point *cur) {
@@ -596,9 +847,9 @@ static void schematic(desktop *a, point *cur) {
   }
   for (int i = 0; i < a->board.count; i++) {
     cs_part *c = &a->board.parts[i];
-    for (int j = 0; j <= pair(c->kind); j++) {
-      int n = part_net(c, j);
-      double x = px(a, i) + offset(c, j), y = py(a, i);
+    for (int j = 0; j < cs_pins(c->kind); j++) {
+      int n = cs_net(c, j);
+      double x = px(a, i) + offset(c, j), y = py(a, i) + pin_y(c, j);
       if (offset(c, j) > 0)
         west[n] = fmax(west[n], x);
       else
@@ -615,6 +866,23 @@ static void schematic(desktop *a, point *cur) {
       spine[n] = !isfinite(west[n])   ? east[n] - 30
                  : !isfinite(east[n]) ? west[n] + 30
                                       : (west[n] + east[n]) / 2;
+      // Neighbouring colour leads can arrive from the same column.
+      // Keep unrelated vertical wires apart wherever there is room.
+      if (west[n] + 52 < east[n] && isfinite(west[n]) && isfinite(east[n])) {
+        for (int pass = 0; pass < 8; pass++) {
+          double trial = spine[n] + (pass % 2 ? -1 : 1) * ((pass + 1) / 2) * 18;
+          if (trial <= west[n] + 9 || trial >= east[n] - 9) continue;
+          bool clear = true;
+          for (int q = 2; q < n; q++) {
+            if (ends[q] < 2 || horizontal[q] || high[q] < low[n] || low[q] > high[n]) continue;
+            if (fabs(spine[q] - trial) < 12) clear = false;
+          }
+          if (clear) {
+            spine[n] = trial;
+            break;
+          }
+        }
+      }
       // Same-facing terminals on a single row would otherwise route the
       // wire through the components. Put their junctions between grid rows.
       horizontal[n] = low[n] == high[n] && (!isfinite(east[n]) || !isfinite(west[n]) || west[n] > east[n]);
@@ -624,8 +892,8 @@ static void schematic(desktop *a, point *cur) {
         high[n] = -INFINITY;
         for (int k = 0; k < a->board.count; k++) {
           cs_part *c = &a->board.parts[k];
-          for (int j = 0; j <= pair(c->kind); j++)
-            if (part_net(c, j) == n) {
+          for (int j = 0; j < cs_pins(c->kind); j++)
+            if (cs_net(c, j) == n) {
               double x = px(a, k) + offset(c, j);
               low[n] = fmin(low[n], x);
               high[n] = fmax(high[n], x);
@@ -642,11 +910,11 @@ static void schematic(desktop *a, point *cur) {
           double next = high[n];
           for (int k = 0; k < a->board.count; k++) {
             cs_part *c = &a->board.parts[k];
-            for (int j = 0; j <= pair(c->kind); j++)
-              if (part_net(c, j) == n) {
-                double other = horizontal[n] ? px(a, k) + offset(c, j) : py(a, k);
+            for (int j = 0; j < cs_pins(c->kind); j++)
+              if (cs_net(c, j) == n) {
+                double other = horizontal[n] ? px(a, k) + offset(c, j) : py(a, k) + pin_y(c, j);
                 if (other == y) {
-                  sum += j ? cur->amps[k] : -cur->amps[k];
+                  sum += injection(c, cur, k, j);
                   owner = k;
                   side = j;
                 }
@@ -655,9 +923,9 @@ static void schematic(desktop *a, point *cur) {
           }
           if (owner >= 0) {
             if (horizontal[n])
-              markers(a, owner, 2 + side, y, spine[n], next, spine[n], sum);
+              markers(a, owner, 5 + side, y, spine[n], next, spine[n], sum);
             else
-              markers(a, owner, 2 + side, spine[n], y, spine[n], next, sum);
+              markers(a, owner, 5 + side, spine[n], y, spine[n], next, sum);
           }
           y = next;
         }
@@ -665,14 +933,14 @@ static void schematic(desktop *a, point *cur) {
     }
   for (int i = 0; i < a->board.count; i++) {
     cs_part *c = &a->board.parts[i];
-    for (int j = 0; j <= pair(c->kind); j++) {
-      int index = part_net(c, j);
+    for (int j = 0; j < cs_pins(c->kind); j++) {
+      int index = cs_net(c, j);
       if (index < 2 || ends[index] < 2) continue;
-      double x = px(a, i) + offset(c, j), y = py(a, i);
+      double x = px(a, i) + offset(c, j), y = py(a, i) + pin_y(c, j);
       Color col = potential(a, cur, index);
       double tx = horizontal[index] ? x : spine[index], ty = horizontal[index] ? spine[index] : y;
       wire(x, y, tx, ty, 3, col);
-      if (cur) markers(a, i, j, x, y, tx, ty, j ? cur->amps[i] : -cur->amps[i]);
+      if (cur) markers(a, i, j, x, y, tx, ty, injection(c, cur, i, j));
       if (ends[index] > 2 && low[index] != high[index]) dot(tx, ty, 4, col);
     }
   }
@@ -693,6 +961,7 @@ static void schematic(desktop *a, point *cur) {
     roundbox(board.x + board.width - 238, board.y + 8, 224, 28, 5, 0xe5eef6);
     title(board.x + board.width - 126, board.y + 27, serial, 13, ink, 1, 1);
   }
+  devices(a, cur);
   if (a->board.lesson.question) {
     double y = board.y + board.height - 56;
     roundbox(board.x + 10, y, board.width - 20, 49, 7, 0xe3f2f2);
@@ -734,6 +1003,15 @@ static void graph(desktop *a, point *cur) {
              cur->cycle * 1e3 / s->hz, s->count);
     title(W - 24, scope.y + 31, info, 14, white, 0, 2);
   }
+  // Show flyback and undershoot instead of clipping the plot at the rails.
+  double bottom = 0, top = a->board.vcc;
+  if (cur && !a->logic)
+    for (int j = 0; j < s->count; j++)
+      for (int k = 0; k < 2; k++) {
+        double v = at(s, j)->v[a->probes[k]];
+        if (v < bottom) bottom = floor(v * 2) * .5;
+        if (v > top) top = ceil(v * 2) * .5;
+      }
   for (int k = 0; k <= 4; k++) {
     double yy = y + h * (1 - k / 4.);
     wire(x, yy, x + w, yy, 1, 0x304350);
@@ -745,7 +1023,7 @@ static void graph(desktop *a, point *cur) {
                : k == 0 ? "B  0"
                         : "");
     else
-      snprintf(info, sizeof info, "%.3g V", k * a->board.vcc / 4);
+      snprintf(info, sizeof info, "%.3g V", bottom + k * (top - bottom) / 4);
     title(x - 9, yy + 5, info, 12, 0xc7d7e4, 0, 2);
   }
   double start = cur ? at(s, 0)->cycle : 0, span = cur ? fmax(1, at(s, s->count - 1)->cycle - start) : 1;
@@ -782,7 +1060,7 @@ static void graph(desktop *a, point *cur) {
         continue;
       }
       double xx = x + (p->cycle - start) * w / span;
-      double yy = y + h * (1 - fmin(1, fmax(0, p->v[net] / a->board.vcc)));
+      double yy = y + h * (1 - (p->v[net] - bottom) / (top - bottom));
       if (a->logic) yy = y + h * (3 * k + (p->v[net] >= a->board.vcc / 2 ? 0 : 1)) / 4;
       if (!open)
         cairo_move_to(cr, xx, yy);
@@ -904,16 +1182,29 @@ static void press(desktop *a, double x, double y) {
   }
   if (hit(palette, x, y)) {
     cancel(a);
-    for (int k = 0; k < CS_KINDS; k++)
-      if (hit(item(k), x, y)) a->add_kind = k;
+    if (hit(page_button(), x, y))
+      a->palette_page ^= 1;
+    else
+      for (int j = 0; j < 15; j++)
+        if (hit(item(j), x, y)) {
+          int k = pages[a->palette_page][j];
+          if (k == ADD_OLED || k == ADD_TEMP)
+            edit_device(a, k == ADD_OLED ? CS_SSD1306 : CS_TMP102);
+          else
+            a->add_kind = k;
+        }
     return;
   }
   if (hit(panel, x, y)) {
     cancel(a);
     cs_part *c = a->selected < 0 ? NULL : &a->board.parts[a->selected];
     for (field f = FIELD_VALUE; f <= FIELD_TICK; f++)
-      if (visible(c, f) && hit(prop(f), x, y)) {
-        if (f == FIELD_VALUE && c->kind == SWITCH)
+      if (visible(a, c, f) && hit(prop(c, f), x, y)) {
+        if (f == FIELD_ANODE)
+          edit_set(a, f, "");
+        else if (f == FIELD_ORDER)
+          edit_set(a, f, c->grbw ? "rgbw" : "grbw");
+        else if (f == FIELD_VALUE && c->kind == SWITCH)
           edit_set(a, f, c->value ? "0" : "1");
         else {
           a->editing = f;
@@ -926,6 +1217,16 @@ static void press(desktop *a, double x, double y) {
     return;
   }
   if (!hit(board, x, y)) return;
+  for (int j = 0; j < a->board.device_count; j++) {
+    cs_bus_kind kind = a->board.devices[j].kind;
+    if ((kind == CS_SSD1306 || kind == CS_TMP102) && hit(device_box(a, j), x, y)) {
+      cancel(a);
+      a->device = j + 1;
+      a->selected = -1;
+      return;
+    }
+  }
+  a->device = 0;
   x = (x - ox(a)) / a->zoom;
   y = (y - oy(a)) / a->zoom;
   if (a->add_kind >= 0) {
@@ -936,15 +1237,15 @@ static void press(desktop *a, double x, double y) {
   for (int i = a->board.count - 1; i >= 0; i--) {
     cs_part *c = &a->board.parts[i];
     double dx = x - px(a, i), dy = y - py(a, i);
-    for (int j = 0; j <= pair(c->kind); j++)
-      if (hypot(dx - offset(c, j), dy) < 11) {
+    for (int j = 0; j < cs_pins(c->kind); j++)
+      if (hypot(dx - offset(c, j), dy - pin_y(c, j)) < 11) {
         if (a->wire < 0) {
           a->wire = i;
           a->side = j;
         } else {
-          int n = part_net(&a->board.parts[a->wire], a->side);
+          int n = cs_net(&a->board.parts[a->wire], a->side);
           a->selected = i;
-          edit_set(a, j ? FIELD_B : FIELD_A, a->board.net[n]);
+          edit_set(a, (field)(FIELD_A + j), a->board.net[n]);
           a->wire = -1;
         }
         return;
@@ -1007,7 +1308,9 @@ void view_event(desktop *a, const SDL_Event *e) {
       a->cursor = fmin(1, fmax(0, (e->motion.x - 62) / (W - 94.)));
     break;
   case SDL_EVENT_MOUSE_WHEEL:
-    if (hit(board, e->wheel.mouse_x, e->wheel.mouse_y)) {
+    if (hit(palette, e->wheel.mouse_x, e->wheel.mouse_y))
+      a->palette_page = e->wheel.y < 0;
+    else if (hit(board, e->wheel.mouse_x, e->wheel.mouse_y)) {
       double z = fmin(2.5, fmax(.5, a->zoom * pow(1.12, e->wheel.y)));
       a->pan_x += (e->wheel.mouse_x - ox(a)) * (1 - z / a->zoom);
       a->pan_y += (e->wheel.mouse_y - oy(a)) * (1 - z / a->zoom);

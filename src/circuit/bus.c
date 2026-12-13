@@ -4,6 +4,7 @@
 #include "sim.h"
 #include "stimulus.h"
 #include <string.h>
+#include <math.h>
 
 static cs_peer peers[CS_DEVICES];
 static int count;
@@ -23,13 +24,31 @@ void cs_bus_tx(uint8_t byte) {
   uart.bytes[(uart.read + uart.used++) % sizeof uart.bytes] = byte;
 }
 
-void cs_memory_start(void *context) {
+void cs_i2c_start(void *context) {
   cs_peer *p = context;
   p->expect_index = true;
+  p->phase = 0;
+  if (p->device->kind == CS_SSD1306) cs_oled_start();
 }
 
-int cs_memory_write(void *context, uint8_t byte) {
+int cs_i2c_write(void *context, uint8_t byte) {
   cs_peer *p = context;
+  if (p->device->kind == CS_SSD1306) {
+    cs_oled_write(byte);
+    return 0;
+  }
+  if (p->device->kind == CS_TMP102) {
+    if (p->expect_index) {
+      p->cursor = byte & 3;
+      p->expect_index = false;
+    } else if (p->cursor && p->phase < 2) {
+      uint8_t *reg = p->device->data + 2 * p->cursor;
+      // Preserve resolution and reserved bits on configuration writes.
+      if (p->cursor == 1) byte = p->phase ? ((byte & 0xd0) | 0x20) : ((byte & 0x1f) | 0x60);
+      reg[p->phase++] = byte;
+    }
+    return 0;
+  }
   if (p->expect_index) {
     p->cursor = byte;
     p->expect_index = false;
@@ -38,8 +57,17 @@ int cs_memory_write(void *context, uint8_t byte) {
   return 0;
 }
 
-uint8_t cs_memory_read(void *context) {
+uint8_t cs_i2c_read(void *context) {
   cs_peer *p = context;
+  cs_device *d = p->device;
+  if (d->kind == CS_SSD1306) return 0xff;
+  if (d->kind == CS_TMP102) {
+    int i = p->phase++ & 1;
+    if (p->cursor) return d->data[p->cursor * 2 + i];
+    bool extended = d->data[3] & 0x10;
+    uint16_t code = (uint16_t)(lround(d->temperature * 16) * (extended ? 8 : 16)) | (extended ? 1 : 0);
+    return i ? (uint8_t)code : code >> 8;
+  }
   return p->device->data[p->cursor++];
 }
 
@@ -65,7 +93,7 @@ static void reset_devices(void) {
   for (int i = 0; i < count; i++) {
     cs_peer *p = &peers[i];
     p->selected = false;
-    cs_memory_start(p);
+    cs_i2c_start(p);
 #ifdef PROTOSIM_BRAMBLE
     /* Bramble removes attached peripherals on a chip reset. */
     if (sim == &sim_backend_bramble && p->device->kind != CS_UART_ECHO) cs_rp_device(p);
@@ -78,7 +106,11 @@ bool cs_bus_attach(cs_board *b, char *error) {
     cs_device *d = b->devices + i;
     cs_peer *p = peers + i;
     p->device = d;
-    cs_memory_start(p);
+    if (d->kind == CS_TMP102) {
+      // Configuration, low and high limits at power-up.
+      memcpy(d->data + 2, (uint8_t[]){0x60, 0xa0, 0x4b, 0, 0x50, 0}, 6);
+    }
+    cs_i2c_start(p);
     bool ok;
     if (d->kind == CS_UART_ECHO) {
       ok = !stimulus_has_soft_uart();

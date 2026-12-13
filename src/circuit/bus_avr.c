@@ -19,13 +19,13 @@ static void transaction(avr_irq_t *irq, uint32_t value, void *context) {
   if (m.msg & TWI_COND_START) {
     p->selected = (m.addr >> 1) == p->device->address;
     if (!p->selected) return;
-    cs_memory_start(p);
+    cs_i2c_start(p);
     avr_raise_irq(p->reply, avr_twi_irq_msg(TWI_COND_ACK, m.addr, 1));
   } else if (p->selected && (m.msg & TWI_COND_WRITE)) {
-    cs_memory_write(p, m.data);
+    cs_i2c_write(p, m.data);
     avr_raise_irq(p->reply, avr_twi_irq_msg(TWI_COND_ACK, m.addr, 1));
   } else if (p->selected && (m.msg & TWI_COND_READ)) {
-    avr_raise_irq(p->reply, avr_twi_irq_msg(TWI_COND_READ, m.addr, cs_memory_read(p)));
+    avr_raise_irq(p->reply, avr_twi_irq_msg(TWI_COND_READ, m.addr, cs_i2c_read(p)));
   }
 }
 

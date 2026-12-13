@@ -9,6 +9,13 @@ cases = [(root / "feedback.circuit.json", "build/circuit/feedback.elf")]
 for chip in ("rp2040", "rp2350"):
     cases.append((root / "pwm.circuit.json", f"examples/rp2/out/{chip}/pwm_probe.elf"))
 
+    cases.append((Path("examples/rp2/pico_weather/pico_weather.circuit.json"), f"examples/rp2/out/{chip}/pico_weather.elf"))
+for name in ("pixels","weather","terrarium"):
+    cases.append((Path(f"examples/{name}/{name}.circuit.json"), f"examples/{name}/{name}.elf"))
+
+for variant in ("prism", "bipolar", "hold"):
+    cases.append((root/f"{variant}.circuit.json","build/circuit/feedback.elf" if variant=="hold" else "examples/terrarium/terrarium.elf"))
+
 with tempfile.TemporaryDirectory(prefix="circuit gui ") as tmp:
     for i, (path, elf) in enumerate(cases):
         trace, reference, png = (Path(tmp) / (str(i) + name) for name in ("gui", "reference", ".png"))

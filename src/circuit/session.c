@@ -28,6 +28,8 @@ void session_stop(desktop *a) {
   session *s = &a->run;
   close_worker(s, true);
   free(s->points);
+  free(s->screens);
+  free(s->colors);
   *s = (session){0};
 }
 
@@ -53,7 +55,9 @@ void session_start(desktop *a) {
   }
   s->points = calloc(CS_SAMPLES, sizeof(point));
   s->out = yyjson_write(a->board.doc, YYJSON_WRITE_NEWLINE_AT_END, &s->length);
-  if (!s->out || !s->points) {
+  if (a->board.screen) s->screens = calloc(CS_SAMPLES, sizeof *s->screens);
+  if (a->board.pixels) s->colors = calloc(CS_SAMPLES, sizeof *s->colors);
+  if (!s->out || !s->points || (a->board.screen && !s->screens) || (a->board.pixels && !s->colors)) {
     failure(a, "Out of memory");
     return;
   }
@@ -112,6 +116,45 @@ void session_start(desktop *a) {
   strcpy(a->status, "Running");
 }
 
+static int nibble(char c) {
+  return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? 10 + c - 'a' : -1;
+}
+static bool screen_event(desktop *a, yyjson_val *arg) {
+  yyjson_val *index = yyjson_arr_get(arg, 2), *data = yyjson_arr_get(arg, 3);
+  if (!a->run.screens || yyjson_arr_size(arg) != 4 || !yyjson_is_uint(yyjson_arr_get(arg, 0)) ||
+      !yyjson_equals_str(yyjson_arr_get(arg, 1), a->board.devices[a->board.screen - 1].id) ||
+      !yyjson_is_uint(index) || !yyjson_is_str(data))
+    return false;
+  size_t len = yyjson_get_len(data);
+  const char *s = yyjson_get_str(data);
+  if (!len || len % 2 || len / 2 > CS_OLED_BYTES || yyjson_get_uint(index) > CS_OLED_BYTES - len / 2)
+    return false;
+  for (size_t j = 0; j < len; j += 2) {
+    int hi = nibble(s[j]), lo = nibble(s[j + 1]);
+    if (hi < 0 || lo < 0) return false;
+    a->run.image[yyjson_get_uint(index) + j / 2] = (hi << 4) | lo;
+  }
+  a->run.changed = true;
+  return true;
+}
+static bool pixel_event(desktop *a, yyjson_val *arg) {
+  if (!a->run.colors || yyjson_arr_size(arg) != 6 || !yyjson_is_uint(yyjson_arr_get(arg, 0))) return false;
+  uint32_t v = 0;
+  for (int j = 2; j <= 5; j++) {
+    yyjson_val *x = yyjson_arr_get(arg, j);
+    if (!yyjson_is_uint(x) || yyjson_get_uint(x) > 255) return false;
+    v = (v << 8) | yyjson_get_uint(x);
+  }
+  for (int j = 0; j < a->board.count; j++) {
+    cs_part *c = &a->board.parts[j];
+    if (cs_pixel(c->kind) && yyjson_equals_str(yyjson_arr_get(arg, 1), c->id)) {
+      a->run.rgbw[c->pixel] = v;
+      return true;
+    }
+  }
+  return false;
+}
+
 static bool decode(desktop *a, char *line) {
   session *s = &a->run;
   if (*line != '@') {
@@ -125,7 +168,11 @@ static bool decode(desktop *a, char *line) {
   yyjson_val *root = yyjson_doc_get_root(doc);
   bool ok = false, sync = false;
   yyjson_val *tx = yyjson_obj_get(root, "$tx");
-  if (s->hz && yyjson_arr_size(tx) == 2) {
+  if (s->hz && yyjson_obj_get(root, "$oled"))
+    ok = screen_event(a, yyjson_obj_get(root, "$oled"));
+  else if (s->hz && yyjson_obj_get(root, "$pixel"))
+    ok = pixel_event(a, yyjson_obj_get(root, "$pixel"));
+  else if (s->hz && yyjson_arr_size(tx) == 2) {
     yyjson_val *byte = yyjson_arr_get(tx, 1);
     ok = yyjson_is_uint(yyjson_arr_get(tx, 0)) && yyjson_is_uint(byte) && yyjson_get_uint(byte) <= 255;
     if (ok) {
@@ -150,6 +197,15 @@ static bool decode(desktop *a, char *line) {
   } else if (s->hz && yyjson_arr_size(root) == a->board.nets + a->board.count + 1) {
     point *p = at(s, s->count);
     p->tx = s->last_tx;
+    if (s->colors) memcpy(s->colors[p - s->points], s->rgbw, sizeof s->rgbw);
+    if (s->changed) {
+      // At most one new frame per retained point. Older referenced
+      // frames cannot wrap out before their last point does.
+      s->frame = (s->frame + 1) % CS_SAMPLES;
+      memcpy(s->screens[s->frame], s->image, sizeof s->image);
+      s->changed = false;
+    }
+    p->frame = s->frame;
     size_t i, n;
     yyjson_val *value;
     ok = true;
