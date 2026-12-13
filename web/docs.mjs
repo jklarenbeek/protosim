@@ -36,6 +36,7 @@ const descriptions = {
   'Protoduino:docs/records.md': [null, 'Bounded UTF-8 records', 'Interfaces', 'Process split UTF-8 records, extract key-value, CSV and JSON fields and check NMEA sentences on a serial stream.'],
   'Protoduino:docs/pi.md': [null, 'Fixed-point PI control', 'Runtime', 'Replay a fan controller with irregular sample times. Set gains and output limits, prevent integral windup and handle a full pipe.'],
   'Protoduino:docs/library-campaign.md': [null, 'Protoduino library campaign', 'Engineering', 'Check flash, static RAM and scheduler timings for the standalone libraries and their process adapters.'],
+  'Protoduino:docs/board-verification.md': ['boards.html', 'Board verification campaign', 'Guides', 'Build AVR and RP2 firmware, record UART timing and check logic analyzer traces for I²C recovery and SPI cancellation.'],
   'Protoduino:docs/optimization-campaign.md': [null, 'Protoduino optimization campaign', 'Engineering', 'Compare board and simulator UART captures at three baud rates. Inspect event latency, concurrent UTF-8 scans, memory costs and test commands.'],
   'Protoduino:docs/mcurses.md': [null, 'Terminal output with mcurses', 'Interfaces', 'Terminal instances, transport, cursor control, attributes and UTF-8 output.'],
   'Protoduino:docs/ansi.md': [null, 'ANSI and VT input', 'Interfaces', 'A byte-fed parser for terminal input, key decoding and escape sequences.'],

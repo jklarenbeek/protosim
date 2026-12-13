@@ -149,6 +149,16 @@ test('Protoduino release guides are accessible from the home page and by API nam
   }
 });
 
+test('board probes are discoverable from the simulator and library guides', async () => {
+  const documents = await collectDocuments(fileURLToPath(new URL('../../', import.meta.url)));
+  const matches = filterDocuments(documents, { project: 'Protoduino', topic: 'Guides', query: 'board_trace.py' });
+  assert.ok(matches.some(doc => doc.file === 'boards.html'));
+  for (const file of ['guide.html', 'optimization.html', 'protoduino-i2c.html', 'protoduino-spi.html']) {
+    const html = await readFile(resolve(output, file), 'utf8');
+    assert.ok(html.includes('href="./boards.html'), file);
+  }
+});
+
 test('the reader renders syntax colors, Mermaid SVG and section navigation in static HTML', async () => {
   const scheduler = await readFile(resolve(output, 'protoduino-scheduler.html'), 'utf8');
   assert.ok(scheduler.includes('class="tok-kw"'), 'C code should have syntax highlighting');
