@@ -8,7 +8,7 @@ typedef struct {
   sim_pin_t pin[CS_PARTS];
   int level[CS_PARTS], applied[CS_PARTS], root[CS_NETS];
   double voltage[CS_NETS], history[CS_PARTS], current[CS_PARTS];
-  bool analog, nonlinear;
+  bool analog, nonlinear, triggers;
   double estimate[CS_NETS];
   char error[CS_ERROR];
 } cs_state;

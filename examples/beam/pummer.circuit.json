@@ -1,0 +1,27 @@
+{
+  "$circuit": "0.1",
+  "title": "Pummer  /  Last light",
+  "vcc": 5,
+  "tickUs": 25,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 125,
+    "baud": 115200,
+    "question": "Can the lamp run after sunset?",
+    "observe": "Daylight charges the reservoir. After dusk the sensor releases the lamp."
+  },
+  "components": {
+    "A0": {"kind": "adc","a": "store","x": 1,"y": 1,"channel": 0},
+    "A1": {"kind": "adc","a": "lamp","x": 1,"y": 4,"channel": 1},
+    "Day": {"kind": "clock","a": "day","x": 1,"y": 2,"value": 12},
+    "Charge": {"kind": "resistor","a": "day","x": 3,"y": 2,"b": "anode","value": 330},
+    "Block": {"kind": "diode","a": "anode","x": 5,"y": 2,"b": "store","value": 0.5},
+    "Tank": {"kind": "capacitor","a": "store","x": 7,"y": 2,"b": "GND","value": 0.000047},
+    "Bias": {"kind": "resistor","a": "VCC","x": 3,"y": 3,"b": "dark","value": 22000},
+    "Shade": {"kind": "schmitt","a": "dark","x": 3,"y": 4,"b": "GND","control": "day","value": 2.5},
+    "Gate": {"kind": "schmitt","a": "store","x": 5,"y": 4,"b": "lamp","control": "dark","value": 2.5},
+    "Flash": {"kind": "lamp","a": "lamp","x": 7,"y": 4,"b": "GND","value": 330}
+  }
+}

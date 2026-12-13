@@ -76,7 +76,7 @@
       "type": "object",
       "required": ["kind", "a"],
       "dependentSchemas": {
-        "control": { "properties": { "kind": { "enum": ["npn","pnp","nmos","pmos"] } } },
+        "control": { "properties": { "kind": { "enum": ["npn","pnp","nmos","pmos","schmitt"] } } },
         "red": { "$ref": "#/$defs/colour" },
         "green": { "$ref": "#/$defs/colour" },
         "blue": { "$ref": "#/$defs/colour" },
@@ -124,7 +124,7 @@
           "required": ["b","control"]
         },
         {
-          "properties": { "kind": { "enum": ["nmos","pmos"] }, "pin": false, "channel": false, "value": { "minimum": 0.01, "maximum": 100 } },
+          "properties": { "kind": { "enum": ["nmos","pmos","schmitt"] }, "pin": false, "channel": false, "value": { "minimum": 0.01, "maximum": 100 } },
           "required": ["b","control"]
         },
         {

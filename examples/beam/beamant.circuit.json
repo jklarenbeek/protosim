@@ -1,0 +1,31 @@
+{
+  "$circuit": "0.1",
+  "title": "BEAMAnt  /  Back away",
+  "vcc": 5,
+  "tickUs": 25,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 125,
+    "baud": 115200,
+    "question": "What keeps the wheels reversing after contact?",
+    "observe": "The feeler closes periodically. Try doubling Hold and follow the sign of each motor current."
+  },
+  "components": {
+    "A0": {"kind": "adc","a": "reverse","x": 1,"y": 1,"channel": 0},
+    "A1": {"kind": "adc","a": "forward","x": 1,"y": 4,"channel": 1},
+    "Feeler": {"kind": "clock","a": "hit","x": 1,"y": 2,"value": 15},
+    "Sense": {"kind": "diode","a": "hit","x": 3,"y": 1,"b": "delay","value": 0.6},
+    "Hold": {"kind": "capacitor","a": "delay","x": 3,"y": 2,"b": "GND","value": 0.000001},
+    "Leak": {"kind": "resistor","a": "delay","x": 3,"y": 4,"b": "GND","value": 10000},
+    "Back": {"kind": "schmitt","a": "VCC","x": 5,"y": 1,"b": "reverse","control": "delay","value": 2.4},
+    "Brake": {"kind": "schmitt","a": "forward","x": 5,"y": 4,"b": "GND","control": "delay","value": 2.4},
+    "Off": {"kind": "resistor","a": "reverse","x": 5,"y": 2,"b": "GND","value": 220},
+    "Go": {"kind": "resistor","a": "VCC","x": 5,"y": 3,"b": "forward","value": 220},
+    "EyeL": {"kind": "resistor","a": "forward","x": 7,"y": 1,"b": "l","value": 100},
+    "EyeR": {"kind": "resistor","a": "forward","x": 7,"y": 4,"b": "r","value": 330},
+    "Left": {"kind": "lamp","a": "l","x": 7,"y": 2,"b": "reverse","value": 470},
+    "Right": {"kind": "lamp","a": "r","x": 7,"y": 3,"b": "reverse","value": 470}
+  }
+}

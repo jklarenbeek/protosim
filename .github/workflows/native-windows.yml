@@ -116,12 +116,7 @@ jobs:
           retention-days: 1
           overwrite: true
           path: |
-            examples/demo/demo.elf
-            examples/uart_echo/uart_echo.elf
-            examples/weather/weather.elf
-            examples/marquee/marquee.elf
-            examples/pixels/pixels.elf
-            examples/terrarium/terrarium.elf
+            examples/*/*.elf
             build/circuit/feedback.elf
             build/circuit/bus.elf
             build/circuit/shell.elf

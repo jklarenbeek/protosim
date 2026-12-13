@@ -123,6 +123,11 @@ int main(void) {
      then exercise bus address collision checks, deletion and undo. */
   click(&a, 70, 80);
   assert(a.palette_page == 1);
+  click(&a, 55, 520); // Hysteretic switch
+  click(&a, 526, 340);
+  assert(a.board.parts[a.selected].kind == SCHMITT);
+  assert(edit_set(&a, FIELD_VALUE, "2.7") && edit_set(&a, FIELD_C, "light"));
+  assert(edit_remove(&a));
   click(&a, 55, 250); // N-channel
   click(&a, 526, 340);
   assert(a.board.parts[a.selected].kind == NMOS);

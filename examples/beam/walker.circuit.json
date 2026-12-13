@@ -1,0 +1,26 @@
+{
+  "$circuit": "0.1",
+  "title": "Walker  /  A two-phase gait",
+  "vcc": 5,
+  "tickUs": 25,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 125,
+    "baud": 115200,
+    "question": "How does one oscillator alternate two legs?",
+    "observe": "Watch the leg lamps. Increase Pace to slow the gait."
+  },
+  "components": {
+    "A0": {"kind": "adc","a": "footL","x": 1,"y": 1,"channel": 0},
+    "A1": {"kind": "adc","a": "footR","x": 1,"y": 4,"channel": 1},
+    "Pace": {"kind": "resistor","a": "VCC","x": 1,"y": 2,"b": "store","value": 2200},
+    "Tank": {"kind": "capacitor","a": "store","x": 3,"y": 1,"b": "GND","value": 0.0000047},
+    "Flex": {"kind": "schmitt","a": "store","x": 3,"y": 3,"b": "footL","control": "store","value": 2.6},
+    "Left": {"kind": "lamp","a": "footL","x": 5,"y": 4,"b": "GND","value": 470},
+    "Pull": {"kind": "resistor","a": "VCC","x": 5,"y": 1,"b": "footR","value": 330},
+    "Rest": {"kind": "schmitt","a": "footR","x": 5,"y": 3,"b": "GND","control": "footL","value": 0.9},
+    "Right": {"kind": "lamp","a": "footR","x": 7,"y": 2,"b": "GND","value": 1200}
+  }
+}

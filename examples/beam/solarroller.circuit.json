@@ -1,0 +1,25 @@
+{
+  "$circuit": "0.1",
+  "title": "Solarroller  /  Flywheel",
+  "vcc": 5,
+  "tickUs": 25,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 125,
+    "baud": 115200,
+    "question": "How does inductance change a motor pulse?",
+    "observe": "Compare the winding current with the switch. Try 100 mH instead of 10 mH."
+  },
+  "components": {
+    "A0": {"kind": "adc","a": "store","x": 1,"y": 1,"channel": 0},
+    "A1": {"kind": "adc","a": "winding","x": 1,"y": 4,"channel": 1},
+    "Sun": {"kind": "resistor","a": "VCC","x": 1,"y": 2,"b": "store","value": 3300},
+    "Tank": {"kind": "capacitor","a": "store","x": 3,"y": 1,"b": "GND","value": 0.0000047},
+    "Gate": {"kind": "schmitt","a": "store","x": 3,"y": 3,"b": "motor","control": "store","value": 2.7},
+    "Rotor": {"kind": "inductor","a": "motor","x": 5,"y": 3,"b": "winding","value": 0.01},
+    "Winding": {"kind": "lamp","a": "winding","x": 7,"y": 3,"b": "GND","value": 100},
+    "Return": {"kind": "schottky","a": "GND","x": 5,"y": 1,"b": "motor","value": 0.25}
+  }
+}

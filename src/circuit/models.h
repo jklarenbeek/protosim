@@ -1,4 +1,4 @@
-/* Compact, memoryless teaching models. Each branch is the tangent
+/* Compact teaching models. Keep switch state fixed during each solve. Each branch is the tangent
  * I(a->b) = g*(Va-Vb) + gm*(Vcontrol-Vb) + offset.
  * Reuse the same characteristics for the solver, KCL and lead markers. */
 #ifndef PROTOSIM_MODELS_H
@@ -21,6 +21,9 @@ static inline int cs_model(const cs_part *c, const double *volts, cs_branch out[
   double v = volts[a] - volts[b], drive = volts[k] - volts[b];
   int sign = (c->kind == PMOS || c->kind == PNP) ? -1 : 1;
   switch (c->kind) {
+  case SCHMITT:
+    out[0] = (cs_branch){a, b, 0, c->closed ? .2 : 0, 0, 0};
+    return 1;
   case NTC:
     out[0] = (cs_branch){a, b, 0, 1e-5 * exp(4275 * (1 / 298.15 - 1 / (273.15 + c->value))), 0, 0};
     return 1;

@@ -1,0 +1,27 @@
+{
+  "$circuit": "0.1",
+  "title": "Photopopper  /  Racing the sun",
+  "vcc": 5,
+  "tickUs": 25,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 125,
+    "baud": 115200,
+    "question": "Which eye fires first?",
+    "observe": "Lower SunR to 1200 Ω for more light on the right. Count the two motor bursts."
+  },
+  "components": {
+    "A0": {"kind": "adc","a": "west","x": 1,"y": 1,"channel": 0},
+    "A1": {"kind": "adc","a": "east","x": 1,"y": 4,"channel": 1},
+    "SunL": {"kind": "resistor","a": "VCC","x": 1,"y": 2,"b": "left","value": 2400},
+    "SunR": {"kind": "resistor","a": "VCC","x": 1,"y": 3,"b": "right","value": 3600},
+    "TankL": {"kind": "capacitor","a": "left","x": 3,"y": 1,"b": "GND","value": 0.0000047},
+    "TankR": {"kind": "capacitor","a": "right","x": 3,"y": 4,"b": "GND","value": 0.0000047},
+    "EyeL": {"kind": "schmitt","a": "left","x": 5,"y": 1,"b": "west","control": "left","value": 2.6},
+    "EyeR": {"kind": "schmitt","a": "right","x": 5,"y": 4,"b": "east","control": "right","value": 2.6},
+    "West": {"kind": "lamp","a": "west","x": 7,"y": 1,"b": "GND","value": 150},
+    "East": {"kind": "lamp","a": "east","x": 7,"y": 4,"b": "GND","value": 150}
+  }
+}

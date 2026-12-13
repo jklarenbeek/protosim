@@ -14,16 +14,16 @@ static int W, H;
 static cairo_t *cr;
 static const Color ink = 0x172b3b, grey = 0x536777, line = 0xd6e0e6, paper = 0xf9fcfd, teal = 0x007e73,
                    bright = 0x41dfbb, blue = 0x3364c4, trace = 0x82adff, white = 0xffffff;
-static const char *names[] = {"Output",   "Input",     "Open drain", "ADC",         "LED",    "Switch",
-                              "Pull up",  "Pull down", "Voltage",    "TX bit",      "Clock",  "WS2812B",
-                              "SK6812 W", "Resistor",  "Capacitor",  "Inductor",    "Lamp",   "NTC probe",
-                              "Diode",    "Schottky",  "Zener",      "NPN",         "PNP",    "N-MOSFET",
-                              "P-MOSFET", "RGB LED",   "RGBW LED",   "OLED 128×64", "TMP102", "SD card"};
+static const char *names[] = {
+    "Output",   "Input",     "Open drain", "ADC",      "LED",         "Switch",   "Pull up",   "Pull down",
+    "Voltage",  "TX bit",    "Clock",      "WS2812B",  "SK6812 W",    "Resistor", "Capacitor", "Inductor",
+    "Lamp",     "NTC probe", "Diode",      "Schottky", "Zener",       "NPN",      "PNP",       "N-MOSFET",
+    "P-MOSFET", "Schmitt",   "RGB LED",    "RGBW LED", "OLED 128×64", "TMP102",   "SD card"};
 enum { ADD_OLED = CS_KINDS, ADD_TEMP, ADD_SD };
-static const int pages[][15] = {{OUTPUT, INPUT_PIN, DRAIN, ADC_PIN, LED, SWITCH, PULLUP, PULLDOWN, SOURCE,
-                                 TX_BIT, CLOCK_SOURCE, RESISTOR, CAPACITOR, INDUCTOR, LAMP},
+static const int pages[][16] = {{OUTPUT, INPUT_PIN, DRAIN, ADC_PIN, LED, SWITCH, PULLUP, PULLDOWN, SOURCE,
+                                 TX_BIT, CLOCK_SOURCE, RESISTOR, CAPACITOR, INDUCTOR, LAMP, -1},
                                 {DIODE, SCHOTTKY, ZENER, NPN, PNP, NMOS, PMOS, RGB_LED, RGBW_LED, WS2812B,
-                                 SK6812, NTC, ADD_TEMP, ADD_OLED, ADD_SD}};
+                                 SK6812, NTC, ADD_TEMP, ADD_OLED, ADD_SD, SCHMITT}};
 static Box page_button(void) { return (Box){10, palette.y + 6, 128, 32}; }
 static void clay_fail(Clay_ErrorData err) {
   fprintf(stderr, "%.*s\n", err.errorText.length, err.errorText.chars);
@@ -122,7 +122,10 @@ static void button(Box b, const char *label, Color bg, Color fg) {
   title(b.x + b.width / 2, b.y + b.height / 2 + 5, label, 14, fg, 1, 1);
 }
 static Box tool(int i) { return (Box){W - 350 + 84 * i, 13, 76, 34}; }
-static Box item(int i) { return (Box){palette.x + 10, palette.y + 44 + 27 * i, 128, 25}; }
+static Box item(int i) {
+  double step = fmin(27, (palette.height - 44) / 16);
+  return (Box){palette.x + 10, palette.y + 44 + step * i, 128, step - 2};
+}
 static Box prop(cs_part *c, field f) {
   bool rgb = c && cs_rgb(c->kind), three = c && (cs_three(c->kind) || cs_pixel(c->kind));
   int row = f >= FIELD_A && f <= FIELD_E         ? f - FIELD_A
@@ -176,6 +179,7 @@ static const char *key_name(cs_part *c, field f) {
     int j = f - FIELD_A;
     if (cs_rgb(k)) return ((const char *[]){"Common", "Red", "Green", "Blue", "White"})[j];
     if (k == NPN || k == PNP) return ((const char *[]){"Collector", "Emitter", "Base"})[j];
+    if (k == SCHMITT) return ((const char *[]){"Contact A", "Contact B", "Sense"})[j];
     if (k == NMOS || k == PMOS) return ((const char *[]){"Drain", "Source", "Gate"})[j];
     if (k >= DIODE && k <= ZENER) return j ? "Cathode" : "Anode";
     if (cs_pixel(k)) return "Data";
@@ -203,6 +207,8 @@ static const char *key_name(cs_part *c, field f) {
   case NPN:
   case PNP:
     return "Gain";
+  case SCHMITT:
+    return "Trip (V)";
   case NMOS:
   case PMOS:
     return "|Vth| (V)";
@@ -481,7 +487,7 @@ static void chrome(desktop *a, point *cur) {
   if (a->console) return;
   rect(palette.x, palette.y, palette.width, palette.height, white);
   button(page_button(), a->palette_page ? "‹   Devices  2/2" : "Parts  1/2   ›", 0xe3f2f2, teal);
-  for (int j = 0; j < 15; j++) {
+  for (int j = 0; j < 16; j++) {
     int k = pages[a->palette_page][j];
     if (k < 0) break;
     Box b = item(j);
@@ -564,12 +570,13 @@ static void chrome(desktop *a, point *cur) {
       snprintf(value, sizeof value, "%06X + %02X", v >> 8, v & 255);
     }
     label(panel.x + 16, panel.y + 356,
-          a->device                ? "I²C"
-          : c && c->lights > 1     ? "RGB + W"
-          : c && cs_rgb(c->kind)   ? "I   common"
-          : c && cs_three(c->kind) ? (c->kind <= PNP ? "I   collector" : "I   drain")
-          : c && pair(c->kind)     ? "I   A to B"
-                                   : "I   into A",
+          a->device                 ? "I²C"
+          : c && c->lights > 1      ? "RGB + W"
+          : c && cs_rgb(c->kind)    ? "I   common"
+          : c && c->kind == SCHMITT ? "I   contact"
+          : c && cs_three(c->kind)  ? (c->kind <= PNP ? "I   collector" : "I   drain")
+          : c && pair(c->kind)      ? "I   A to B"
+                                    : "I   into A",
           14, grey);
     title(panel.x + 231, panel.y + 356, value, 15, teal, 1, 2);
     for (int k = 0; k < 41; k++) {
@@ -617,6 +624,7 @@ static int pin_y(cs_part *c, int j) {
   return 0;
 }
 static double injection(cs_part *c, point *cur, int i, int j) {
+  if (c->kind == SCHMITT) return j == 2 ? 0 : j ? cur->amps[i] : -cur->amps[i];
   if (cs_rgb(c->kind) || cs_three(c->kind)) {
     double leads[5] = {0};
     cs_leads(c, cur->v, leads);
@@ -796,7 +804,16 @@ static void component(desktop *a, int i, point *cur) {
     title(0, multi ? -22 : -16, c->id, multi ? 12 : 14, fg, 1, 1);
     if (cs_rgb(c->kind) || cs_pixel(c->kind))
       lamp_mix(a, cur, c);
-    else if (cs_three(c->kind))
+    else if (c->kind == SCHMITT) {
+      wire(-57, 0, -19, 0, 2, potential(a, cur, c->control));
+      for (int j = 0; j < 2; j++) {
+        int y = pin_y(c, j), sign = j ? 1 : -1;
+        wire(27, y, 57, y, 2, potential(a, cur, cs_net(c, j)));
+        wire(-19 * sign, 8 * sign, 19 * sign, 8 * sign, 2, fg);
+        wire(8 * sign, -8, 8 * sign, 8, 2, fg);
+      }
+      title(0, 29, "Schmitt", 11, teal, 1, 1);
+    } else if (cs_three(c->kind))
       transistor(a, c, cur, fg);
     else if (pair(c->kind)) {
       wire(-65, 0, -28, 0, 2.7, potential(a, cur, c->a));
@@ -1337,9 +1354,10 @@ static void press(desktop *a, double x, double y) {
     if (hit(page_button(), x, y))
       a->palette_page ^= 1;
     else
-      for (int j = 0; j < 15; j++)
+      for (int j = 0; j < 16; j++)
         if (hit(item(j), x, y)) {
           int k = pages[a->palette_page][j];
+          if (k < 0) break;
           if (k >= ADD_OLED)
             edit_device(a, k == ADD_SD ? CS_SD_SPI : k == ADD_OLED ? CS_SSD1306 : CS_TMP102);
           else

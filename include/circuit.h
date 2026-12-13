@@ -38,6 +38,7 @@ typedef enum {
   PNP,
   NMOS,
   PMOS,
+  SCHMITT,
   RGB_LED,
   RGBW_LED,
   CS_KINDS
@@ -49,7 +50,7 @@ typedef struct {
   int a, b, channel, x, y;
   double value;
   int control, die[4], pixel, first, lights;
-  bool anode, grbw, neopixel;
+  bool closed, anode, grbw, neopixel;
 } cs_part;
 
 #define CS_PIXELS 16
@@ -58,7 +59,7 @@ typedef struct {
 #define CS_CARD_TEXT "Hello from Protosim!\r\n"
 static inline bool cs_rgb(cs_kind k) { return k == RGB_LED || k == RGBW_LED; }
 static inline bool cs_pixel(cs_kind k) { return k == WS2812B || k == SK6812; }
-static inline bool cs_three(cs_kind k) { return k >= NPN && k <= PMOS; }
+static inline bool cs_three(cs_kind k) { return k >= NPN && k <= SCHMITT; }
 static inline int cs_pins(cs_kind k) {
   return cs_rgb(k) ? (k == RGB_LED ? 4 : 5) : cs_three(k) ? 3 : (k == SWITCH || k >= RESISTOR) ? 2 : 1;
 }
@@ -89,6 +90,8 @@ static inline double cs_default(cs_kind k) {
   case RGB_LED:
   case RGBW_LED:
     return 220;
+  case SCHMITT:
+    return 2.4;
   case NTC:
     return 25;
   default:

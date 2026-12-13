@@ -18,10 +18,11 @@
     snprintf(error, CS_ERROR, __VA_ARGS__);                                                                  \
     return false;                                                                                            \
   } while (0)
-const char *const cs_kinds[] = {
-    "output", "input",    "drain",   "adc",         "led",      "switch",    "pullup",   "pulldown", "source",
-    "tx-bit", "clock",    "ws2812b", "sk6812-rgbw", "resistor", "capacitor", "inductor", "lamp",     "ntc",
-    "diode",  "schottky", "zener",   "npn",         "pnp",      "nmos",      "pmos",     "rgb",      "rgbw"};
+const char *const cs_kinds[] = {"output",      "input",    "drain",     "adc",      "led",   "switch",
+                                "pullup",      "pulldown", "source",    "tx-bit",   "clock", "ws2812b",
+                                "sk6812-rgbw", "resistor", "capacitor", "inductor", "lamp",  "ntc",
+                                "diode",       "schottky", "zener",     "npn",      "pnp",   "nmos",
+                                "pmos",        "schmitt",  "rgb",       "rgbw"};
 
 static bool valid_tree(yyjson_val *item, unsigned depth) {
   if (depth > 32) return false;

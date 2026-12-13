@@ -178,6 +178,23 @@ bool cs_update(void) {
      configured cadence even when the digital network has not changed. */
   if (!s->analog && !changed) goto emit;
   if ((changed || !dt) && !cs_digital(s, 0)) goto failed;
+#ifdef CS_ANALOG
+  // Sample all controls together once per tick, never during Newton trials.
+  // Cascades advance one stage per tick, independent of JSON order or GPIO activity.
+  if (s->triggers && sample_tick) {
+    bool switched = false;
+    for (int i = 0; i < b->count; i++) {
+      cs_part *c = &b->parts[i];
+      if (c->kind != SCHMITT) continue;
+      double sense = s->voltage[c->control];
+      if (c->closed ? sense <= c->value / 2 : sense >= c->value) {
+        c->closed = !c->closed;
+        switched = true;
+      }
+    }
+    if (switched && !cs_digital(s, 0)) goto failed;
+  }
+#endif
   for (int i = 0; i < b->count; i++) {
     cs_part *c = &b->parts[i];
     double v = s->voltage[c->a];
@@ -243,6 +260,7 @@ bool cs_attach(const char *file, const char *trace, bool flow) {
   for (int i = 0; i < b->count; i++) {
     cs_part *c = &b->parts[i];
     s->level[i] = -1;
+    if (c->kind == SCHMITT) s->triggers = true;
     if (c->kind == TX_BIT) latch = true;
     if (c->kind >= RESISTOR) s->analog = true;
     if (c->kind >= NTC) s->nonlinear = true;

@@ -20,8 +20,13 @@ def inventory(root, sketches):
              list(examples.glob("*/*.c")) + list(examples.glob("rp2/*/*.c")))
     if not paths:
         raise ValueError(f"No example sources under {examples}")
-    for source in sorted(paths):
-        path = source.with_suffix(".circuit.json")
+    lessons = [(source, source.with_suffix(".circuit.json")) for source in paths]
+    if not sketches:
+        # The same high-impedance voltmeter observes every autonomous BEAM circuit.
+        meter = examples / "beam/beam.c"
+        lessons.extend((meter, p) for p in meter.parent.glob("*.circuit.json")
+                       if p != meter.with_suffix(".circuit.json"))
+    for source, path in sorted(lessons):
         data = json.loads(path.read_bytes())
         lesson = data["lesson"]
         target = lesson["target"]
@@ -128,11 +133,11 @@ def main():
     if args.record:
         args.record.mkdir(parents=True, exist_ok=False)
     lessons = list(inventory(root, bool(args.protoduino)))
-    if args.example and sum(src.stem == args.example for src, _, _ in lessons) > 1:
+    if args.example and sum(p.name == args.example + ".circuit.json" for _, p, _ in lessons) > 1:
         parser.error("ambiguous name, use the relative path from the lesson list")
     for source, path, doc in lessons:
-        name = source.relative_to(root / "examples").with_suffix("").as_posix()
-        if args.example and args.example not in (name, source.stem):
+        name = path.relative_to(root / "examples").as_posix()[:-len(".circuit.json")]
+        if args.example and args.example not in (name, name.rsplit("/", 1)[-1]):
             continue
         found += 1
         spec = doc["lesson"]

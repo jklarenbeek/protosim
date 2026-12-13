@@ -48,6 +48,24 @@ Physical board measurements stay in the
 | CS21 | CS17, CS20 | Read a palette from the card and decode complete 144-pixel RGBW frames. Preserve single-probe behavior. | Verified |
 | CS22 | CS20, CS21 | Inspect and edit both models, replay, check module switches, verify hosts and publish. | Verified |
 
+## Robot and sensing campaign
+
+Use the [circuit lessons](circuit-lessons.md) to run each example. Keep the
+existing JSON version, allow headless replay and make each experiment
+independently buildable. MCU programs run on the simulated ATmega328P.
+Physical tests remain separate. These orders depend on CS22, independently
+of the optional solver in CS11.
+
+| Order | Depends on | Acceptance gate | Status |
+| --- | --- | --- | --- |
+| CS23 | CS22 | Add a hysteretic switch. Test the five BEAM families, Appetizer, reversing ant and solar pet with a passive meter. | Verified locally |
+| CS24 | CS23 | Measure swept resonance, differential proximity and chords on twelve foil pads. | Ready after CS23 |
+| CS25 | CS24 | Exercise serial files and scripts, measure three GPIO paths and reverse coil current. | Ready after CS24 |
+| CS26 | CS25 | Match scans against a growing map, navigate and compare two balance controllers under disturbance and limited torque. | Ready after CS25 |
+| CS27 | CS26 | Compare temperature gradient, pressure and load in a Knudsen pump model. | Ready after CS26 |
+| CS28 | CS27 | Train a network, decode seven segments and steer a light-avoiding robot. | Ready after CS27 |
+| CS29 | CS23–CS28 | Verify signal changes, memory limits, module switches and cross-host replay, then publish. | Ready after CS28 |
+
 ## CS01 · JSON document
 
 Use `make CIRCUIT=1`, then `python3 tests/test_circuit.py`. The two
