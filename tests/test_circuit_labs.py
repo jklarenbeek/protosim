@@ -1,5 +1,6 @@
 """CS23–29. Test the physics and the MCU decisions, including counterexamples."""
 import json
+import math
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,7 +38,7 @@ class Trial:
 
 
 def rises(values, level=1):
-    return sum(a < level <= b for a, b in zip(values, values[1:]))
+    return sum(a is not None and b is not None and a < level <= b for a, b in zip(values, values[1:]))
 
 
 class Labs(unittest.TestCase):
@@ -83,6 +84,43 @@ class Labs(unittest.TestCase):
         day = dusk.volts("day")
         self.assertFalse(any(prev and now and lamp > .1 for prev, now, lamp in
                              zip(day, day[1:], dusk.volts("lamp")[1:])))
+
+    def test_sensing(self):
+        for cap in (100e-9, 220e-9):
+            t = Trial("touche", Leaf=cap)
+            peak = int(t.tx.split("peak Hz ")[1])
+            expected = 1 / (2 * math.pi * math.sqrt(.047 * cap))
+            self.assertLess(abs(peak - expected), 151)
+            self.assertEqual(t.volts("near")[-1], 5 if cap > 150e-9 else 0)
+        mat = Trial("proximity")
+        self.assertIn("present", mat.tx)
+        self.assertIn("clear", mat.tx)
+        self.assertNotIn(5, Trial("proximity", Hand=5e-12).volts("lit"))
+        self.assertIn("present", Trial("proximity", Rpad=1100000, Rref=1100000).tx)
+        self.assertIn("pads AEH\npads AEHL", Trial("foil").tx)
+        self.assertIn("pads EH", Trial("foil", send="a").tx)
+
+    def test_shell(self):
+        desk = Trial("tinyunix")
+        self.assertIn("/lab\n", desk.tx)
+        self.assertIn("run go\n1\n65", desk.tx)
+        self.assertEqual(desk.volts("pin")[-1], 5)
+        cycle = Trial("tinyunix", send="echo run loop > loop\rrun loop\rwrite 1\rread\r")
+        self.assertIn("error", cycle.tx)
+        self.assertIn("read\n1\n", cycle.tx)
+        bad = Trial("tinyunix", send="write 1" + " " * 76 + "\rread\r")
+        self.assertIn("error", bad.tx)
+        self.assertEqual(bad.volts("pin")[-1], 0)
+
+    def test_time(self):
+        race = Trial("pinrace")
+        slow, bit, fast = [int(s.split()[1]) for s in race.tx.splitlines()]
+        self.assertTrue(slow > bit > fast >= 64)
+        self.assertEqual(rises(race.volts("pin")), 96)
+        clock = Trial("madclock")
+        self.assertGreater(max(clock.amps("Coil")), .002)
+        self.assertLess(min(clock.amps("Coil")), -.002)
+        self.assertGreater(rises(clock.volts("north")), rises(Trial("madclock", Tempo=5).volts("north")))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,29 @@
+{
+  "$circuit": "0.1",
+  "title": "Welcome mat  /  Before the first step",
+  "vcc": 5,
+  "tickUs": 6,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 92,
+    "baud": 115200,
+    "question": "Can a reference pad reject drift?",
+    "observe": "Watch the charge times. Reduce Hand to 5 pF or change both 1 MΩ resistors."
+  },
+  "components": {
+    "Sense": {"kind": "input","a": "pad","x": 1,"y": 1,"pin": "D2"},
+    "Ref": {"kind": "input","a": "ref","x": 1,"y": 3,"pin": "D3"},
+    "Drive": {"kind": "output","a": "pulse","x": 1,"y": 2,"pin": "B0"},
+    "Rpad": {"kind": "resistor","a": "pulse","x": 3,"y": 1,"b": "pad","value": 1000000},
+    "Rref": {"kind": "resistor","a": "pulse","x": 3,"y": 3,"b": "ref","value": 1000000},
+    "Plate": {"kind": "capacitor","a": "pad","x": 5,"y": 1,"b": "GND","value": 1e-10},
+    "Shield": {"kind": "capacitor","a": "ref","x": 5,"y": 3,"b": "GND","value": 1e-10},
+    "Hand": {"kind": "capacitor","a": "pad","x": 7,"y": 1,"b": "extra","value": 5e-11},
+    "Walk": {"kind": "clock","a": "step","x": 5,"y": 2,"value": 22},
+    "Near": {"kind": "schmitt","a": "extra","x": 7,"y": 2,"b": "GND","control": "step","value": 2.4},
+    "Lamp": {"kind": "output","a": "lit","x": 3,"y": 4,"pin": "B5"},
+    "Welcome": {"kind": "led","a": "lit","x": 5,"y": 4}
+  }
+}

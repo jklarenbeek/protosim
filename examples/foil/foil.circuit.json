@@ -1,0 +1,38 @@
+{
+  "$circuit": "0.1",
+  "title": "Cut-paper chords  /  Twelve electrodes",
+  "vcc": 5,
+  "tickUs": 8,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 55,
+    "baud": 115200,
+    "question": "Can three fingers press keys at once?",
+    "observe": "F2 reads the chord. Connect and toggle a to l. Space restores the initial chord.",
+    "send": "l",
+    "sendAfterMs": 20
+  },
+  "components": {
+    "PadA": {"kind": "output","a": "a","x": 1,"y": 1,"pin": "D2"},
+    "PadB": {"kind": "output","a": "b","x": 3,"y": 1,"pin": "D3"},
+    "PadC": {"kind": "output","a": "c","x": 5,"y": 1,"pin": "D4"},
+    "PadD": {"kind": "output","a": "d","x": 7,"y": 1,"pin": "D5"},
+    "PadE": {"kind": "output","a": "e","x": 1,"y": 2,"pin": "D6"},
+    "PadF": {"kind": "output","a": "f","x": 3,"y": 2,"pin": "D7"},
+    "PadG": {"kind": "output","a": "g","x": 5,"y": 2,"pin": "B0"},
+    "PadH": {"kind": "output","a": "h","x": 7,"y": 2,"pin": "B1"},
+    "PadI": {"kind": "output","a": "i","x": 1,"y": 3,"pin": "B2"},
+    "PadJ": {"kind": "output","a": "j","x": 3,"y": 3,"pin": "B3"},
+    "PadK": {"kind": "output","a": "k","x": 5,"y": 3,"pin": "B4"},
+    "PadL": {"kind": "output","a": "l","x": 7,"y": 3,"pin": "B5"},
+    "Root": {"kind": "led","a": "a","x": 1,"y": 4},
+    "Third": {"kind": "led","a": "e","x": 3,"y": 4},
+    "Fifth": {"kind": "led","a": "h","x": 5,"y": 4},
+    "High": {"kind": "led","a": "l","x": 7,"y": 4}
+  },
+  "devices": {
+    "Keys": {"kind": "i2c-memory","port": 0,"address": 90,"initial": [145,0]}
+  }
+}

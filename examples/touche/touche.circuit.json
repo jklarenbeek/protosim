@@ -1,0 +1,26 @@
+{
+  "$circuit": "0.1",
+  "title": "Touché  /  The singing leaf",
+  "vcc": 5,
+  "tickUs": 5,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 80,
+    "baud": 115200,
+    "question": "How does touch move a resonance peak?",
+    "observe": "F2 lists the frequency sweep. Increase Leaf to 220 nF and watch the peak move."
+  },
+  "components": {
+    "Probe": {"kind": "output","a": "drive","x": 1,"y": 1,"pin": "B1"},
+    "ADC": {"kind": "adc","a": "sense","x": 1,"y": 3,"channel": 0},
+    "Limit": {"kind": "resistor","a": "drive","x": 3,"y": 1,"b": "coil","value": 120},
+    "L": {"kind": "inductor","a": "coil","x": 5,"y": 1,"b": "pad","value": 0.047},
+    "Leaf": {"kind": "capacitor","a": "pad","x": 7,"y": 1,"b": "sense","value": 1e-7},
+    "Shunt": {"kind": "resistor","a": "sense","x": 5,"y": 3,"b": "bias","value": 68},
+    "Bias": {"kind": "source","a": "bias","x": 3,"y": 3,"value": 2.5},
+    "Near": {"kind": "output","a": "near","x": 5,"y": 4,"pin": "B5"},
+    "Touch": {"kind": "led","a": "near","x": 7,"y": 4}
+  }
+}

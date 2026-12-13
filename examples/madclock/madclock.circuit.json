@@ -1,0 +1,25 @@
+{
+  "$circuit": "0.1",
+  "title": "Borrowed time  /  A runaway clock",
+  "vcc": 5,
+  "tickUs": 20,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 160,
+    "baud": 115200,
+    "question": "Why do both ends of a clock coil move?",
+    "observe": "Inspect Coil current. Raise Tempo to stretch the rest between opposite pulses."
+  },
+  "components": {
+    "North": {"kind": "output","a": "north","x": 1,"y": 1,"pin": "B0"},
+    "South": {"kind": "output","a": "south","x": 1,"y": 3,"pin": "B1"},
+    "Wire": {"kind": "resistor","a": "north","x": 3,"y": 1,"b": "turn","value": 1800},
+    "Coil": {"kind": "inductor","a": "turn","x": 5,"y": 2,"b": "south","value": 1.8},
+    "Tick": {"kind": "led","a": "north","x": 7,"y": 1},
+    "Tock": {"kind": "led","a": "south","x": 7,"y": 3},
+    "Tempo": {"kind": "source","a": "speed","x": 3,"y": 4,"value": 1.5},
+    "Knob": {"kind": "adc","a": "speed","x": 5,"y": 4,"channel": 0}
+  }
+}

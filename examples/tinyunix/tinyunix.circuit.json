@@ -1,0 +1,23 @@
+{
+  "$circuit": "0.1",
+  "title": "TinyUnix  /  A desk in two kilobytes",
+  "vcc": 5,
+  "tickUs": 25,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 105,
+    "baud": 115200,
+    "question": "Can a file turn on the lamp?",
+    "observe": "F2 shows a RAM script. Connect and type help. Try write 0, read and adc.",
+    "send": "mkdir lab\rcd lab\rpwd\recho write 1;read;adc > go\rcat go\rrun go\r",
+    "sendAfterMs": 8
+  },
+  "components": {
+    "D13": {"kind": "output","a": "pin","x": 1,"y": 1,"pin": "B5"},
+    "Pulse": {"kind": "led","a": "pin","x": 4,"y": 1},
+    "Dial": {"kind": "source","a": "dial","x": 1,"y": 3,"value": 3.2},
+    "Sense": {"kind": "adc","a": "dial","x": 4,"y": 3,"channel": 0}
+  }
+}
