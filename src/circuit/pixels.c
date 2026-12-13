@@ -56,7 +56,10 @@ void cs_pixels(cs_state *s, uint64_t now, unsigned hz, FILE *record, bool intera
       p->fall = now;
       double ns = (now - p->rise) * 1e9 / hz;
       bool one = ns >= (rgb ? 600 : 450);
-      if (fabs(ns - (rgb ? (one ? 800 : 400) : (one ? 600 : 300))) > 150) p->invalid = true;
+      // Some 800 kHz NeoPixel drivers send a long one for 13 AVR cycles
+      // at 16 MHz (812.5 ns). Opt in without relaxing the zero or reset.
+      double nominal = rgb ? (one ? 800 : 400) : (one ? 600 : 300);
+      if (fabs(ns - nominal) > 150 && !(c->neopixel && one && fabs(ns - 800) <= 150)) p->invalid = true;
       if (p->bits >= offset && p->bits < end) {
         p->shift = (p->shift << 1) | one;
         unsigned n = p->bits - offset + 1;

@@ -14,16 +14,16 @@ static int W, H;
 static cairo_t *cr;
 static const Color ink = 0x172b3b, grey = 0x536777, line = 0xd6e0e6, paper = 0xf9fcfd, teal = 0x007e73,
                    bright = 0x41dfbb, blue = 0x3364c4, trace = 0x82adff, white = 0xffffff;
-static const char *names[] = {"Output",   "Input",     "Open drain", "ADC",         "LED",   "Switch",
-                              "Pull up",  "Pull down", "Voltage",    "TX bit",      "Clock", "WS2812B",
-                              "SK6812 W", "Resistor",  "Capacitor",  "Inductor",    "Lamp",  "NTC probe",
-                              "Diode",    "Schottky",  "Zener",      "NPN",         "PNP",   "N-MOSFET",
-                              "P-MOSFET", "RGB LED",   "RGBW LED",   "OLED 128×64", "TMP102"};
-enum { ADD_OLED = CS_KINDS, ADD_TEMP };
+static const char *names[] = {"Output",   "Input",     "Open drain", "ADC",         "LED",    "Switch",
+                              "Pull up",  "Pull down", "Voltage",    "TX bit",      "Clock",  "WS2812B",
+                              "SK6812 W", "Resistor",  "Capacitor",  "Inductor",    "Lamp",   "NTC probe",
+                              "Diode",    "Schottky",  "Zener",      "NPN",         "PNP",    "N-MOSFET",
+                              "P-MOSFET", "RGB LED",   "RGBW LED",   "OLED 128×64", "TMP102", "SD card"};
+enum { ADD_OLED = CS_KINDS, ADD_TEMP, ADD_SD };
 static const int pages[][15] = {{OUTPUT, INPUT_PIN, DRAIN, ADC_PIN, LED, SWITCH, PULLUP, PULLDOWN, SOURCE,
                                  TX_BIT, CLOCK_SOURCE, RESISTOR, CAPACITOR, INDUCTOR, LAMP},
                                 {DIODE, SCHOTTKY, ZENER, NPN, PNP, NMOS, PMOS, RGB_LED, RGBW_LED, WS2812B,
-                                 SK6812, NTC, ADD_TEMP, ADD_OLED, -1}};
+                                 SK6812, NTC, ADD_TEMP, ADD_OLED, ADD_SD}};
 static Box page_button(void) { return (Box){10, palette.y + 6, 128, 32}; }
 static void clay_fail(Clay_ErrorData err) {
   fprintf(stderr, "%.*s\n", err.errorText.length, err.errorText.chars);
@@ -124,9 +124,13 @@ static void button(Box b, const char *label, Color bg, Color fg) {
 static Box tool(int i) { return (Box){W - 350 + 84 * i, 13, 76, 34}; }
 static Box item(int i) { return (Box){palette.x + 10, palette.y + 44 + 27 * i, 128, 25}; }
 static Box prop(cs_part *c, field f) {
-  bool rgb = c && cs_rgb(c->kind), three = c && cs_three(c->kind);
+  bool rgb = c && cs_rgb(c->kind), three = c && (cs_three(c->kind) || cs_pixel(c->kind));
   int row = f >= FIELD_A && f <= FIELD_E         ? f - FIELD_A
             : f >= FIELD_PORT && f <= FIELD_TEMP ? f - FIELD_PORT
+            : f >= FIELD_CS && f <= FIELD_TEXT   ? f - FIELD_CS + 1
+            : f == FIELD_COUNT                   ? 2
+            : f == FIELD_EDGES                   ? 4
+            : f == FIELD_TIMING                  ? 5
             : f == FIELD_ANODE                   ? 5
             : f == FIELD_ORDER                   ? 1
             : f == FIELD_VCC                     ? 3 + three
@@ -137,6 +141,11 @@ static Box prop(cs_part *c, field f) {
   return (Box){panel.x + 15, panel.y + 87 + row * h, 219, rgb ? 30 : three ? 34 : 38};
 }
 static bool visible(desktop *a, cs_part *c, field f) {
+  if (a->device && a->board.devices[a->device - 1].kind == CS_SD_SPI)
+    return f == FIELD_PORT || (f >= FIELD_CS && f <= FIELD_TEXT);
+  if (c && c->kind == SK6812 && (f == FIELD_TIMING || f == FIELD_TICK)) return f == FIELD_TIMING;
+  if (c && cs_pixel(c->kind) && (f == FIELD_COUNT || f == FIELD_EDGES || f == FIELD_VCC))
+    return f != FIELD_VCC;
   if (f == FIELD_VCC || f == FIELD_TICK) return !(c && cs_rgb(c->kind));
   if (a->device)
     return f == FIELD_ADDRESS || f == FIELD_PORT ||
@@ -150,6 +159,13 @@ static const char *key_name(cs_part *c, field f) {
   if (f == FIELD_VCC) return "Supply (V)";
   if (f == FIELD_TICK) return "Tick (µs)";
   if (f == FIELD_PORT) return "I²C bus";
+  if (f == FIELD_COUNT) return "LEDs";
+  if (f == FIELD_EDGES) return "Scope";
+  if (f == FIELD_TIMING) return "Timing";
+  if (f == FIELD_CS) return "CS pin";
+  if (f == FIELD_INSERTED) return "Card";
+  if (f == FIELD_LOCK) return "Writes";
+  if (f == FIELD_TEXT) return "DEMO.TXT";
   if (f == FIELD_ADDRESS) return "Address";
   if (f == FIELD_TEMP) return "Temp (°C)";
   if (f == FIELD_PIN) return c->kind == ADC_PIN ? "Channel" : "Pin";
@@ -197,7 +213,7 @@ static const char *key_name(cs_part *c, field f) {
     return "Each (Ω)";
   case WS2812B:
   case SK6812:
-    return "Index";
+    return c->lights > 1 ? "First" : "Index";
   default:
     return "Volts";
   }
@@ -210,13 +226,27 @@ static void field_value(desktop *a, field f, char *s) {
     snprintf(s, 64, "%u", a->board.tick_us);
   else if (a->device) {
     cs_device *d = &a->board.devices[a->device - 1];
-    if (f == FIELD_TEMP)
+    if (f == FIELD_CS)
+      strcpy(s, d->cs);
+    else if (f == FIELD_INSERTED)
+      strcpy(s, d->inserted ? "Inserted" : "Removed");
+    else if (f == FIELD_LOCK)
+      strcpy(s, d->read_only ? "Protected" : "Allowed");
+    else if (f == FIELD_TEXT)
+      snprintf(s, 64, "%u bytes", (unsigned)strlen(d->text));
+    else if (f == FIELD_TEMP)
       snprintf(s, 64, "%.6g", d->temperature);
     else if (f == FIELD_ADDRESS)
       snprintf(s, 64, "%u  (0x%02X)", d->address, d->address);
     else
       snprintf(s, 64, "%d", d->port);
-  } else if (f == FIELD_VALUE)
+  } else if (f == FIELD_COUNT)
+    snprintf(s, 64, "%d", c->lights);
+  else if (f == FIELD_TIMING)
+    strcpy(s, c->neopixel ? "NeoPixel" : "Strict");
+  else if (f == FIELD_EDGES)
+    strcpy(s, a->board.trace_edges ? "Edges + ticks" : "Ticks only");
+  else if (f == FIELD_VALUE)
     snprintf(s, 64, "%.9g", c->value);
   else if (f == FIELD_ORDER)
     strcpy(s, c->grbw ? "GRBW" : "RGBW");
@@ -462,6 +492,7 @@ static void chrome(desktop *a, point *cur) {
   }
   rect(panel.x, panel.y, panel.width, panel.height, white);
   cs_part *c = a->selected < 0 ? NULL : &a->board.parts[a->selected];
+  bool card = a->device && a->board.devices[a->device - 1].kind == CS_SD_SPI;
   title(panel.x + 16, panel.y + 31, "Inspector", 18, ink, 1, 0);
   clip(panel);
   if (c) {
@@ -471,21 +502,21 @@ static void chrome(desktop *a, point *cur) {
   } else if (a->device) {
     cs_device *d = &a->board.devices[a->device - 1];
     char id[80];
-    snprintf(id, sizeof id, "%s  /  %s", d->id, d->kind == CS_TMP102 ? "TMP102" : "SSD1306");
+    snprintf(id, sizeof id, "%s  /  %s", d->id, card ? "SDHC" : d->kind == CS_TMP102 ? "TMP102" : "SSD1306");
     label(panel.x + 16, panel.y + 63, id, 15, teal);
   } else
     label(panel.x + 16, panel.y + 63, "Select a component", 14, grey);
   for (field f = FIELD_VALUE; f <= FIELD_TICK; f++)
     if (visible(a, c, f)) {
       Box b = prop(c, f);
-      const char *key = key_name(c, f);
+      const char *key = card && f == FIELD_PORT ? "SPI bus" : key_name(c, f);
       bool active = f == a->editing;
       roundbox(b.x, b.y, b.width, b.height, 5, active ? 0xd4f4ed : 0xeff4f7);
       label(b.x + 10, b.y + b.height / 2 + 5, key, 14, grey);
-      char val[64];
+      char val[sizeof a->edit + 2];
       field_value(a, f, val);
       if (active)
-        snprintf(val, sizeof val, "%.61s|", a->edit);
+        snprintf(val, sizeof val, "%s|", a->edit);
       else if (f == FIELD_VALUE && c->kind == SWITCH)
         strcpy(val, c->value ? "Closed" : "Open");
       clip((Box){b.x + 90, b.y, b.width - 94, b.height});
@@ -493,12 +524,48 @@ static void chrome(desktop *a, point *cur) {
       cairo_restore(cr);
     }
   rect(panel.x + 15, panel.y + 328, 219, 1, line);
-  if (cur) {
+  if (card) {
+    cs_device *d = &a->board.devices[a->device - 1];
+    bool editing = a->editing == FIELD_TEXT;
+    title(panel.x + 16, panel.y + 351, editing ? "New file contents" : "Initial file contents", 14, teal, 1,
+          0);
+    const char *p = editing ? a->edit : d->text;
+    clip((Box){panel.x + 15, panel.y + 355, 220, 84});
+    for (int row = 0; row < 5 && *p; row++) {
+      char buf[514];
+      int len = 0;
+      while (*p && *p != '\n') {
+        const char *start = p++;
+        while ((*p & 0xc0) == 0x80)
+          p++;
+        if (*start == '\r') continue;
+        memcpy(buf + len, start, p - start);
+        buf[len + (p - start)] = 0;
+        cairo_text_extents_t ext;
+        cairo_text_extents(cr, buf, &ext);
+        if (len && ext.x_advance > 214) {
+          p = start;
+          break;
+        }
+        len += (int)(p - start);
+      }
+      buf[len] = 0;
+      if (*p == '\n') p++;
+      label(panel.x + 16, panel.y + 370 + row * 16, buf, 13, ink);
+    }
+    cairo_restore(cr);
+  } else if (cur) {
     char value[64] = "Click a part";
     if (c) amperes(value, sizeof value, cur->amps[a->selected]);
     if (a->device) strcpy(value, "Controller");
+    if (c && c->lights > 1) {
+      int pos = a->light < c->lights ? a->light : 0;
+      uint32_t v = palette_at(&a->run, cur)[c->first + pos];
+      snprintf(value, sizeof value, "%06X + %02X", v >> 8, v & 255);
+    }
     label(panel.x + 16, panel.y + 356,
           a->device                ? "I²C"
+          : c && c->lights > 1     ? "RGB + W"
           : c && cs_rgb(c->kind)   ? "I   common"
           : c && cs_three(c->kind) ? (c->kind <= PNP ? "I   collector" : "I   drain")
           : c && pair(c->kind)     ? "I   A to B"
@@ -567,7 +634,7 @@ static void lamp_mix(desktop *a, point *cur, cs_part *c) {
     for (int j = 0; j < channels; j++)
       v[j] = round(255 * sqrt(fmin(1, fabs(leads[j + 1]) / .02)));
   } else if (cur) {
-    uint32_t rgba = a->run.colors[cur - a->run.points][c->pixel];
+    uint32_t rgba = palette_at(&a->run, cur)[c->first];
     for (int j = 0; j < 4; j++)
       v[j] = (rgba >> (24 - 8 * j)) & 255;
   }
@@ -639,6 +706,78 @@ static point *cursor_point(desktop *a) {
   }
   return at(s, i);
 }
+/* Fold a continuous strip into numbered, alternating rows. Use the same
+ * geometry to pick an individual die during replay. */
+enum { PITCH = 12, ROW_PITCH = 24 };
+static int strip_cols(const cs_part *c) {
+  int n = board.width < 730 ? 24 : 36;
+  return c->lights < n ? c->lights : n;
+}
+static Box strip_box(const cs_part *c) {
+  int cols = strip_cols(c), rows = (c->lights + cols - 1) / cols;
+  int w = cols * PITCH + 52, h = rows * ROW_PITCH + 62;
+  return (Box){-57, -h * .5, w < 274 ? 274 : w, h};
+}
+static int strip_index(const cs_part *c, double dx, double dy) {
+  Box b = strip_box(c);
+  int cols = strip_cols(c);
+  int col = (int)floor((dx - b.x - 26) / PITCH), row = (int)floor((dy - b.y - 31) / ROW_PITCH);
+  if (row < 0 || col < 0 || col >= cols) return -1;
+  int i = row * cols + (row % 2 ? cols - col - 1 : col);
+  return i < c->lights ? i : -1;
+}
+
+static void strip(desktop *a, cs_part *c, point *cur, bool selected) {
+  Box b = strip_box(c);
+  int cols = strip_cols(c);
+  int focus = selected && a->light < c->lights ? a->light : 0;
+  if (selected) roundbox(b.x - 3, b.y - 3, b.width + 6, b.height + 6, 13, teal);
+  roundbox(b.x, b.y, b.width, b.height, 10, ink);
+  const uint32_t *frame = cur ? palette_at(&a->run, cur) + c->first : NULL;
+  char text[84];
+  snprintf(text, sizeof text, "%.14s   /   %s", c->id, c->kind == SK6812 ? "SK6812" : "WS2812B");
+  title(b.x + 14, b.y + 21, text, 12, white, 1, 0);
+  snprintf(text, sizeof text, "%d %s", c->lights, c->kind == SK6812 ? "RGBW" : "RGB");
+  title(b.x + b.width - 14, b.y + 21, text, 12, bright, 1, 2);
+  double prev_x = 0, prev_y = 0;
+  for (int j = 0; j < c->lights; j++) {
+    int row = j / cols, col = row % 2 ? cols - 1 - j % cols : j % cols;
+    double x = b.x + 32 + col * PITCH, y = b.y + 43 + row * ROW_PITCH;
+    if (j == 0) {
+      wire(-57, 0, b.x + 9, 0, 2, bright);
+      wire(b.x + 9, 0, b.x + 9, y, 2, bright);
+      wire(b.x + 9, y, x - 5, y, 2, bright);
+      title(b.x + 19, y + 4, "›", 16, white, 1, 1);
+    } else if (j % cols == 0) {
+      double corner = x + (row % 2 ? 15 : -15);
+      wire(prev_x + (row % 2 ? 5 : -5), prev_y, corner, prev_y, 2, 0x7094a6);
+      wire(corner, prev_y, corner, y, 2, 0x7094a6);
+      wire(corner, y, x, y, 2, 0x7094a6);
+    }
+    prev_x = x;
+    prev_y = y;
+    uint32_t word = frame ? frame[j] : 0;
+    Color rgb = 0;
+    for (int k = 0; k < 3; k++) {
+      unsigned v = ((word >> (24 - 8 * k)) & 255) + (word & 255);
+      rgb = (rgb << 8) | (v > 255 ? 255 : v);
+    }
+    roundbox(x - 5.8, y - 7, 11.6, 14, 2, 0x091b29);
+    if (selected && j == focus) {
+      roundbox(x - 6, y - 8, 12, 16, 3, bright);
+      dot(x, y, 5.6, ink);
+    }
+    dot(x, y, 4.6, rgb ? rgb : 0x344c61);
+    if (word & 255) rect(x - 3, y + 6, 6, 1.8, white);
+  }
+  uint32_t word = frame ? frame[focus] : 0;
+  snprintf(text, sizeof text, "Pixel %d    #%06X", (int)c->value + focus, word >> 8);
+  title(b.x + 14, b.y + b.height - 12, text, 12, white, 1, 0);
+  if (c->kind == SK6812) {
+    snprintf(text, sizeof text, "White   %u", word & 255);
+    title(b.x + b.width - 14, b.y + b.height - 12, text, 12, bright, 1, 2);
+  }
+}
 static void component(desktop *a, int i, point *cur) {
   cs_part *c = &a->board.parts[i];
   double x = px(a, i), y = py(a, i);
@@ -646,120 +785,124 @@ static void component(desktop *a, int i, point *cur) {
   char val[64] = {0};
   cairo_save(cr);
   cairo_translate(cr, x, y);
-  if (sel) roundbox(-59, -39, 118, 78, 9, teal);
-  roundbox(-57, -37, 114, 74, 7, sel ? 0xe9f9f4 : white);
-  Color fg = sel ? teal : ink;
-  clip((Box){-56, -37, 112, 74});
-  bool multi = cs_rgb(c->kind) || cs_three(c->kind) || cs_pixel(c->kind);
-  title(0, multi ? -22 : -16, c->id, multi ? 12 : 14, fg, 1, 1);
-  if (cs_rgb(c->kind) || cs_pixel(c->kind))
-    lamp_mix(a, cur, c);
-  else if (cs_three(c->kind))
-    transistor(a, c, cur, fg);
-  else if (pair(c->kind)) {
-    wire(-65, 0, -28, 0, 2.7, potential(a, cur, c->a));
-    wire(28, 0, 65, 0, 2.7, potential(a, cur, c->b));
-    if (cur) {
-      markers(a, i, 10, -56, 0, -28, 0, cur->amps[i]);
-      markers(a, i, 11, 28, 0, 56, 0, cur->amps[i]);
-    }
-    if (c->kind >= DIODE && c->kind <= ZENER) {
-      wire(-28, 0, 28, 0, 2.4, fg);
-      cairo_move_to(cr, -9, -10);
-      cairo_line_to(cr, 9, 0);
-      cairo_line_to(cr, -9, 10);
-      color(fg);
-      cairo_fill(cr);
-      wire(9, -10, 9, 10, 2.5, fg);
-      if (c->kind != DIODE) {
-        wire(9, -10, 4, -10, 2, fg);
-        wire(9, 10, 14, 10, 2, fg);
-        if (c->kind == SCHOTTKY) {
-          wire(4, -10, 4, -6, 2, fg);
-          wire(14, 10, 14, 6, 2, fg);
-        }
+  if (c->lights > 1)
+    strip(a, c, cur, sel);
+  else {
+    if (sel) roundbox(-59, -39, 118, 78, 9, teal);
+    roundbox(-57, -37, 114, 74, 7, sel ? 0xe9f9f4 : white);
+    Color fg = sel ? teal : ink;
+    clip((Box){-56, -37, 112, 74});
+    bool multi = cs_rgb(c->kind) || cs_three(c->kind) || cs_pixel(c->kind);
+    title(0, multi ? -22 : -16, c->id, multi ? 12 : 14, fg, 1, 1);
+    if (cs_rgb(c->kind) || cs_pixel(c->kind))
+      lamp_mix(a, cur, c);
+    else if (cs_three(c->kind))
+      transistor(a, c, cur, fg);
+    else if (pair(c->kind)) {
+      wire(-65, 0, -28, 0, 2.7, potential(a, cur, c->a));
+      wire(28, 0, 65, 0, 2.7, potential(a, cur, c->b));
+      if (cur) {
+        markers(a, i, 10, -56, 0, -28, 0, cur->amps[i]);
+        markers(a, i, 11, 28, 0, 56, 0, cur->amps[i]);
       }
-      snprintf(val, sizeof val, "%s %.3g V", c->kind == ZENER ? "Vz" : "Vf", c->value);
-    } else if (c->kind == LAMP) {
-      double light = cur ? fmin(1, fabs(cur->v[c->a] - cur->v[c->b]) / a->board.vcc) : 0;
-      if (light > 0) {
-        color(0xffc225);
-        cairo_set_source_rgba(cr, 1, .75, .03, .35 * light);
-        cairo_arc(cr, 0, 1, 17, 0, 2 * M_PI);
+      if (c->kind >= DIODE && c->kind <= ZENER) {
+        wire(-28, 0, 28, 0, 2.4, fg);
+        cairo_move_to(cr, -9, -10);
+        cairo_line_to(cr, 9, 0);
+        cairo_line_to(cr, -9, 10);
+        color(fg);
         cairo_fill(cr);
+        wire(9, -10, 9, 10, 2.5, fg);
+        if (c->kind != DIODE) {
+          wire(9, -10, 4, -10, 2, fg);
+          wire(9, 10, 14, 10, 2, fg);
+          if (c->kind == SCHOTTKY) {
+            wire(4, -10, 4, -6, 2, fg);
+            wire(14, 10, 14, 6, 2, fg);
+          }
+        }
+        snprintf(val, sizeof val, "%s %.3g V", c->kind == ZENER ? "Vz" : "Vf", c->value);
+      } else if (c->kind == LAMP) {
+        double light = cur ? fmin(1, fabs(cur->v[c->a] - cur->v[c->b]) / a->board.vcc) : 0;
+        if (light > 0) {
+          color(0xffc225);
+          cairo_set_source_rgba(cr, 1, .75, .03, .35 * light);
+          cairo_arc(cr, 0, 1, 17, 0, 2 * M_PI);
+          cairo_fill(cr);
+        }
+        wire(-28, 0, -11, 0, 2.4, fg);
+        wire(11, 0, 28, 0, 2.4, fg);
+        dot(0, 0, 12, ink);
+        dot(0, 0, 10, light > .01 ? 0xffbe24 : 0xd9e4ec);
+        wire(-6, -6, 6, 6, 1.8, ink);
+        wire(-6, 6, 6, -6, 1.8, ink);
+        if (cur)
+          amperes(val, sizeof val, cur->amps[i]);
+        else
+          snprintf(val, sizeof val, "%.4g Ω", c->value);
+      } else if (c->kind == RESISTOR || c->kind == NTC) {
+        double prev = -28, h = 0;
+        for (int n = 0; n < 6; n++) {
+          double next = -22.5 + 9 * n, q = n % 2 ? 7 : -7;
+          wire(prev, h, next, q, 2.4, ink);
+          prev = next;
+          h = q;
+        }
+        wire(prev, h, 28, 0, 2.4, ink);
+        snprintf(val, sizeof val, c->value >= 1e3 ? "%.4g kΩ" : "%.4g Ω",
+                 c->value >= 1e3 ? c->value / 1e3 : c->value);
+        if (c->kind == NTC) {
+          wire(-14, 10, 14, -10, 2, teal);
+          wire(-23, 10, -14, 10, 2, teal);
+          snprintf(val, sizeof val, "%.4g °C", c->value);
+        }
+      } else if (c->kind == CAPACITOR) {
+        for (int j = -1; j < 2; j += 2) {
+          wire(28 * j, 0, 4 * j, 0, 2.4, ink);
+          wire(4 * j, -10, 4 * j, 10, 3, ink);
+        }
+        snprintf(val, sizeof val, c->value >= 1e-6 ? "%.4g µF" : "%.4g nF",
+                 c->value >= 1e-6 ? c->value * 1e6 : c->value * 1e9);
+      } else if (c->kind == INDUCTOR) {
+        color(ink);
+        cairo_set_line_width(cr, 2.3);
+        for (int k = 0; k < 4; k++)
+          cairo_arc(cr, -21 + 14 * k, 0, 7, M_PI, 2 * M_PI);
+        cairo_stroke(cr);
+        snprintf(val, sizeof val, "%.4g H", c->value);
+      } else {
+        dot(-28, 0, 4, ink);
+        dot(28, 0, 4, ink);
+        wire(-28, 0, 28, c->value ? 0 : -11, 2.6, ink);
+        strcpy(val, c->value ? "Closed" : "Open");
       }
-      wire(-28, 0, -11, 0, 2.4, fg);
-      wire(11, 0, 28, 0, 2.4, fg);
-      dot(0, 0, 12, ink);
-      dot(0, 0, 10, light > .01 ? 0xffbe24 : 0xd9e4ec);
-      wire(-6, -6, 6, 6, 1.8, ink);
-      wire(-6, 6, 6, -6, 1.8, ink);
-      if (cur)
-        amperes(val, sizeof val, cur->amps[i]);
-      else
-        snprintf(val, sizeof val, "%.4g Ω", c->value);
-    } else if (c->kind == RESISTOR || c->kind == NTC) {
-      double prev = -28, h = 0;
-      for (int n = 0; n < 6; n++) {
-        double next = -22.5 + 9 * n, q = n % 2 ? 7 : -7;
-        wire(prev, h, next, q, 2.4, ink);
-        prev = next;
-        h = q;
-      }
-      wire(prev, h, 28, 0, 2.4, ink);
-      snprintf(val, sizeof val, c->value >= 1e3 ? "%.4g kΩ" : "%.4g Ω",
-               c->value >= 1e3 ? c->value / 1e3 : c->value);
-      if (c->kind == NTC) {
-        wire(-14, 10, 14, -10, 2, teal);
-        wire(-23, 10, -14, 10, 2, teal);
-        snprintf(val, sizeof val, "%.4g °C", c->value);
-      }
-    } else if (c->kind == CAPACITOR) {
-      for (int j = -1; j < 2; j += 2) {
-        wire(28 * j, 0, 4 * j, 0, 2.4, ink);
-        wire(4 * j, -10, 4 * j, 10, 3, ink);
-      }
-      snprintf(val, sizeof val, c->value >= 1e-6 ? "%.4g µF" : "%.4g nF",
-               c->value >= 1e-6 ? c->value * 1e6 : c->value * 1e9);
-    } else if (c->kind == INDUCTOR) {
-      color(ink);
-      cairo_set_line_width(cr, 2.3);
-      for (int k = 0; k < 4; k++)
-        cairo_arc(cr, -21 + 14 * k, 0, 7, M_PI, 2 * M_PI);
-      cairo_stroke(cr);
-      snprintf(val, sizeof val, "%.4g H", c->value);
     } else {
-      dot(-28, 0, 4, ink);
-      dot(28, 0, 4, ink);
-      wire(-28, 0, 28, c->value ? 0 : -11, 2.6, ink);
-      strcpy(val, c->value ? "Closed" : "Open");
-    }
-  } else {
-    if (c->kind == LED) {
-      dot(0, 2, 9, cur && cur->v[c->a] >= a->board.vcc / 2 ? 0x08bb7a : 0xb2c5ce);
-    } else {
-      char detail[50];
-      if (c->kind <= DRAIN)
-        snprintf(detail, sizeof detail, "%s", c->pin);
-      else if (c->kind == ADC_PIN)
-        snprintf(detail, sizeof detail, "Channel %d", c->channel);
-      else if (c->kind == TX_BIT)
-        snprintf(detail, sizeof detail, "TX bit %d", (int)c->value);
-      else if (c->kind == CLOCK_SOURCE)
-        snprintf(detail, sizeof detail, "%.4g Hz", c->value);
-      else if (c->kind == SOURCE)
-        snprintf(detail, sizeof detail, "%.4g V", c->value);
+      if (c->kind == LED) {
+        dot(0, 2, 9, cur && cur->v[c->a] >= a->board.vcc / 2 ? 0x08bb7a : 0xb2c5ce);
+      } else {
+        char detail[50];
+        if (c->kind <= DRAIN)
+          snprintf(detail, sizeof detail, "%s", c->pin);
+        else if (c->kind == ADC_PIN)
+          snprintf(detail, sizeof detail, "Channel %d", c->channel);
+        else if (c->kind == TX_BIT)
+          snprintf(detail, sizeof detail, "TX bit %d", (int)c->value);
+        else if (c->kind == CLOCK_SOURCE)
+          snprintf(detail, sizeof detail, "%.4g Hz", c->value);
+        else if (c->kind == SOURCE)
+          snprintf(detail, sizeof detail, "%.4g V", c->value);
+        else
+          snprintf(detail, sizeof detail, "%s", names[c->kind]);
+        title(0, 5, detail, 14, fg, 1, 1);
+      }
+      if (cur && !isnan(cur->v[c->a]))
+        snprintf(val, sizeof val, "%.3f V", cur->v[c->a]);
       else
-        snprintf(detail, sizeof detail, "%s", names[c->kind]);
-      title(0, 5, detail, 14, fg, 1, 1);
+        snprintf(val, sizeof val, "%s", cur ? "Floating" : names[c->kind]);
     }
-    if (cur && !isnan(cur->v[c->a]))
-      snprintf(val, sizeof val, "%.3f V", cur->v[c->a]);
-    else
-      snprintf(val, sizeof val, "%s", cur ? "Floating" : names[c->kind]);
+    title(0, 26, val, 13, grey, 0, 1);
+    cairo_restore(cr);
   }
-  title(0, 26, val, 13, grey, 0, 1);
-  cairo_restore(cr);
   for (int j = 0; j < cs_pins(c->kind); j++) {
     cairo_save(cr);
     cairo_translate(cr, 0, pin_y(c, j));
@@ -790,23 +933,32 @@ static Box device_box(desktop *a, int i) {
   if (a->board.screen) y += 197;
   int row = 0;
   for (int j = 0; j < i; j++)
-    if (a->board.devices[j].kind == CS_TMP102) row++;
+    if (a->board.devices[j].kind == CS_TMP102 || a->board.devices[j].kind == CS_SD_SPI) row++;
   int step = a->board.device_count > 5 ? 22 : 36;
   return (Box){board.x + board.width - 307, y + step * row, 287, step - 3};
 }
 static void devices(desktop *a, point *cur) {
   for (int j = 0; j < a->board.device_count; j++) {
     cs_device *d = &a->board.devices[j];
-    if (d->kind != CS_SSD1306 && d->kind != CS_TMP102) continue;
+    if (d->kind != CS_SSD1306 && d->kind != CS_TMP102 && d->kind != CS_SD_SPI) continue;
     Box b = device_box(a, j);
     bool screen = d->kind == CS_SSD1306;
     if (a->device == j + 1) roundbox(b.x - 3, b.y - 3, b.width + 6, b.height + 6, 10, bright);
     roundbox(b.x, b.y, b.width, b.height, 8, screen ? ink : 0xe1f2f1);
     char id[64], value[32];
     snprintf(id, sizeof id, "%s     I²C %d   0x%02X", screen ? "SSD1306" : "TMP102", d->port, d->address);
+    if (d->kind == CS_SD_SPI) snprintf(id, sizeof id, "SDHC   SPI %d    %.9s", d->port, d->cs);
     int baseline = screen ? 25 : b.height / 2 + 5;
     title(b.x + 14, b.y + baseline, id, 13, screen ? white : ink, 1, 0);
-    if (!screen)
+    if (d->kind == CS_SD_SPI) {
+      int lba = cur ? cur->sd[d->port] : 0;
+      if (!d->inserted)
+        strcpy(value, "No card");
+      else if (lba)
+        snprintf(value, sizeof value, "%s %d", lba < 0 ? "Write" : "Read", abs(lba) - 1);
+      else
+        strcpy(value, d->read_only ? "Read only" : "4 GiB");
+    } else if (!screen)
       snprintf(value, sizeof value, "%.4g °C", d->temperature);
     else
       strcpy(value, "128 × 64");
@@ -1188,8 +1340,8 @@ static void press(desktop *a, double x, double y) {
       for (int j = 0; j < 15; j++)
         if (hit(item(j), x, y)) {
           int k = pages[a->palette_page][j];
-          if (k == ADD_OLED || k == ADD_TEMP)
-            edit_device(a, k == ADD_OLED ? CS_SSD1306 : CS_TMP102);
+          if (k >= ADD_OLED)
+            edit_device(a, k == ADD_SD ? CS_SD_SPI : k == ADD_OLED ? CS_SSD1306 : CS_TMP102);
           else
             a->add_kind = k;
         }
@@ -1200,8 +1352,10 @@ static void press(desktop *a, double x, double y) {
     cs_part *c = a->selected < 0 ? NULL : &a->board.parts[a->selected];
     for (field f = FIELD_VALUE; f <= FIELD_TICK; f++)
       if (visible(a, c, f) && hit(prop(c, f), x, y)) {
-        if (f == FIELD_ANODE)
+        if (f == FIELD_ANODE || f == FIELD_INSERTED || f == FIELD_LOCK || f == FIELD_EDGES)
           edit_set(a, f, "");
+        else if (f == FIELD_TIMING)
+          edit_set(a, f, c->neopixel ? "strict" : "neopixel");
         else if (f == FIELD_ORDER)
           edit_set(a, f, c->grbw ? "rgbw" : "grbw");
         else if (f == FIELD_VALUE && c->kind == SWITCH)
@@ -1219,7 +1373,7 @@ static void press(desktop *a, double x, double y) {
   if (!hit(board, x, y)) return;
   for (int j = 0; j < a->board.device_count; j++) {
     cs_bus_kind kind = a->board.devices[j].kind;
-    if ((kind == CS_SSD1306 || kind == CS_TMP102) && hit(device_box(a, j), x, y)) {
+    if ((kind == CS_SSD1306 || kind == CS_TMP102 || kind == CS_SD_SPI) && hit(device_box(a, j), x, y)) {
       cancel(a);
       a->device = j + 1;
       a->selected = -1;
@@ -1250,7 +1404,16 @@ static void press(desktop *a, double x, double y) {
         }
         return;
       }
-    if (fabs(dx) < 57 && fabs(dy) < 38) {
+    if (c->lights > 1 ? hit(strip_box(c), dx, dy) : (fabs(dx) < 57 && fabs(dy) < 38)) {
+      if (c->lights > 1) {
+        int index = strip_index(c, dx, dy);
+        if (index >= 0) {
+          a->light = index;
+          a->selected = i;
+          a->wire = -1;
+          return;
+        }
+      }
       a->selected = i;
       a->wire = -1;
       a->drag_x = c->x * GRID;
@@ -1322,7 +1485,11 @@ void view_event(desktop *a, const SDL_Event *e) {
     break;
   case SDL_EVENT_KEY_DOWN:
     if (a->editing) {
-      if (e->key.key == SDLK_RETURN || e->key.key == SDLK_KP_ENTER) {
+      if (a->editing == FIELD_TEXT && e->key.key == SDLK_V && (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI))) {
+        char *paste = SDL_GetClipboardText();
+        if (paste && strlen(a->edit) + strlen(paste) < sizeof a->edit) strcat(a->edit, paste);
+        SDL_free(paste);
+      } else if (e->key.key == SDLK_RETURN || e->key.key == SDLK_KP_ENTER) {
         field target = a->editing;
         cancel(a);
         edit_set(a, target, a->edit);

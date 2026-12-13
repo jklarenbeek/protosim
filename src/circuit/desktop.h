@@ -13,7 +13,8 @@
 #define CS_UNDO 16
 typedef struct {
   uint64_t cycle;
-  int tx, frame;
+  int tx, frame, palette;
+  int32_t sd[2]; // signed (LBA+1) by SPI port, negative on write
   double v[CS_NETS];
   float amps[CS_PARTS];
 } point;
@@ -26,7 +27,10 @@ typedef struct {
   bool switches[CS_PARTS];
   point *points;
   uint8_t (*screens)[CS_OLED_BYTES], image[CS_OLED_BYTES];
-  uint32_t (*colors)[CS_PIXELS], rgbw[CS_PIXELS];
+  uint32_t **colors, rgbw[CS_LIGHTS];
+  bool color_changed;
+  int palette;
+  int32_t sd[2];
   bool changed;
   int frame;
   int start, count;
@@ -49,6 +53,13 @@ typedef enum {
   FIELD_E,
   FIELD_ANODE,
   FIELD_ORDER,
+  FIELD_TIMING,
+  FIELD_COUNT,
+  FIELD_EDGES,
+  FIELD_CS,
+  FIELD_INSERTED,
+  FIELD_LOCK,
+  FIELD_TEXT,
   FIELD_PORT,
   FIELD_ADDRESS,
   FIELD_TEMP,
@@ -60,11 +71,11 @@ typedef struct {
   session run;
   const char *path, *firmware, *worker, *ms, *chip, *clock, *snapshot, *capture;
   SDL_Window *window;
-  char status[CS_ERROR], edit[64];
+  char status[CS_ERROR], edit[514];
   field editing;
   char *undo[CS_UNDO];
   int undo_count, selected, add_kind, wire, side, probes[2];
-  int device, palette_page;
+  int device, palette_page, light;
   bool dirty, confirm, dragging, panning, needs_frame, quit, logic;
   bool console, live, replay, freeze, hide_flow, electrons;
   uint64_t frame_time;
@@ -77,6 +88,7 @@ static inline bool valued(cs_kind kind) {
   return cs_pixel(kind) || pair(kind) || kind == SOURCE || kind == CLOCK_SOURCE || kind == TX_BIT;
 }
 static inline point *at(session *s, int i) { return &s->points[(s->start + i) % CS_SAMPLES]; }
+static inline uint32_t *palette_at(session *s, point *p) { return s->colors[p->palette]; }
 void session_start(desktop *app);
 bool session_keys(desktop *app, const char *text, size_t count);
 void view_animate(desktop *app, uint64_t now);

@@ -1,6 +1,6 @@
 # Circuit lessons
 
-Each of the 30 Protosim firmware examples and 53 Protoduino sketches has
+Each of the 32 Protosim firmware examples and 53 Protoduino sketches has
 a companion circuit. Start with a question, predict the signal, then
 change one component and compare the results.
 [Watch eight seconds of current reversing in the feedback oscillator](https://jklarenbeek.github.io/protosim/assets/circuit-replay.mp4).
@@ -124,6 +124,7 @@ with `examples/terrarium/terrarium.elf`. The
 | [feedback](../examples/circuits/feedback.c) | [ATmega328P feedback oscillator](../examples/circuits/feedback.circuit.json) | atmega328p | What turns the current around? |
 | [deep_callstack](../examples/deep_callstack/deep_callstack.c) | [Fibonacci lighthouse](../examples/deep_callstack/deep_callstack.circuit.json) | atmega328p | How far does 55 travel through a, b and c? |
 | [demo](../examples/demo/demo.c) | [The last three bits](../examples/demo/demo.circuit.json) | atmega328p | What digit survives a sum of squares? |
+| [marquee](../examples/marquee/marquee.c) | [Night train](../examples/marquee/marquee.circuit.json) | atmega328p | How does an SD file drive 144 RGBW pixels? |
 | [pixels](../examples/pixels/pixels.c) | [Firefly parade](../examples/pixels/pixels.circuit.json) | atmega328p | Can two lights share a wire and show different colours? |
 | [terrarium](../examples/terrarium/terrarium.c) | [Terrarium](../examples/terrarium/terrarium.circuit.json) | atmega328p | Where does coil current go after switch-off? |
 | [weather](../examples/weather/weather.c) | [Pocket weather station](../examples/weather/weather.circuit.json) | atmega328p | How does an I²C reading turn into a thermometer? |
@@ -147,6 +148,7 @@ with `examples/terrarium/terrarium.elf`. The
 | [multicore](../examples/rp2/multicore/multicore.c) | [Two-core square dance](../examples/rp2/multicore/multicore.circuit.json) | rp2040 | Which core flips GP15? |
 | [paired_store](../examples/rp2/paired_store/paired_store.c) | [Two words at a time](../examples/rp2/paired_store/paired_store.circuit.json) | rp2350 | Will both words survive the round trip? |
 | [pwm_control](../examples/rp2/pwm_control/pwm_control.c) | [The reluctant metronome](../examples/rp2/pwm_control/pwm_control.circuit.json) | rp2040 | Can a stopped PWM slice leave a pin high? |
+| [pico_card](../examples/rp2/pico_card/pico_card.c) | [Postcard](../examples/rp2/pico_card/pico_card.circuit.json) | rp2040 | Which data survives a watchdog reset? |
 | [pico_weather](../examples/rp2/pico_weather/pico_weather.c) | [Pocket weather station](../examples/rp2/pico_weather/pico_weather.circuit.json) | rp2350 | How do signed fractions appear on the OLED? |
 | [pwm_probe](../examples/rp2/pwm_probe/pwm_probe.c) | [Quarter moon and gibbous moon](../examples/rp2/pwm_probe/pwm_probe.circuit.json) | rp2040 | Which moon holds more charge? |
 | [sdk_startup](../examples/rp2/sdk_startup/sdk_startup.c) | [First light at 115200](../examples/rp2/sdk_startup/sdk_startup.circuit.json) | rp2350 | How long do 23 UART frames take? |

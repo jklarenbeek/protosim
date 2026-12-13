@@ -49,12 +49,13 @@ typedef struct {
   int a, b, channel, x, y;
   double value;
   int control, die[4], pixel, first, lights;
-  bool anode, grbw;
+  bool anode, grbw, neopixel;
 } cs_part;
 
 #define CS_PIXELS 16
 #define CS_LIGHTS 288
 #define CS_OLED_BYTES 1024
+#define CS_CARD_TEXT "Hello from Protosim!\r\n"
 static inline bool cs_rgb(cs_kind k) { return k == RGB_LED || k == RGBW_LED; }
 static inline bool cs_pixel(cs_kind k) { return k == WS2812B || k == SK6812; }
 static inline bool cs_three(cs_kind k) { return k >= NPN && k <= PMOS; }

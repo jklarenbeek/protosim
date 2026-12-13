@@ -9,7 +9,7 @@
   },
   "components": {
     "D8": {"kind":"output","pin":"B0","a":"data","x":1,"y":1},
-    "Express": {"kind":"sk6812-rgbw","a":"data","count":144,"order":"grbw","x":3,"y":2},
+    "Express": {"kind":"sk6812-rgbw","a":"data","count":144,"order":"grbw","timing":"neopixel","x":3,"y":2},
     "D4": {"kind":"output","pin":"D4","a":"select","x":1,"y":4},
     "Idle": {"kind":"led","a":"select","x":4,"y":4}
   },

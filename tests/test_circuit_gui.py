@@ -10,7 +10,8 @@ for chip in ("rp2040", "rp2350"):
     cases.append((root / "pwm.circuit.json", f"examples/rp2/out/{chip}/pwm_probe.elf"))
 
     cases.append((Path("examples/rp2/pico_weather/pico_weather.circuit.json"), f"examples/rp2/out/{chip}/pico_weather.elf"))
-for name in ("pixels","weather","terrarium"):
+    cases.append((Path("examples/rp2/pico_card/pico_card.circuit.json"), f"examples/rp2/out/{chip}/pico_card.elf"))
+for name in ("pixels","weather","terrarium","marquee"):
     cases.append((Path(f"examples/{name}/{name}.circuit.json"), f"examples/{name}/{name}.elf"))
 
 for variant in ("prism", "bipolar", "hold"):

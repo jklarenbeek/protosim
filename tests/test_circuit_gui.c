@@ -41,8 +41,10 @@ static void test_terminal(void) {
 }
 
 void test_oled(void);
+void test_pixel_timing(void);
 int main(void) {
   test_oled();
+  test_pixel_timing();
   test_terminal();
   assert(SDL_Init(SDL_INIT_VIDEO));
   desktop a = {.path = "build/circuit/editor-test.json",
@@ -157,14 +159,59 @@ int main(void) {
   a.firmware = "examples/pixels/pixels.elf";
   session_start(&a);
   pump(&a, false);
-  assert(a.run.colors && a.run.colors[0][2] == 0);
+  assert(a.run.colors && palette_at(&a.run, at(&a.run, 0))[2] == 0);
   bool white = false, pink = false;
   for (int j = 0; j < a.run.count; j++) {
-    white |= a.run.colors[j][2] == 255;
-    pink |= a.run.colors[j][2] == 0xe6007018;
+    white |= palette_at(&a.run, at(&a.run, j))[2] == 255;
+    pink |= palette_at(&a.run, at(&a.run, j))[2] == 0xe6007018;
   }
   assert(white && pink);
   session_stop(&a);
+  assert(cs_load(&a.board, "examples/marquee/marquee.circuit.json", a.status));
+  a.device = 0;
+  a.selected = 1;
+  a.firmware = "examples/marquee/marquee.elf";
+  session_start(&a);
+  pump(&a, false);
+  assert(a.run.count < CS_SAMPLES && a.run.palette > 10 && a.board.lights == 144);
+  bool wrote = false, white_tail = false;
+  for (int j = 0; j < a.run.count; j++) {
+    point *p = at(&a.run, j);
+    wrote |= p->sd[0] == -18473;
+    white_tail |= palette_at(&a.run, p)[143] == 0xff;
+  }
+  assert(wrote && white_tail && palette_at(&a.run, at(&a.run, 0))[143] == 0);
+  assert(view_frame(&a, NULL));
+  click(&a, 417, 292);
+  assert(a.selected == 1 && a.light == 143);
+  assert(view_frame(&a, NULL));
+  session_stop(&a);
+  click(&a, 1115, 356);
+  assert(!a.board.parts[1].neopixel);
+  click(&a, 1115, 356);
+  assert(a.board.parts[1].neopixel);
+  assert(!edit_set(&a, FIELD_COUNT, "289"));
+  assert(edit_set(&a, FIELD_COUNT, "72") && a.board.lights == 72);
+  assert(edit_set(&a, FIELD_EDGES, "") && a.board.trace_edges);
+  assert(edit_undo(&a) && edit_undo(&a) && a.board.lights == 144);
+  click(&a, 790, 135);
+  assert(a.device == 1);
+  click(&a, 1100, 254);
+  assert(!a.board.devices[0].inserted);
+  click(&a, 1100, 303);
+  assert(a.board.devices[0].read_only);
+  assert(edit_set(&a, FIELD_TEXT, "Bonjour ☀ 0"));
+  assert(view_frame(&a, NULL));
+  assert(edit_set(&a, FIELD_CS, "D3"));
+  assert(edit_remove(&a));
+  click(&a, 55, 493);
+  assert(a.device == 1 && a.board.devices[0].kind == CS_SD_SPI);
+  assert(edit_undo(&a) && edit_undo(&a));
+  edit_save(&a);
+  assert(cs_load(&a.board, a.path, a.status) && !strcmp(a.board.devices[0].text, "Bonjour ☀ 0"));
+  assert(!a.board.devices[0].inserted && a.board.devices[0].read_only);
+  assert(!strcmp(a.board.devices[0].cs, "D3"));
+  printf("PASS card controls, UTF-8 seed, strip selection, sparse replay and 144th pixel\n");
   assert(cs_parse(&a.board, json, strlen(json), a.status));
   a.probes[0] = 0;
   a.probes[1] = 1;

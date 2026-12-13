@@ -2,7 +2,7 @@
 
 Build the optional circuit worker to load a schematic alongside a firmware
 image. Each simulation owns an MCU clock and a circuit. No board is needed.
-Start with [83 circuit lessons](circuit-lessons.md) to choose an experiment,
+Start with [85 circuit lessons](circuit-lessons.md) to choose an experiment,
 or follow the [campaign](circuit-campaign.md) for measurements and host coverage.
 
 Open the [component guide and datasheets](circuit-components.md) for
@@ -34,7 +34,8 @@ the [pwm_probe image](../examples/rp2/pwm_probe/pwm_probe.c) with
 Plain `make` omits the circuit loader and solver. Add `BRAMBLE=0` for AVR
 only, or combine `CIRCUIT=1 ANALOG=0` for digital simulation. Use
 `PIXELS=0` to omit the timed pixel decoders and `BUS=0` to omit controller
-devices including the OLED and TMP102. A disabled
+devices including the OLED and TMP102. Use `SD=0` to omit the virtual
+SDHC card while retaining other bus devices. A disabled
 component model fails at attachment. Loading or saving a valid document
 does not require the component model to be enabled.
 
@@ -49,6 +50,7 @@ the electrical waveform on each wire. Use `BUS=0` to omit the adapters.
 | Kind | Configuration and behaviour |
 | --- | --- |
 | uart-echo | Hardware UART `port` 0. Return one queued byte per simulation update when RX is ready. Overflow of the 64-byte queue stops the run. |
+| sd-spi | FAT32 SDHC on one SPI `port`, with active-low `cs` pin, optional `inserted`, `readOnly` and UTF-8 `text`. |
 | spi-loopback | One peer per `port`. Return the transmitted byte XORed with `xor` (0 by default). |
 | ssd1306 | One 128 × 64 OLED. Set `port` and 7-bit `address` 60 or 61. |
 | tmp102 | Set `port`, `address` 72 through 75 and `temperature` from −40 through 125 °C. |
@@ -110,7 +112,7 @@ distinct terminals and unique MCU bindings. The worker checks the target.
 | nmos, pmos | Drain `a`, source `b`, gate `control`. Optional `value` is threshold magnitude in V. |
 | ntc | 100 kΩ at 25 °C between `a` and `b`. Set `value` in °C. |
 | rgb, rgbw | Common `a` with `red`, `green`, `blue` and for RGBW, `white`. Use `anode: true` for common anode. Each die has a series resistor of `value` Ω, default 220. |
-| ws2812b, sk6812-rgbw | Data net `a`. Set `value` to the zero-based LED index. SK6812 accepts `order` as `rgbw` or `grbw`. |
+| ws2812b, sk6812-rgbw | Data net `a`. Set `value` to the first zero-based index and `count` to the number of LEDs. SK6812 accepts `order` as `rgbw` or `grbw` and `timing` as `strict` or `neopixel`. |
 | resistor, capacitor, inductor | Between `a` and `b`. Positive `value` in Ω, F or H. |
 
 Use `vcc` in volts, 3.3 for RP2. Select direction explicitly. Avoid other
@@ -120,7 +122,8 @@ The nodal solver uses backward Euler, a 1 TΩ leakage path on free passive
 nodes and a finite capacitor conductance at a zero-time edge. Start with
 `tickUs` much smaller than the shortest time constant and halve it to
 check convergence. The default is 10 µs. A net change takes effect after
-a backend step. Output-enable changes without an edge may take a tick.
+a backend step. Set `traceEdges` to false to sample the scope only on ticks
+while still decoding pin transitions between them. Output-enable changes without an edge may take a tick.
 Short pulses inside one step can be missed. Reset re-arms the sample timer
 and preserves external capacitor and inductor state. This is an idealised
 model without pad current limits. Semiconductor circuits use bounded

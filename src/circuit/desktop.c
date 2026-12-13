@@ -100,6 +100,15 @@ int main(int argc, char **argv) {
     }
   }
   if (a.board.screen) a.palette_page = 1;
+  for (int j = 0; j < a.board.device_count; j++)
+    if (a.board.devices[j].kind == CS_SD_SPI) {
+      a.palette_page = 1;
+      if (a.selected < 0 || !a.board.parts[a.selected].lights) {
+        a.selected = -1;
+        a.device = j + 1;
+      }
+      break;
+    }
   a.probes[0] = a.board.nets > 2 ? 2 : 1;
   a.probes[1] = a.board.nets > 3 ? 3 : 0;
   a.needs_frame = true;

@@ -123,8 +123,8 @@ $(GUI_TARGET): $(GUI_SRCS) src/circuit/desktop.h src/circuit/models.h src/circui
 test-circuit-sd: tests/test_circuit_sd.c src/circuit/sdcard.c src/circuit/sdmedia.c src/circuit/sdcard.h | $(GUI_TARGET)
 	$(CC) -std=gnu11 -Wall -O2 -Isrc/circuit $(filter %.c,$^) -o build/circuit/test-sd$(suffix $(TARGET))
 	$(if $(filter Windows_NT,$(OS)),build\circuit\test-sd.exe,build/circuit/test-sd)
-test-circuit-gui: test-circuit-sd $(GUI_TARGET) tests/test_circuit_gui.c tests/test_circuit_oled.c
-	$(GUI_COMPILE) -Isrc/circuit tests/test_circuit_gui.c tests/test_circuit_oled.c src/circuit/oled.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
+test-circuit-gui: test-circuit-sd $(GUI_TARGET) tests/test_circuit_gui.c tests/test_circuit_oled.c tests/test_circuit_pixels.c src/circuit/pixels.c
+	$(GUI_COMPILE) -Isrc/circuit tests/test_circuit_gui.c tests/test_circuit_oled.c tests/test_circuit_pixels.c src/circuit/pixels.c src/circuit/oled.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
 	$(if $(filter Windows_NT,$(OS)),build\circuit\test-editor.exe,build/circuit/test-editor)
 	$(PYTHON) tests/test_circuit_gui.py
 endif

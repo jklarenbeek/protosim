@@ -83,6 +83,7 @@
         "anode": { "$ref": "#/$defs/colour" },
         "white": { "properties": { "kind": { "const": "rgbw" } } },
         "count": { "properties": { "kind": { "enum": ["ws2812b","sk6812-rgbw"] } } },
+        "timing": { "properties": { "kind": { "const": "sk6812-rgbw" } } },
         "order": { "properties": { "kind": { "const": "sk6812-rgbw" } } }
       },
       "additionalProperties": false,
@@ -97,6 +98,7 @@
         "white": { "$ref": "#/$defs/id" },
         "anode": { "type": "boolean" },
         "count": { "type": "integer", "minimum": 1, "maximum": 288, "default": 1 },
+        "timing": { "enum": ["strict","neopixel"], "default": "strict" },
         "order": { "enum": ["rgbw","grbw"] },
         "pin": { "$ref": "#/$defs/id" },
         "channel": { "type": "integer", "minimum": 0, "maximum": 15 },

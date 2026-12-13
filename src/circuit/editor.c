@@ -50,7 +50,7 @@ static bool put(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *key, yyjson_
 }
 
 bool edit_set(desktop *a, field target, const char *text) {
-  bool supply = target == FIELD_VCC || target == FIELD_TICK;
+  bool supply = target == FIELD_VCC || target == FIELD_TICK || target == FIELD_EDGES;
   if (!supply && a->selected < 0 && !a->device) return false;
   cs_part *c = supply || a->selected < 0 ? NULL : &a->board.parts[a->selected];
   yyjson_mut_doc *d = yyjson_doc_mut_copy(a->board.doc, NULL);
@@ -60,8 +60,15 @@ bool edit_set(desktop *a, field target, const char *text) {
                         : a->device ? yyjson_mut_obj_get(yyjson_mut_obj_get(root, "devices"),
                                                          a->board.devices[a->device - 1].id)
                                     : selected(a, d);
-  bool channel = target == FIELD_PIN && c->kind == ADC_PIN;
+  bool channel = target == FIELD_PIN && c && c->kind == ADC_PIN;
   const char *key = target >= FIELD_A && target <= FIELD_E ? cs_key(c->kind, target - FIELD_A)
+                    : target == FIELD_EDGES                ? "traceEdges"
+                    : target == FIELD_TIMING               ? "timing"
+                    : target == FIELD_COUNT                ? "count"
+                    : target == FIELD_CS                   ? "cs"
+                    : target == FIELD_INSERTED             ? "inserted"
+                    : target == FIELD_LOCK                 ? "readOnly"
+                    : target == FIELD_TEXT                 ? "text"
                     : target == FIELD_ANODE                ? "anode"
                     : target == FIELD_ORDER                ? "order"
                     : target == FIELD_PORT                 ? "port"
@@ -75,7 +82,13 @@ bool edit_set(desktop *a, field target, const char *text) {
   yyjson_mut_val *value;
   if (target == FIELD_ANODE)
     value = yyjson_mut_bool(d, !c->anode);
-  else if (supply || target == FIELD_VALUE || channel || (target >= FIELD_PORT && target <= FIELD_TEMP)) {
+  else if (target == FIELD_EDGES)
+    value = yyjson_mut_bool(d, !a->board.trace_edges);
+  else if (target == FIELD_INSERTED || target == FIELD_LOCK) {
+    cs_device *dev = &a->board.devices[a->device - 1];
+    value = yyjson_mut_bool(d, !(target == FIELD_INSERTED ? dev->inserted : dev->read_only));
+  } else if (supply || target == FIELD_COUNT || target == FIELD_VALUE || channel ||
+             (target >= FIELD_PORT && target <= FIELD_TEMP)) {
     char *end;
     double v = strtod(text, &end);
     if (end == text || *end || !isfinite(v)) {
@@ -174,26 +187,35 @@ bool edit_device(desktop *a, cs_bus_kind kind) {
   yyjson_mut_val *root = yyjson_mut_doc_get_root(d);
   yyjson_mut_val *devices = yyjson_mut_obj_get(root, "devices");
   if (!devices) devices = yyjson_mut_obj_add_obj(d, root, "devices");
-  bool sensor = kind == CS_TMP102;
+  bool sensor = kind == CS_TMP102, card = kind == CS_SD_SPI;
   char id[CS_NAME];
   int suffix = 0;
   do {
-    snprintf(id, sizeof id, "%s%d", sensor ? "Temp" : "OLED", ++suffix);
+    snprintf(id, sizeof id, "%s%d", card ? "Card" : sensor ? "Temp" : "OLED", ++suffix);
   } while (yyjson_mut_obj_get(devices, id));
-  int addr = sensor ? 72 : 60;
-  for (; addr < (sensor ? 75 : 61); ++addr) {
-    bool used = false;
-    for (int i = 0; i < a->board.device_count; i++) {
-      cs_device *dev = &a->board.devices[i];
-      if (!dev->port && dev->address == addr) used = true;
-    }
-    if (!used) break;
-  }
   yyjson_mut_val *obj = yyjson_mut_obj_add_obj(d, devices, id);
-  yyjson_mut_obj_add_str(d, obj, "kind", sensor ? "tmp102" : "ssd1306");
-  yyjson_mut_obj_add_int(d, obj, "port", 0);
-  yyjson_mut_obj_add_int(d, obj, "address", addr);
-  if (sensor) yyjson_mut_obj_add_int(d, obj, "temperature", 25);
+  if (card) {
+    unsigned port = 0;
+    for (int j = 0; j < a->board.device_count; j++)
+      if (cs_spi(a->board.devices[j].kind) && !a->board.devices[j].port) port = 1;
+    yyjson_mut_obj_add_str(d, obj, "kind", "sd-spi");
+    yyjson_mut_obj_add_int(d, obj, "port", port);
+    yyjson_mut_obj_add_str(d, obj, "cs", a->board.vcc == 3.3 ? "GP28" : "D4");
+  } else {
+    int addr = sensor ? 72 : 60;
+    for (; addr < (sensor ? 75 : 61); ++addr) {
+      bool used = false;
+      for (int i = 0; i < a->board.device_count; i++) {
+        cs_device *dev = &a->board.devices[i];
+        if (!dev->port && dev->address == addr) used = true;
+      }
+      if (!used) break;
+    }
+    yyjson_mut_obj_add_str(d, obj, "kind", sensor ? "tmp102" : "ssd1306");
+    yyjson_mut_obj_add_int(d, obj, "port", 0);
+    yyjson_mut_obj_add_int(d, obj, "address", addr);
+    if (sensor) yyjson_mut_obj_add_int(d, obj, "temperature", 25);
+  }
   if (!commit(a, d, CIRCUIT)) return false;
   a->selected = -1;
   a->device = a->board.device_count;

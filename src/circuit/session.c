@@ -29,6 +29,9 @@ void session_stop(desktop *a) {
   close_worker(s, true);
   free(s->points);
   free(s->screens);
+  if (s->colors)
+    for (int i = 0; i < CS_SAMPLES; i++)
+      free(s->colors[i]);
   free(s->colors);
   *s = (session){0};
 }
@@ -56,7 +59,10 @@ void session_start(desktop *a) {
   s->points = calloc(CS_SAMPLES, sizeof(point));
   s->out = yyjson_write(a->board.doc, YYJSON_WRITE_NEWLINE_AT_END, &s->length);
   if (a->board.screen) s->screens = calloc(CS_SAMPLES, sizeof *s->screens);
-  if (a->board.pixels) s->colors = calloc(CS_SAMPLES, sizeof *s->colors);
+  if (a->board.pixels) {
+    s->colors = calloc(CS_SAMPLES, sizeof *s->colors);
+    s->color_changed = true; // first point holds black until data arrives
+  }
   if (!s->out || !s->points || (a->board.screen && !s->screens) || (a->board.pixels && !s->colors)) {
     failure(a, "Out of memory");
     return;
@@ -137,6 +143,51 @@ static bool screen_event(desktop *a, yyjson_val *arg) {
   a->run.changed = true;
   return true;
 }
+static bool card_event(desktop *a, yyjson_val *arg) {
+  yyjson_val *op = yyjson_arr_get(arg, 2), *block = yyjson_arr_get(arg, 3), *hex = yyjson_arr_get(arg, 4);
+  bool write = yyjson_equals_str(op, "write");
+  if (yyjson_arr_size(arg) != 5 || !yyjson_is_uint(yyjson_arr_get(arg, 0)) ||
+      (!write && !yyjson_equals_str(op, "read")) || !yyjson_is_uint(block) ||
+      yyjson_get_uint(block) >= 8388608 || !yyjson_is_str(hex) || yyjson_get_len(hex) != 1024)
+    return false;
+  for (int j = 0; j < 1024; j++)
+    if (nibble(yyjson_get_str(hex)[j]) < 0) return false;
+  for (int j = 0; j < a->board.device_count; j++) {
+    cs_device *d = &a->board.devices[j];
+    if (d->kind == CS_SD_SPI && yyjson_equals_str(yyjson_arr_get(arg, 1), d->id)) {
+      a->run.sd[d->port] = (write ? -1 : 1) * (1 + (int)yyjson_get_uint(block));
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool strip_event(desktop *a, yyjson_val *arg) {
+  yyjson_val *hex = yyjson_arr_get(arg, 2);
+  if (!a->run.colors || yyjson_arr_size(arg) != 3 || !yyjson_is_uint(yyjson_arr_get(arg, 0)) ||
+      !yyjson_is_str(hex) || !yyjson_get_len(hex) || yyjson_get_len(hex) % 8)
+    return false;
+  size_t n = yyjson_get_len(hex) / 8;
+  const char *data = yyjson_get_str(hex);
+  for (int j = 0; j < a->board.count; j++) {
+    cs_part *c = &a->board.parts[j];
+    if (c->lights <= 1 || !yyjson_equals_str(yyjson_arr_get(arg, 1), c->id)) continue;
+    if (n > (size_t)c->lights) return false;
+    for (size_t i = 0; i < n; i++) {
+      uint32_t word = 0;
+      for (int k = 0; k < 8; k++) {
+        int d = nibble(*data++);
+        if (d < 0) return false;
+        word = (word << 4) | d;
+      }
+      a->run.rgbw[c->first + i] = word;
+    }
+    a->run.color_changed = true;
+    return true;
+  }
+  return false;
+}
+
 static bool pixel_event(desktop *a, yyjson_val *arg) {
   if (!a->run.colors || yyjson_arr_size(arg) != 6 || !yyjson_is_uint(yyjson_arr_get(arg, 0))) return false;
   uint32_t v = 0;
@@ -147,8 +198,9 @@ static bool pixel_event(desktop *a, yyjson_val *arg) {
   }
   for (int j = 0; j < a->board.count; j++) {
     cs_part *c = &a->board.parts[j];
-    if (cs_pixel(c->kind) && yyjson_equals_str(yyjson_arr_get(arg, 1), c->id)) {
-      a->run.rgbw[c->pixel] = v;
+    if (c->lights == 1 && yyjson_equals_str(yyjson_arr_get(arg, 1), c->id)) {
+      a->run.rgbw[c->first] = v;
+      a->run.color_changed = true;
       return true;
     }
   }
@@ -170,6 +222,10 @@ static bool decode(desktop *a, char *line) {
   yyjson_val *tx = yyjson_obj_get(root, "$tx");
   if (s->hz && yyjson_obj_get(root, "$oled"))
     ok = screen_event(a, yyjson_obj_get(root, "$oled"));
+  else if (s->hz && yyjson_obj_get(root, "$strip"))
+    ok = strip_event(a, yyjson_obj_get(root, "$strip"));
+  else if (s->hz && yyjson_obj_get(root, "$sd"))
+    ok = card_event(a, yyjson_obj_get(root, "$sd"));
   else if (s->hz && yyjson_obj_get(root, "$pixel"))
     ok = pixel_event(a, yyjson_obj_get(root, "$pixel"));
   else if (s->hz && yyjson_arr_size(tx) == 2) {
@@ -197,7 +253,22 @@ static bool decode(desktop *a, char *line) {
   } else if (s->hz && yyjson_arr_size(root) == a->board.nets + a->board.count + 1) {
     point *p = at(s, s->count);
     p->tx = s->last_tx;
-    if (s->colors) memcpy(s->colors[p - s->points], s->rgbw, sizeof s->rgbw);
+    memcpy(p->sd, s->sd, sizeof p->sd);
+    if (s->color_changed) {
+      // Only allocate a palette when a latch is followed by a sample.
+      // One slot per possible retained change, independent of edge rate.
+      s->palette = (s->palette + 1) % CS_SAMPLES;
+      uint32_t **dest = &s->colors[s->palette];
+      size_t len = a->board.lights * sizeof *s->rgbw;
+      if (!*dest) *dest = malloc(len);
+      if (!*dest) {
+        yyjson_doc_free(doc);
+        return false;
+      }
+      memcpy(*dest, s->rgbw, len);
+      s->color_changed = false;
+    }
+    p->palette = s->palette;
     if (s->changed) {
       // At most one new frame per retained point. Older referenced
       // frames cannot wrap out before their last point does.

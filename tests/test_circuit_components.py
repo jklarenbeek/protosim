@@ -349,6 +349,7 @@ class Bench(unittest.TestCase):
             path = Path(tmp) / "bad.json"
             for bad in (
                 dict(kind="sk6812-rgbw", a="wire", count=0),
+                dict(kind="sk6812-rgbw", a="wire", timing="unknown"),
                 dict(kind="ws2812b", a="wire", count=289),
                 dict(kind="ws2812b", a="wire", count=1.5),
                 dict(kind="led", a="wire", count=1),

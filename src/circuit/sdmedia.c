@@ -39,7 +39,7 @@ void cs_sd_read(const cs_sd_media *m, uint32_t lba, uint8_t *data) {
     return;
   }
   memset(data, 0, SD_BYTES);
-  const char *text = m->text ? m->text : "Hello from Protosim!\r\n";
+  const char *text = m->text ? m->text : "";
   size_t len = strlen(text);
   if (len > SD_BYTES) len = SD_BYTES;
   if (!lba) {

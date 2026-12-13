@@ -4,10 +4,12 @@
 
 Use the [circuit simulator](documents/circuits.md) to connect virtual parts
 to firmware, exchange versioned JSON schematics and record voltage and
-current traces. The [83 circuit lessons](documents/circuit-lessons.md)
+current traces. The [85 circuit lessons](documents/circuit-lessons.md)
 include an animated scope and an interactive UART terminal. Try the
 [weather station](examples/weather/weather.circuit.json) with a TMP102, an
 RGB indicator and a 128 × 64 OLED, or the [switched coil](examples/terrarium/terrarium.circuit.json).
+[Night train](examples/marquee/marquee.circuit.json) reads a colour palette
+from a simulated FAT32 SD card and animates a 144 LED/m RGBW strip.
 The [component guide](documents/circuit-components.md) includes datasheets and measured examples.
 After building simavr, use `make CIRCUIT=1` for the headless worker or
 `make GUI=1` for the worker and separate Clay, SDL3 and Cairo editor.

@@ -108,6 +108,7 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
     } else if (yyjson_equals_str(kind, "sd-spi")) {
       if (!members(v, " kind port cs inserted readOnly text extensions ", error)) return false;
       d->kind = CS_SD_SPI;
+      d->text = CS_CARD_TEXT;
       d->cs = yyjson_get_str(yyjson_obj_get(v, "cs"));
       yyjson_val *in = yyjson_obj_get(v, "inserted"), *ro = yyjson_obj_get(v, "readOnly"),
                  *text = yyjson_obj_get(v, "text");
@@ -231,7 +232,7 @@ static bool compile(cs_board *b, char *error) {
     bool rgb = cs_rgb(type);
     const char *fields = type == RGBW_LED  ? " kind a red green blue white anode value x y extensions "
                          : rgb             ? " kind a red green blue anode value x y extensions "
-                         : type == SK6812  ? " kind a value order count x y extensions "
+                         : type == SK6812  ? " kind a value order count timing x y extensions "
                          : type == WS2812B ? " kind a value count x y extensions "
                          : cs_three(type)  ? " kind a b control value x y extensions "
                                            : " kind a b pin channel value x y extensions ";
@@ -262,6 +263,10 @@ static bool compile(cs_board *b, char *error) {
     if (order && !yyjson_equals_str(order, "rgbw") && !yyjson_equals_str(order, "grbw"))
       FAIL("%s: invalid pixel order", id);
     c->grbw = yyjson_equals_str(order, "grbw");
+    yyjson_val *timing = yyjson_obj_get(v, "timing");
+    if (timing && !yyjson_equals_str(timing, "strict") && !yyjson_equals_str(timing, "neopixel"))
+      FAIL("%s: invalid pixel timing", id);
+    c->neopixel = yyjson_equals_str(timing, "neopixel");
     if (cs_pixel(type)) {
       if (b->pixels == CS_PIXELS) FAIL("%s: too many addressable pixel probes", id);
       c->pixel = b->pixels++;

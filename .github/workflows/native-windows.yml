@@ -26,6 +26,7 @@ on:
       - tests/test_circuit_gui.*
       - tests/test_circuit_oled.c
       - tests/test_circuit_sd.c
+      - tests/test_circuit_pixels.c
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
       - tests/test_avr_images.py
