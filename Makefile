@@ -77,6 +77,26 @@ OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o $(CS_OBJS)
 
 all: $(TARGET)
 
+ifeq ($(GUI),1)
+ifneq ($(CIRCUIT),1)
+    $(error GUI=1 requires CIRCUIT=1)
+endif
+GUI_CFLAGS ?= $(shell pkg-config --cflags sdl3 cairo)
+GUI_LIBS ?= $(shell pkg-config --libs sdl3 cairo)
+GUI_TARGET = bin/protosim-circuit$(suffix $(TARGET))
+GUI_SRCS = src/circuit/desktop.c src/circuit/editor.c src/circuit/session.c src/circuit/view.c
+all: $(GUI_TARGET)
+build/circuit/clay.h: scripts/circuit-deps.py
+	$(PYTHON) $< clay.h
+$(GUI_TARGET): $(GUI_SRCS) src/circuit/desktop.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
+	$(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit $(GUI_CFLAGS) $(GUI_SRCS) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o $@
+.PHONY: test-circuit-gui
+test-circuit-gui: $(GUI_TARGET) tests/test_circuit_gui.c
+	$(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit -Isrc/circuit $(GUI_CFLAGS) tests/test_circuit_gui.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
+	$(if $(filter Windows_NT,$(OS)),build\circuit\test-editor.exe,build/circuit/test-editor)
+	$(PYTHON) tests/test_circuit_gui.py
+endif
+
 build/circuit/yyjson.h: scripts/circuit-deps.py
 	$(PYTHON) $< yyjson.h
 build/circuit/yyjson.c: scripts/circuit-deps.py

@@ -14,9 +14,9 @@ Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 | CS02 | CS01 | Bind pins and ADC to the MCU cycle clock, including reset and warp. | Verified |
 | CS03 | CS02 | Test driven, floating, pulled and conflicting digital nets. | Verified |
 | CS04 | CS03 | Reproduce closed-loop AVR feedback and RP2 PWM filtering. | Verified |
-| CS05 | CS04 | Launch the same simulation from a separate Clay and SDL3 application. | Pending |
-| CS06 | CS05 | Edit, wire, save and reopen the same JSON. | Pending |
-| CS07 | CS06 | Inspect voltage and logic traces by simulation time. | Pending |
+| CS05 | CS04 | Launch the same simulation from a separate Clay and SDL3 application. | Verified on Linux |
+| CS06 | CS05 | Edit, wire, save and reopen the same JSON. | Verified on Linux |
+| CS07 | CS06 | Inspect voltage and logic traces by simulation time. | Verified on Linux |
 | CS08 | CS07 | Test optional UART, SPI and I²C devices with firmware. | Pending |
 | CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Pending |
 | CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Pending |
@@ -42,3 +42,16 @@ The 1 kΩ divider produced 2.5 V and a 1 H inductor discharged the tap
 to within 40 mV of 5/e V after 1 ms. The two PWM and sleep regression
 pairs and the AVR alias suite passed. Changing from AVR-only to digital
 only to both backends without cleaning kept the disabled models out.
+
+## CS05–CS07 · Desktop
+
+The SDL dummy driver and X11 under Xvfb passed the native editor test
+with Clay 0.14, SDL 3.2 headers, the SDL 3.4.20 runtime and Cairo.
+The test places, wires and moves a component, refuses an invalid edit,
+deletes, undoes, saves, reopens and toggles a live switch with a pause
+at sample 128. It checks the resulting level at sample 129. The captured
+16 ms traces matched the headless outputs byte for byte for ATmega328P
+(41,310 bytes), RP2040 (48,324) and RP2350 (48,479). The test compares
+like builds, without assuming that text sizes are portable. Run
+`SDL_VIDEODRIVER=dummy make GUI=1 test-circuit-gui` after compiling the AVR
+example and both Pico examples. Native platform results belong to CS10.

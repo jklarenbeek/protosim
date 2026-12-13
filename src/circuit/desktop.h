@@ -1,0 +1,60 @@
+#ifndef PROTOSIM_DESKTOP_H
+#define PROTOSIM_DESKTOP_H
+#include "circuit.h"
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Fixed history keeps the GUI independent of run length. */
+#define CS_SAMPLES 16384
+#define CS_UNDO 16
+typedef struct {
+  uint64_t cycle;
+  double v[CS_NETS];
+} point;
+typedef struct {
+  SDL_Process *process;
+  char *out;
+  size_t sent, length, used;
+  char line[8192], diagnostic[CS_ERROR];
+  bool paused, waiting, failed;
+  bool switches[CS_PARTS];
+  point *points;
+  int start, count;
+  unsigned hz;
+  FILE *capture;
+} session;
+
+typedef enum { FIELD_NONE, FIELD_VALUE, FIELD_PIN, FIELD_A, FIELD_B, FIELD_VCC, FIELD_TICK } field;
+typedef struct {
+  cs_board board;
+  session run;
+  const char *path, *firmware, *worker, *ms, *chip, *clock, *snapshot, *capture;
+  SDL_Window *window;
+  char status[CS_ERROR], edit[64];
+  field editing;
+  char *undo[CS_UNDO];
+  int undo_count, selected, add_kind, wire, side, probes[2];
+  bool dirty, confirm, dragging, panning, needs_frame, quit, logic;
+  double pan_x, pan_y, zoom, drag_x, drag_y, cursor;
+} desktop;
+
+static inline bool pair(cs_kind kind) { return kind == SWITCH || kind >= RESISTOR; }
+static inline bool valued(cs_kind kind) { return pair(kind) || kind == SOURCE; }
+static inline point *at(session *s, int i) { return &s->points[(s->start + i) % CS_SAMPLES]; }
+void session_start(desktop *app);
+void session_stop(desktop *app);
+void session_poll(desktop *app);
+bool edit_set(desktop *app, field target, const char *text);
+bool edit_move(desktop *app, int x, int y);
+bool edit_new(desktop *app, cs_kind kind, int x, int y);
+bool edit_remove(desktop *app);
+bool edit_undo(desktop *app);
+void edit_save(desktop *app);
+void view_init(void);
+bool view_frame(desktop *app, const char *png);
+void view_event(desktop *app, const SDL_Event *event);
+void view_end(void);
+#endif

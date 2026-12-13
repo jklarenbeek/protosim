@@ -21,6 +21,7 @@ on:
       - examples/circuits/**
       - scripts/circuit-deps.py
       - tests/test_circuit.py
+      - tests/test_circuit_gui.*
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
       - tests/test_avr_images.py
@@ -137,6 +138,9 @@ jobs:
             ${{ matrix.prefix }}-make
             ${{ matrix.prefix }}-libelf
             ${{ matrix.prefix }}-python
+            ${{ matrix.prefix }}-sdl3
+            ${{ matrix.prefix }}-cairo
+            ${{ matrix.prefix }}-pkgconf
       - name: Record Windows and backend revisions
         shell: pwsh
         run: |
@@ -198,6 +202,11 @@ jobs:
         run: |
           mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 CIRCUIT=1 || exit /b 1
           python -B tests\test_circuit.py
+      - name: Verify native desktop events and simulation traces
+        shell: cmd
+        run: |
+          set SDL_VIDEODRIVER=dummy
+          mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 GUI=1 test-circuit-gui
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: circuit-worker-${{ matrix.msystem }}
@@ -206,3 +215,47 @@ jobs:
           path: |
             bin/protosim.exe
             packaging/yyjson-LICENSE
+
+  desktop:
+    needs: firmware
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      SDL_VIDEODRIVER: dummy
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: verified-firmware
+      - name: Prepare simulator libraries
+        run: git submodule update --init --depth 1 libraries/simavr libraries/bramble
+      - name: Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libelf-dev libcairo2-dev
+          curl -fsSL --retry 3 https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-3.2.0 -o "$RUNNER_TEMP/sdl.tgz"
+          echo "a8a614624531883e9288960d52713d228374c5d5b00228e410ce351bb32842c0  $RUNNER_TEMP/sdl.tgz" | sha256sum --check
+          tar xf "$RUNNER_TEMP/sdl.tgz" -C "$RUNNER_TEMP"
+          cmake -S "$RUNNER_TEMP/SDL-release-3.2.0" -B "$RUNNER_TEMP/sdl-build" -DSDL_TEST_LIBRARY=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/local"
+          cmake --build "$RUNNER_TEMP/sdl-build" --parallel 4
+          cmake --install "$RUNNER_TEMP/sdl-build"
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/local/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/local/lib" >> "$GITHUB_ENV"
+      - name: macOS desktop dependencies
+        if: runner.os == 'macOS'
+        run: |
+          brew install libelf cairo sdl3 pkgconf
+          echo "CPATH=$(brew --prefix libelf)/include:$(brew --prefix libelf)/include/libelf" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix libelf)/lib" >> "$GITHUB_ENV"
+      - name: Compare GUI and headless simulation on the same firmware
+        run: |
+          make -C libraries/simavr/simavr -j4 HOMEBREW_PREFIX= C_LIBELF=-DHAVE_LIBELF=1 LD_LIBELF=-lelf
+          make -j4 GUI=1 test-circuit-gui
+          python3 tests/test_circuit.py

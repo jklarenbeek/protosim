@@ -10,6 +10,7 @@ static cs_state *state;
 static FILE *record;
 static sim_cycles_t last, interval;
 static unsigned rows;
+static bool interactive;
 bool cs_pending;
 
 static void edge(void *arg, int level) { cs_pending = true; }
@@ -26,18 +27,49 @@ static void reset(void) {
   sim->timer(interval, tick, NULL);
 }
 
+/* A control reply advances the next batch. Keeping the clock here makes a
+ * slow UI equivalent to pausing the machine at a known cycle boundary. */
+static bool receive_command(void) {
+  char line[256];
+  puts("@{\"$sync\":\"0.1\"}");
+  fflush(stdout);
+  if (!fgets(line, sizeof line, stdin)) return false;
+  yyjson_doc *doc = yyjson_read(line, strlen(line), 0);
+  if (!doc) return false;
+  yyjson_val *cmd = yyjson_doc_get_root(doc);
+  yyjson_val *id = yyjson_obj_get(cmd, "switch"), *value = yyjson_obj_get(cmd, "value");
+  bool ok = yyjson_is_obj(cmd) && yyjson_obj_size(cmd) == 0;
+  if (yyjson_obj_size(cmd) == 2 && yyjson_is_bool(value)) {
+    for (int i = 0; i < state->board.count; i++) {
+      cs_part *c = &state->board.parts[i];
+      if (c->kind == SWITCH && yyjson_equals_str(id, c->id)) {
+        c->value = yyjson_get_bool(value);
+        ok = true;
+        break;
+      }
+    }
+  }
+  yyjson_doc_free(doc);
+  return ok;
+}
+
 static bool sample(sim_cycles_t now) {
   if (!record) return true;
-  fprintf(record, "[%" PRIu64, now);
+  char row[CS_NETS * 32 + 64];
+  int len = snprintf(row, sizeof row, "%s[%" PRIu64, interactive ? "@" : "", now);
   for (int i = 0; i < state->board.nets; i++) {
     double v = state->voltage[i];
     if (isnan(v))
-      fputs(",null", record);
+      len += snprintf(row + len, sizeof row - len, ",null");
     else
-      fprintf(record, ",%.9g", v);
+      len += snprintf(row + len, sizeof row - len, ",%.9g", v);
   }
-  fputs("]\n", record);
-  if (!(++rows % 128)) fflush(record);
+  memcpy(row + len, "]\n", 3);
+  fputs(row, record);
+  if (!(++rows % 128)) {
+    if (interactive && !receive_command()) return false;
+    fflush(record);
+  }
   return !ferror(record);
 }
 
@@ -80,7 +112,7 @@ bool cs_update(void) {
     }
   }
   if (sample(now)) return true;
-  snprintf(s->error, CS_ERROR, "trace write failed");
+  snprintf(s->error, CS_ERROR, "trace write or batch acknowledgement failed");
 failed:
   fprintf(stderr, "Circuit: %s\n", s->error);
   return false;
@@ -90,7 +122,19 @@ bool cs_attach(const char *file, const char *trace) {
   cs_state *s = state = calloc(1, sizeof *state);
   if (!s) return false;
   cs_board *b = &s->board;
-  if (!cs_load(b, file, s->error)) goto failed;
+  interactive = trace && !strcmp(trace, "-");
+  if (interactive && !strcmp(file, "-")) {
+    size_t max = 1024 * 1024 + 2;
+    char *line = malloc(max);
+    bool ok = line && fgets(line, (int)max, stdin) && strchr(line, '\n');
+    if (ok)
+      ok = cs_parse(b, line, strlen(line) - 1, s->error);
+    else
+      snprintf(s->error, CS_ERROR, "expected a compact circuit document on stdin");
+    free(line);
+    if (!ok) goto failed;
+  } else if (!cs_load(b, file, s->error))
+    goto failed;
   interval = ((uint64_t)b->tick_us * sim->hz() + 999999) / 1000000;
   if (!strcmp(sim->name, "bramble") && b->vcc != 3.3) {
     snprintf(s->error, CS_ERROR, "RP2 requires vcc 3.3");
@@ -103,13 +147,16 @@ bool cs_attach(const char *file, const char *trace) {
     if (c->kind >= RESISTOR) s->analog = true;
     if (c->kind > DRAIN) continue;
     const char *end;
+    char id[CS_NAME], pin[CS_NAME];
+    strcpy(id, c->id);
+    strcpy(pin, c->pin);
     if (sim->pin(c->pin, &s->pin[i], &end) < 0 || *end || !sim->has_pin(s->pin[i])) {
-      snprintf(s->error, CS_ERROR, "%s: unavailable pin %s", c->id, c->pin);
+      snprintf(s->error, CS_ERROR, "%s: unavailable pin %s", id, pin);
       goto failed;
     }
     for (int j = 0; j < i; j++) {
       if (b->parts[j].kind <= DRAIN && s->pin[j].port == s->pin[i].port && s->pin[j].bit == s->pin[i].bit) {
-        snprintf(s->error, CS_ERROR, "%s: duplicate pin binding", c->id);
+        snprintf(s->error, CS_ERROR, "%s: duplicate pin binding", id);
         goto failed;
       }
     }
@@ -122,12 +169,12 @@ bool cs_attach(const char *file, const char *trace) {
   }
 #endif
   if (trace) {
-    record = fopen(trace, "wbx");
+    record = interactive ? stdout : fopen(trace, "wbx");
     if (!record) {
       snprintf(s->error, CS_ERROR, "trace must be a new writable file");
       goto failed;
     }
-    fprintf(record, "{\"$trace\":\"0.1\",\"hz\":%u,\"nets\":[", sim->hz());
+    fprintf(record, "%s{\"$trace\":\"0.1\",\"hz\":%u,\"nets\":[", interactive ? "@" : "", sim->hz());
     for (int i = 0; i < b->nets; i++)
       fprintf(record, "%s\"%s\"", i ? "," : "", b->net[i]);
     fputs("]}\n", record);
@@ -144,7 +191,7 @@ failed:
 }
 
 bool cs_finish(void) {
-  bool ok = !record || !fclose(record);
+  bool ok = !record || record == stdout || !fclose(record);
   record = NULL;
   cs_free(&state->board);
   free(state);

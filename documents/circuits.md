@@ -95,3 +95,62 @@ version `0.1`, clock frequency `hz` and an ordered array `nets`.
 Subsequent lines are arrays with the cycle count followed by one voltage
 per net in header order. Divide the cycle count by `hz` for seconds.
 Multiple records can share a timestamp. Simulation time includes resets.
+
+## Desktop circuit editor
+
+![The feedback oscillator running in the desktop editor](circuit-editor.png)
+
+Install SDL3 (3.2 or newer), Cairo and pkg-config with development headers.
+`make GUI=1` builds the separate `protosim-circuit` executable beside the
+worker and fetches the pinned [Clay header](https://github.com/nicbarker/clay/tree/v0.14).
+Clay lays out the panes. SDL3 creates windows and the child process. Cairo
+renders the schematic and scope. No graphical dependencies are needed for
+`make CIRCUIT=1`. Override `GUI_CFLAGS` and `GUI_LIBS` to use a local SDK.
+
+```sh
+make -j4 GUI=1
+bin/protosim-circuit build/oscillator.json build/circuit/feedback.elf --ms 32
+bin/protosim-circuit build/new.json --new
+```
+
+Open an existing document without firmware to edit it. Provide firmware as
+the second argument to simulate. Use `--worker PATH` to select a different
+worker, or `-m` and `-f` for AVR chip and frequency. The default run is 16 ms.
+Choose a longer time window to operate switches. Run restarts the simulation.
+Space pauses and resumes between batches. After completion, Space reruns it.
+
+- Click a component type, then click the canvas. Drag parts to reposition.
+  Right-drag pans, the wheel zooms and Home restores the initial view.
+- Click a terminal, then the destination terminal to assign the first net
+  name to the second terminal. Change the name in the inspector to disconnect.
+  The editor draws orthogonal connections. Only matching names connect.
+  Wire crossings do not join nets. Move parts to clear overlapping wires.
+- Click a field, enter the replacement in SI units and press Return. Esc
+  cancels. Set pin names explicitly for the intended chip. A switch toggles
+  on click in the inspector. It can change during a run. Other electrical
+  edits restart a recorded run and reset simulated time.
+- Click either probe to cycle nets. Click Oscilloscope to show the logic
+  analyser at half the supply. Move the pointer across the traces to read
+  the nearest preceding sample. The display retains 16,384 samples.
+- Delete removes a part. Ctrl+Z undoes up to 16 edits. Ctrl+S writes the
+  open file via a sibling temporary file. On macOS, Command also works.
+  Close twice to discard unsaved changes.
+
+For offline comparisons, add `--snapshot NEW.png --trace NEW.jsonl` to
+the desktop command. Both paths must be new. The trace covers the entire
+run even if the scope has wrapped. On hosts without a display set the
+environment variable `SDL_VIDEODRIVER=dummy` first.
+
+## Local worker protocol
+
+The editor passes the firmware path as a process argument and sends one
+compact JSON document on stdin with `--circuit - --circuit-trace -`.
+Only stdout lines starting with `@` belong to this protocol. Remove the
+prefix to read a trace header or sample. After 128 samples the worker
+sends `{"$sync":"0.1"}` and waits for one newline-terminated reply.
+An empty object continues. `{"switch":"SW1","value":true}` closes SW1
+for the next batch. Send false to open it. Stalling at a barrier leaves
+the MCU clock still. No network service runs and the desktop never sends
+per-instruction events. Saved circuit files are independent of this
+transport. A future alternative solver can use the same named nets and
+cycle boundaries.

@@ -1,0 +1,117 @@
+#include "desktop.h"
+#include <SDL3/SDL_main.h>
+
+static int usage(void) {
+  fprintf(stderr, "usage: protosim-circuit FILE.json [FIRMWARE] [--new] [--ms N] [-m CHIP] [-f HZ]\n"
+                  "       [--worker PATH] [--snapshot NEW.png [--trace NEW.jsonl]]\n");
+  return 1;
+}
+
+int main(int argc, char **argv) {
+  if (argc < 2 || argv[1][0] == '-') return usage();
+  desktop a = {
+      .path = argv[1], .ms = "16", .zoom = 1, .wire = -1, .selected = -1, .add_kind = -1, .cursor = -1};
+  bool create = false;
+  for (int i = 2; i < argc; i++) {
+    if (!strcmp(argv[i], "--new"))
+      create = true;
+    else if (argv[i][0] != '-' && !a.firmware)
+      a.firmware = argv[i];
+    else if (i + 1 == argc)
+      return usage();
+    else if (!strcmp(argv[i], "--ms"))
+      a.ms = argv[++i];
+    else if (!strcmp(argv[i], "-m"))
+      a.chip = argv[++i];
+    else if (!strcmp(argv[i], "-f"))
+      a.clock = argv[++i];
+    else if (!strcmp(argv[i], "--worker"))
+      a.worker = argv[++i];
+    else if (!strcmp(argv[i], "--snapshot"))
+      a.snapshot = argv[++i];
+    else if (!strcmp(argv[i], "--trace"))
+      a.capture = argv[++i];
+    else
+      return usage();
+  }
+  if (a.capture && (!a.snapshot || !a.firmware)) return usage();
+  if (create) {
+    const char *blank = "{\"$circuit\":\"0.1\",\"vcc\":5,\"components\":{}}";
+    FILE *f = fopen(a.path, "wbx");
+    if (!f) {
+      perror(a.path);
+      return 1;
+    }
+    bool wrote = fputs(blank, f) >= 0;
+    if (fclose(f) || !wrote) return 1;
+  }
+  if (!cs_load(&a.board, a.path, a.status)) {
+    fprintf(stderr, "%s\n", a.status);
+    return 1;
+  }
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
+    fprintf(stderr, "%s\n", SDL_GetError());
+    return 1;
+  }
+  char worker[4096];
+#ifdef _WIN32
+  const char *exe = "protosim.exe";
+#else
+  const char *exe = "protosim";
+#endif
+  if (!a.worker) {
+    const char *base = SDL_GetBasePath();
+    if (!base || snprintf(worker, sizeof worker, "%s%s", base, exe) >= (int)sizeof worker) return 1;
+    a.worker = worker;
+  }
+  a.window = SDL_CreateWindow("Protosim circuit simulator", 1250, 820,
+                              SDL_WINDOW_RESIZABLE | (a.snapshot ? SDL_WINDOW_HIDDEN : 0));
+  if (!a.window) {
+    fprintf(stderr, "%s\n", SDL_GetError());
+    return 1;
+  }
+  SDL_SetWindowMinimumSize(a.window, 1024, 760);
+  view_init();
+  a.selected = a.board.count ? 0 : -1;
+  a.probes[0] = a.board.nets > 2 ? 2 : 1;
+  a.probes[1] = a.board.nets > 3 ? 3 : 0;
+  a.needs_frame = true;
+  strcpy(a.status, "Edit mode");
+  if (a.firmware) session_start(&a);
+  int result = 0;
+  while (!a.quit) {
+    session_poll(&a);
+    if (a.snapshot) {
+      if (!a.run.process) {
+        if (a.run.failed || !view_frame(&a, a.snapshot)) {
+          fprintf(stderr, "Snapshot failed. %s\n", a.status);
+          result = 1;
+        }
+        break;
+      }
+      SDL_Delay(1);
+      continue;
+    }
+    if (a.needs_frame) {
+      if (!view_frame(&a, NULL)) {
+        result = 1;
+        break;
+      }
+      a.needs_frame = false;
+    }
+    SDL_Event e;
+    if (SDL_WaitEventTimeout(&e, a.run.process && !a.run.paused ? 8 : 150)) {
+      do {
+        view_event(&a, &e);
+      } while (SDL_PollEvent(&e));
+    }
+  }
+  session_stop(&a);
+  for (int i = 0; i < a.undo_count; i++)
+    free(a.undo[i]);
+  cs_free(&a.board);
+  view_end();
+  SDL_DestroyWindow(a.window);
+  SDL_Quit();
+  return result;
+}
