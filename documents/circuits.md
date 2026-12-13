@@ -167,6 +167,19 @@ headers in `build/circuit/SDL3/` so `SDL.h` is directly inside it.
 If pkg-config cannot find SDL3, Make will use those headers and link
 `libSDL3.so.0`. Cairo development files are still required.
 
+On macOS the native test builds the pinned simavr with Homebrew's libelf.
+From the repository root, with the simavr and Bramble submodules checked
+out, prepare the build in the same terminal as follows.
+
+```sh
+brew install libelf cairo sdl3 pkgconf
+export CPATH="$(brew --prefix libelf)/include:$(brew --prefix libelf)/include/libelf${CPATH:+:$CPATH}"
+export LIBRARY_PATH="$(brew --prefix libelf)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+make -C libraries/simavr/simavr -j4 HOMEBREW_PREFIX= C_LIBELF=-DHAVE_LIBELF=1 LD_LIBELF=-lelf
+```
+
+With the oscillator JSON and firmware from the first example, run
+
 ```sh
 make -j4 GUI=1
 bin/protosim-circuit build/oscillator.json build/circuit/feedback.elf --ms 32

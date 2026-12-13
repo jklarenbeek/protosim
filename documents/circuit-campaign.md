@@ -8,18 +8,23 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
+The worker and editor campaign is complete through CS10. Reopen an order
+for a reproducible regression. CS11 needs a separate solver decision.
+Physical board measurements stay in the
+[board verification campaign](../libraries/protoduino/docs/board-verification.md).
+
 | Order | Depends on | Acceptance gate | Status |
 | --- | --- | --- | --- |
 | CS01 | — | Round-trip a versioned UTF-8 schematic and reject invalid documents. | Verified |
 | CS02 | CS01 | Bind pins and ADC to the MCU cycle clock, including reset and warp. | Verified |
 | CS03 | CS02 | Test driven, floating, pulled and conflicting digital nets. | Verified |
 | CS04 | CS03 | Reproduce closed-loop AVR feedback and RP2 PWM filtering. | Verified |
-| CS05 | CS04 | Launch the same simulation from a separate Clay and SDL3 application. | Verified on Linux |
-| CS06 | CS05 | Edit, wire, save and reopen the same JSON. | Verified on Linux |
-| CS07 | CS06 | Inspect voltage and logic traces by simulation time. | Verified on Linux |
-| CS08 | CS07 | Test optional UART, SPI and I²C devices with firmware. | Verified on Linux |
+| CS05 | CS04 | Launch the same simulation from a separate Clay and SDL3 application. | Verified |
+| CS06 | CS05 | Edit, wire, save and reopen the same JSON. | Verified |
+| CS07 | CS06 | Inspect voltage and logic traces by simulation time. | Verified |
+| CS08 | CS07 | Test optional UART, SPI and I²C devices with firmware. | Verified |
 | CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Verified on Linux |
-| CS10 | CS09 | Verify native Windows, Linux and macOS builds. | In verification |
+| CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Verified |
 | CS11 | CS10 | Future SPICE adapter, subject to a separate decision. | Deferred |
 
 ## CS01 · JSON document
@@ -123,10 +128,29 @@ These counts exclude runtime stack and heap.
 The [native workflow](../.github/workflows/native-windows.yml) builds
 the test firmware once on Linux. Each host compiles its own worker and
 editor. The SDL dummy video driver runs the editor tests without a display.
-The Windows jobs also verify the executable architecture and replay the
-Protoduino model controls. The macOS build exposed a hidden declaration
-of `cfmakeraw` in the RP2 terminal bridge. Use Darwin's native feature set
-for this translation unit. Check each host separately before closing CS10.
+The [first desktop run](https://github.com/jklarenbeek/protosim/actions/runs/49158796850)
+exposed a hidden declaration of `cfmakeraw` in the RP2 terminal bridge
+on macOS. Selecting Darwin's native feature set in that translation unit
+fixed the build.
+
+The [full native run](https://github.com/jklarenbeek/protosim/actions/runs/49159868352)
+at `1d34ce5` passed on Ubuntu 24.04, macOS 15, Windows 11 Enterprise Arm64
+and Windows Server 2025 x64. All four passed the seven worker tests,
+editor events and three byte-for-byte GUI comparisons. Both Windows jobs
+verified the executable architecture and passed the eleven UART and twelve
+bus replays against the same Linux controls. Windows 11 x64 was not tested.
+
+The UCRT64 worker from this run also passed all seven tests with the
+added AVR reset check under Wine 11.23 Staging in a private prefix.
+Wine ran the worker only. X11 under Xvfb exercised the Linux window.
+No native desktop session was required on the hosted runners.
+
+The [extended checks](https://github.com/jklarenbeek/protosim/actions/runs/49160535161)
+at `9dd956d` include the AVR reset and a desktop edit that must preserve
+both host metadata and an SPI device. The
+[package checks](https://github.com/jklarenbeek/protosim/actions/runs/49160535024)
+also exercise the JarenJS exchange. See the [guide](circuits.md) for
+the Linux, macOS and Windows build commands.
 
 ## CS11 · Deferred solver backend
 
