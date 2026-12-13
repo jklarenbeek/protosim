@@ -64,6 +64,8 @@ test('Windows setup builds both backends and lists UART replay and TCP', () => {
 
 test('reference search combines text and category and supports empty results', () => {
   assert.equal(filterFlags().length, flags.length);
+  assert.equal(filterFlags('--version', 'Execution')[0][3], 'Shared');
+  assert.equal(filterFlags('--gdb-port', 'Debugging')[0][3], 'AVR');
   assert.ok(filterFlags(' UART ').every(row => row.join(' ').toLowerCase().includes('uart')));
   assert.ok(filterFlags('', 'Profiling').every(row => row[2] === 'Profiling'));
   assert.equal(filterFlags('no-such-flag').length, 0);
@@ -110,7 +112,7 @@ test('all repository Markdown is published verbatim with local reader navigation
   }
   const pages = [...documents, reportPage];
   const scheduler = documents.find(doc => doc.source === 'docs/scheduler.md');
-  assert.equal(resolveDocumentLink('./ipc.md#introduction', scheduler, pages).url, './protoduino-ipc.html#introduction');
+  assert.equal(resolveDocumentLink('./ipc.md#1-message-ipc', scheduler, pages).url, './protoduino-ipc.html#1-message-ipc');
   assert.equal(resolveDocumentLink('../examples/', scheduler, pages).url, './protoduino-examples.html');
   assert.equal(resolveDocumentLink('https://github.com/jklarenbeek/protosim/blob/main/README.md#usage', scheduler, pages).url, './guide.html#usage');
   assert.equal(resolveDocumentLink('https://example.org/doc.md', scheduler, pages).url, 'https://example.org/doc.md');
@@ -127,6 +129,24 @@ test('documentation search finds body text and combines repository and topic fil
   assert.ok(found.every(doc => doc.project === 'Protoduino' && doc.topic === 'Runtime'));
   assert.equal(filterDocuments(documents, { ...state, query: 'no-such-doc-8675309' }).length, 0);
   assert.equal(filterDocuments(documents, libraryState).length, documents.length);
+});
+
+test('Protoduino release guides are accessible from the home page and by API name', async () => {
+  const home = await readFile(resolve(output, 'index.html'), 'utf8');
+  const library = await readFile(resolve(output, 'docs.html'), 'utf8');
+  const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  const props = await readFile(new URL('../../libraries/protoduino/library.properties', import.meta.url), 'utf8');
+  assert.ok(library.includes(`Protosim v${pkg.version}`));
+  assert.ok(library.includes(`Protoduino v${props.match(/^version=(\S+)/m)[1]}`));
+  const documents = await collectDocuments(fileURLToPath(new URL('../../', import.meta.url)));
+  for (const [file, topic, query] of [
+    ['protoduino-messages.html', 'Interfaces', 'IPC_CONF_ROUTES'],
+    ['protoduino-pi.html', 'Runtime', 'pi_step'],
+  ]) {
+    assert.ok(home.includes(`href="./${file}"`), file);
+    const results = filterDocuments(documents, { project: 'Protoduino', topic, query });
+    assert.ok(results.some(doc => doc.file === file), query);
+  }
 });
 
 test('the reader renders syntax colors, Mermaid SVG and section navigation in static HTML', async () => {

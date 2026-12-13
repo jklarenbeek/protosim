@@ -18,9 +18,10 @@ Protoduino library **04** verified bounded UTF-8 records. [Order 07](#07-cli-and
 verified startup, stop reasons and caller behavior. Protoduino library
 **05** then replayed interrupted EEPROM writes on both hosts.
 [Order 10](#10-mcp-and-linux-packages) verified all three Linux packages
-and compared the CLI and MCP results on Linux and under Wine. Take
-Protoduino library **07** next for fixed-point control. Keep **09** for
-native Windows.
+and compared the CLI and MCP results on Linux and under Wine. Protoduino
+library **07** verified fixed-point PI control on seven simulated targets.
+Take Protoduino library **06** next for an environmental sensor on the
+shared I²C bus. Keep **09** for native Windows.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -302,6 +303,27 @@ Native Windows, an actual PlatformIO build and distribution installs
 remain untested. Breakpoint, coverage and hot-path summaries still
 depend on the human trace format. A versioned metrics record and
 seekable long traces remain possible follow-ups.
+
+### 10 release check, 13 December 2026
+
+The [previous package job](https://github.com/jklarenbeek/protosim/actions/runs/49120498948)
+timed out waiting for an AVR debugger to stop. On Linux, sending
+`SIGTERM` while the simulator waited for a connection reproduced the hang.
+An interrupted `select()` could leave the listener marked in the input
+set and lead to a blocking `accept()`. The [simavr adapter](../scripts/prepare-gdb.py)
+now checks for a positive ready count before reading that set. Ten
+consecutive idle shutdowns returned zero and reported `sigterm`. The
+[diagnostics suite](../tests/test_diagnostics.py) checks this case and
+reaps stalled children if a test times out.
+
+The 1.0.6 builds passed the CLI and MCP checks on Linux and with the
+Windows executable under isolated Wine 11.23. All three extracted
+Linux packages passed. The [IPC shell](../libraries/protoduino/docs/messages.md)
+and [PI replay](../libraries/protoduino/docs/pi.md) from Protoduino
+0.0.4 produced identical UART bytes on both hosts for ATmega328P and
+ATmega2560. The documentation build generated 44 pages and passed
+13 tests. Chromium opened both guides from the homepage and search
+results at 390, 768 and 1440 pixels without horizontal page overflow.
 
 ## 08a evidence from Protoduino 05–06
 

@@ -46,14 +46,14 @@ export function documentLayout(page, pages, rendered) {
     footer(initialState, true));
 }
 
-export function libraryLayout(documents) {
+export function libraryLayout(documents, versions) {
   return h('div', {}, h('a', { href: '#document-library', class: 'skip-link' }, 'Skip to documentation'),
     h('div', { id: 'doc-header' }, header(initialState, true)),
     h('main', { id: 'document-library', class: 'wrap library-page' },
       h('section', { class: 'library-intro' }, h('div', {}, h('p', { class: 'eyebrow' }, 'THE DOCUMENTATION / TWO REPOSITORIES'),
         h('h1', {}, 'Small systems.', h('br'), h('span', { class: 'mint' }, 'An open book.')),
         h('p', {}, 'From your first simulated sketch to the processes inside it. Read the guides, follow the examples and see how the pieces fit together.')),
-        h('div', { class: 'library-source-note' }, h('span', { class: 'library-count' }, String(documents.length).padStart(2, '0')), h('span', {}, 'documents, straight from source'), h('p', {}, 'Protosim + Protoduino', h('br'), 'Rendered with JarenJS Markdown.'))),
+        h('div', { class: 'library-source-note' }, h('span', { class: 'library-count' }, String(documents.length).padStart(2, '0')), h('span', {}, 'documents, straight from source'), h('p', {}, `Protosim v${versions.protosim}`, h('br'), `Protoduino v${versions.protoduino}`))),
       h('div', { class: 'library-starts' },
         link('./onboarding.html', [h('span', {}, '01 / START'), h('strong', {}, 'Run your first firmware'), h('span', { 'aria-hidden': 'true' }, '↗')]),
         link('./protoduino-scheduler.html', [h('span', {}, '02 / UNDERSTAND'), h('strong', {}, 'Inside the scheduler'), h('span', { 'aria-hidden': 'true' }, '↗')]),

@@ -64,7 +64,13 @@ export async function buildSite() {
   const documents = await collectDocuments(root);
   const pages = [...documents, reportPage];
   const catalog = pages.map(({ markdown, ...page }) => page);
-  await writeFile(resolve(output, 'docs.html'), shell(libraryPage, libraryLayout(catalog), catalog));
+  const properties = await readFile(resolve(root, repositories.Protoduino.directory, 'library.properties'), 'utf8');
+  const versions = {
+    protosim: JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8')).version,
+    protoduino: /^version=(\S+)/m.exec(properties)?.[1],
+  };
+  if (!versions.protosim || !versions.protoduino) throw new Error('Missing documentation source version');
+  await writeFile(resolve(output, 'docs.html'), shell(libraryPage, libraryLayout(catalog, versions), catalog));
   await writeFile(resolve(output, 'docs-manifest.json'), JSON.stringify(catalog.map(({ text, ...page }) => page), null, 2));
   for (const page of pages) {
     page.sourceUrl = `${repositories[page.project].url}/blob/main/${page.source}`;

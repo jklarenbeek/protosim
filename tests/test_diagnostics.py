@@ -56,7 +56,12 @@ def running(cmd, tmp, name, *args):
         finally:
             if proc.poll() is None:
                 proc.terminate()
-                proc.wait(timeout=10)
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                    raise
 
 
 def debugger(cmd, tmp):
@@ -80,6 +85,13 @@ def debugger(cmd, tmp):
                 ports.append(port)
         assert ports[0] != ports[1]
     print("PASS busy port and two simultaneous loopback debuggers")
+    if len(cmd) == 1 and os.name == "posix":
+        # A stopped CPU waits in select even when no debugger has connected.
+        with running(cmd, tmp, "idle", "--gdb-port", "0") as (proc, log):
+            proc.terminate()
+            assert proc.wait(timeout=5) == 0
+            result(log.read_text(), "sigterm")
+        print("PASS SIGTERM while waiting for a debugger")
 
 
 def cli(cmd, tmp, images):

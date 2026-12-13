@@ -47,7 +47,8 @@ The root `npm run build` remains the native simulator build.
 The library at `docs.html` discovers root Markdown plus Markdown under `docs/`,
 `documents/` and `examples/` in Protosim and its pinned Protoduino submodule. It
 also includes this website guide. `AGENTS.md`, dependency checkouts and hidden
-directories are excluded. The initial collection contains 27 Markdown files.
+directories are excluded. The library displays the versions from the root
+`package.json` and the pinned Protoduino `library.properties`.
 Adding a document within those locations automatically adds it on the next
 build. Optional titles, summaries and stable route aliases live in `docs.mjs`.
 
@@ -113,8 +114,10 @@ for a website change.
 
 The tests cover recipe compatibility and finite budgets, switching targets,
 search filtering, source-only Jaren resolution, verbatim Markdown downloads,
-diagram/code rendering, bundled styles, and every local asset/link/fragment in
-all generated pages (currently 30). Browser review should also
+diagram/code rendering, bundled styles and every local asset, link and fragment.
+The [IPC subscriptions](../libraries/protoduino/docs/messages.md) and
+[PI control](../libraries/protoduino/docs/pi.md) guides have direct links on
+the home page and search checks by API name. Browser review should also
 cover mobile navigation, copy, target/task/platform changes, filtering, keyboard
 focus, reduced motion and documentation tables.
 

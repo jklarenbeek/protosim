@@ -12,6 +12,9 @@ def replace(old, new):
     source = source.replace(old, new)
 
 
+# An interrupted select can leave the input descriptor set intact. Return
+# to the simulator to handle shutdown before trying a blocking accept/recv.
+replace("if (ret == 0)\n\t\treturn 0;", "if (ret <= 0)\n\t\treturn 0;")
 replace("setsockopt(g->listen, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval));",
         """#ifdef _WIN32
     if (setsockopt(g->listen, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, &optval, sizeof(optval)))

@@ -61,7 +61,7 @@ function hero(state) {
       el('h1', { id: 'hero-title' }, 'Small chips.', el('br'), el('span', {}, 'Big insight.')),
       el('p', { class: 'hero-description' }, 'Your firmware. A virtual chip. A clearer picture. Run, debug and explore embedded systems from your terminal, before you reach for a board.'),
       el('div', { class: 'hero-actions' }, textLink('#start', 'Start simulating', { class: 'button' }), textLink('#explore', 'Explore the workbench', { class: 'button button-outline' })),
-      el('p', { class: 'hero-footnote' }, 'Built for ', textLink(protoduino, 'Protoduino'), '. Useful for your firmware, too.')),
+      el('p', { class: 'hero-footnote' }, 'Built for ', textLink(protoduino, 'Protoduino'), '. ', textLink(`${repo}/releases`, 'Download Linux packages'), '.')),
     el('div', { class: 'hero-visual' }, circuit(state.target),
       el('div', { class: 'target-switch', role: 'group', 'aria-label': 'Illustrated chip' }, Object.entries(targets).map(([id, target]) => button(target.name, 'target', id, { key: id, 'aria-pressed': state.target === id, class: state.target === id ? 'selected' : '' }))),
       el('p', { class: 'target-caption', 'aria-live': 'polite' }, targets[state.target].note)));
@@ -137,8 +137,8 @@ function ecosystem() {
     el('div', {}, label('THE REASON IT EXISTS'), el('h2', {}, 'Made for', el('br'), el('span', { class: 'mint' }, 'Protoduino.')), el('p', {}, 'Small systems can do surprisingly much. Protoduino brings cooperative processes, stackless protothreads, events and IPC to microcontrollers. Protosim gives those systems a place to run and be understood.'), textLink('./protoduino.html', 'Meet Protoduino', { class: 'button button-outline' })),
     el('div', { class: 'pipeline' },
       el('div', { class: 'pipeline-step' }, el('span', { class: 'pipeline-symbol', 'aria-hidden': 'true' }, '{ }'), el('div', {}, el('h3', {}, 'Build your system'), el('p', {}, 'Sketches, processes, pipes and messages.'), textLink('./protoduino-examples.html', 'Explore the example tracks'))),
-      el('div', { class: 'pipeline-step' }, el('span', { class: 'pipeline-symbol', 'aria-hidden': 'true' }, '>_'), el('div', {}, el('h3', {}, 'Run the firmware'), el('p', {}, 'Compile for an AVR or a supported RP target, then run that binary in Protosim.'))),
-      el('div', { class: 'pipeline-step' }, el('span', { class: 'pipeline-symbol', 'aria-hidden': 'true' }, '≋'), el('div', {}, el('h3', {}, 'Learn from the behavior'), el('p', {}, 'Talk to the shell over UART, observe sleeping processes and explore RP2040 core interleavings.')))),
+      el('div', { class: 'pipeline-step' }, el('span', { class: 'pipeline-symbol', 'aria-hidden': 'true' }, '>_'), el('div', {}, el('h3', {}, 'Share a sensor reading'), el('p', {}, 'Connect a display and a logger to one producer. Pause the logger to see when the channel fills.'), textLink('./protoduino-messages.html', 'Try IPC subscriptions in the shell'))),
+      el('div', { class: 'pipeline-step' }, el('span', { class: 'pipeline-symbol', 'aria-hidden': 'true' }, '≋'), el('div', {}, el('h3', {}, 'Replay a cooling loop'), el('p', {}, 'Run the fan example on a simulated AVR or Pico and follow all twelve commands over UART.'), textLink('./protoduino-pi.html', 'Explore fixed-point PI control')))),
     el('div', { class: 'agent-note' }, tag('AGENT TOOLING'), el('p', {}, 'Prefer working with a coding agent? The repository includes CLI instructions and an MCP server with project creation, compilation and batch simulation tools. Persistent debugger sessions and environment diagnosis are described in the design report as future work.'), textLink('./agents.html', 'Read the agent guide'))));
 }
 

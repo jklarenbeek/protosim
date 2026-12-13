@@ -42,6 +42,7 @@ export const examples = {
   trace: { label: 'Trace', title: 'Put behavior on a timeline.', description: 'Inspect the program counter at a cycle interval, then add a named breakpoint or memory watch to investigate the part that interests you.', command: 'bin/protosim examples/demo/demo.elf -t 200000 --max-steps 700000', caption: 'Trace excerpt from the README. Intervals land at instruction boundaries; the reported cycle may pass the requested interval.', lines: ['[DBG] Periodic execution trace', '', 'TRACE PC=0x00b4  cycle=200000', 'TRACE PC=0x00ae  cycle=400001', 'TRACE PC=0x00b2  cycle=600002', 'TRACE PC=0x00b4  cycle=800002', '', 'Every observation has a cycle count.'], bars: null },
 };
 export const flags = [
+  ['--version', '', 'Execution', 'Shared', 'Show the simulator version and backend revisions without loading firmware.'],
   ['--target', 'avr | rp2040 | rp2350', 'Execution', 'Shared', 'Choose the target explicitly. Otherwise the firmware format selects a backend.'],
   ['-m / -f', 'mcu / Hz', 'Execution', 'Shared', 'Select a chip and clock. Defaults: ATmega328P at 16 MHz; RP2040 at 125 MHz; RP2350 at 150 MHz.'],
   ['--max-steps', 'n', 'Execution', 'Shared', 'Bound the run by loop steps. Give unattended runs a finite budget.'],
@@ -54,7 +55,8 @@ export const flags = [
   ['--dump-regs', '', 'Debugging', 'AVR', 'Dump registers, stack pointer and status at an observation point.'],
   ['--dump-sram', 'addr:len', 'Debugging', 'AVR', 'Print a hex and ASCII memory dump. Use a valid range for your MCU.'],
   ['-t / -s', 'cycles / no argument', 'Debugging', 'AVR', 'Print periodic cycle traces (-t), or the PC after every step (-s).'],
-  ['-d', '', 'Debugging', 'AVR', 'Start the GDB server on port 1234 for avr-gdb.'],
+  ['-d', '', 'Debugging', 'AVR', 'Start the loopback GDB server on port 1234 for avr-gdb.'],
+  ['--gdb-port', '0–65535', 'Debugging', 'AVR', 'Choose the loopback debugger port. Use 0 for an available port and connect to the printed address.'],
   ['--profile', '', 'Profiling', 'AVR · ELF', 'Report self cycles and call counts. Also enables call-graph tracking.'],
   ['--callgraph', '', 'Profiling', 'AVR · ELF', 'Show call edges, cycle costs and a hot path. Also enables profiling.'],
   ['--coverage', '', 'Profiling', 'AVR · ELF', 'Report executed flash words per function; requires symbols for names.'],
