@@ -676,6 +676,14 @@ The v0.0.14 controls passed on Linux and under isolated Wine 11.23.
 Negative checks rejected a mismatched chip, a pin report, a changed
 SPI reply, a missing model ELF and a one-byte difference.
 
+The [first Ubuntu run](https://github.com/jklarenbeek/protosim/actions/runs/49146484104)
+passed the 53 RP2 checks, then AVR GCC 7.3 stopped at the UART
+probe's border initializer. The [Protoduino fix](../libraries/protoduino/docs/optimization-campaign.md#10a-avr-sketch-compatibility)
+at `62e18ef` keeps the standard compiler on Ubuntu. All 23 simulated
+transcripts matched v0.0.14 with AVR GCC 15.3 and Arm GNU 14.2.
+The eleven new HEX and UF2 UART images also passed on Linux and
+under Wine 11.23.
+
 ## 08k Shared RP2 SRAM
 
 The [first Ubuntu 24.04 run](https://github.com/jklarenbeek/protosim/actions/runs/49134176539)

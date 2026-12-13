@@ -13,6 +13,10 @@ def verify(tag):
     version = json.loads(Path("package.json").read_text())["version"]
     if tag != f"v{version}":
         raise ValueError(f"{tag} does not match package.json version {version}")
+    # Allow a preflight before tagging. Never accept a tag on a different commit.
+    head = git("rev-parse", "HEAD")
+    if git("tag", "--list", tag) and git("rev-parse", f"refs/tags/{tag}^{{commit}}") != head:
+        raise ValueError(f"{tag} already points to a different commit")
     for folder in (Path("."), Path("mcp-server")):
         manifest = json.loads((folder / "package.json").read_text())
         lock = json.loads((folder / "package-lock.json").read_text())
@@ -23,7 +27,7 @@ def verify(tag):
     if changes:
         raise ValueError(f"release build changed tracked files:\n{changes}")
     expected = [
-        f"protosim {version} (revision {git('rev-parse', 'HEAD')})",
+        f"protosim {version} (revision {head})",
         f"simavr {git('rev-parse', 'HEAD:libraries/simavr')}",
         f"bramble {git('rev-parse', 'HEAD:libraries/bramble')}",
     ]
