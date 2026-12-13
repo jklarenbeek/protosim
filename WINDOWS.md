@@ -171,6 +171,8 @@ image sets to include these regression tests.
   and watchdog resets, and the second wrap interrupt on RP2350. Both
   probes must agree with and without `--warp`. Run
   `mingw32-make BRAMBLE=1 test-pwm-clock` for the register checks.
+- `mingw32-make BRAMBLE=1 test-spi-loopback` checks both PL022 ports,
+  frame widths, independent controller resets and device callbacks.
 - `rp2350/sdk_startup.elf` checks UART timing, RAM vectors and timer
   interrupts on both sides of a watchdog reset. The reset must clear
   TIMER1's pause bit, armed alarms and interrupt enables.
@@ -188,7 +190,7 @@ builds. Make generates the version information and builds the
 [local GDB listener](scripts/prepare-gdb.py) before linking the
 simavr archive. The
 [Bramble adapter](scripts/prepare-bramble.py) checks the pinned sources
-and writes the adjusted CPU, instruction, NVIC, GPIO, PWM and memory bus files to `build/bramble`.
+and writes the adjusted CPU, instruction, NVIC, GPIO, PWM, SPI and memory bus files to `build/bramble`.
 The resulting executable runs without Python.
 
 The Windows build uses the same deterministic core scheduling, IRQ and

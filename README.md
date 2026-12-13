@@ -624,6 +624,19 @@ also exercise core 1 output and core 0 input interrupts. The
 compare both timers, per-core SysTick and LED traces with and without
 `--warp`. Core 1 GPIO interrupts and RISC-V images remain unsupported.
 
+### SPI on RP2040 and RP2350
+
+The Arm targets support internal loopback on SPI0 and SPI1. Set
+`SSPCR1.LBM` and enable the controller to read each transmitted word
+back at its configured width. Loopback leaves attached devices idle.
+Resetting one controller clears its FIFOs and configuration and retains
+the attached device. The model transfers words immediately. It cannot
+measure SCK timing or verify an external wire.
+
+Run `make BRAMBLE=1 test-spi-loopback` for the register checks or try
+[the Protoduino bus example](libraries/protoduino/examples/2-library/14-bus-pins/14-bus-pins.ino)
+with `-DBUS_PINS=2 -DBUS_FIXTURE=1` for a firmware test.
+
 ### PWM on RP2040 and RP2350
 
 Both Arm targets route SIO and free-running PWM outputs to `--pin-log`

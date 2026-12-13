@@ -1,4 +1,4 @@
-"""Adapt Bramble's interrupts, timers, GPIO, PWM and exclusive monitor in build/bramble.
+"""Adapt Bramble's interrupts, timers, GPIO, PWM, SPI and exclusive monitor in build/bramble.
 
 The pinned NVIC already selects among 52 external lines. Keep its normal
 priority, masking, exception and timing paths, including tail-chaining.
@@ -172,6 +172,16 @@ void sim_gpio_drive_pwm(uint64_t outputs) {
             sim_nvic_signal_vector(RP2350_IRQ_TIMER1_0 + line);
             mask &= mask - 1;
         }""")
+    elif source.name == "spi.c":
+        # PL022 SSPCR1.LBM feeds the configured word back internally.
+        # Keep the normal FIFO and interrupt path, bypass external devices.
+        replace("if (s->tx_count == 0) return;", """int loopback = (s->cr1 & 1u) != 0;
+    if (s->tx_count == 0) return;""")
+        replace("if (enabled) spi_drive_cs", "if (enabled && !loopback) spi_drive_cs", 2)
+        replace("if (s->device.xfer) {", """if (loopback) {
+            unsigned bits = (s->cr0 & 15u) + 1u;
+            miso = mosi & ((1u << bits) - 1u);
+        } else if (s->device.xfer) {""")
     elif source.name == "nvic.c":
         replace("    irq = nvic_irq_number(irq);", """    sim_nvic_signal_vector(nvic_irq_number(irq));
 }

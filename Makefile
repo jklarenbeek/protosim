@@ -118,10 +118,11 @@ endif
 build/bramble/uart.o: $(BRAMBLE_DIR)/src/uart.c
 	$(CC) $(BRAMBLE_CFLAGS) -Duart_write32=bramble_uart_write32_hw -Duart_read32=bramble_uart_read32_hw -c $< -o $@
 
-# Adapt the interrupt banks, clocks, GPIO, PWM and exclusive monitor in build copies only.
+# Adapt the interrupt banks, clocks, GPIO, PWM, SPI and exclusive monitor in build copies only.
 # Keep the SIO spinlock redirection in backend_bramble.c.
 build/bramble/cpu.o: BRAMBLE_CFLAGS += -Dspinlock_release=bramble_spinlock_release_hw
-ADAPTED_OBJS = build/bramble/cpu.o build/bramble/instructions.o build/bramble/nvic.o build/bramble/membus.o build/bramble/gpio.o build/bramble/pwm.o build/bramble/rp2350_rv/rp2350_periph.o
+ADAPTED_OBJS = build/bramble/cpu.o build/bramble/instructions.o build/bramble/nvic.o build/bramble/membus.o build/bramble/gpio.o build/bramble/pwm.o build/bramble/spi.o build/bramble/rp2350_rv/rp2350_periph.o
+src/bramble_peripherals.o: src/bramble_spi.h
 src/backend_bramble.o build/bramble/cpu.o: src/bramble_timers.h
 src/backend_bramble.o src/bramble_pwm.o build/bramble/membus.o build/bramble/gpio.o: src/bramble_gpio.h
 src/backend_bramble.o src/bramble_pwm.o src/bramble_peripherals.o: src/bramble_pwm.h
@@ -149,6 +150,11 @@ ifeq ($(BRAMBLE),1)
 test-pwm-clock: tests/test_pwm_clock.c src/bramble_pwm.o build/bramble/gpio.o build/bramble/pwm.o
 	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $^ -o build/bramble/test_pwm_clock$(suffix $(TARGET))
 	build/bramble/test_pwm_clock$(suffix $(TARGET))
+
+.PHONY: test-spi-loopback
+test-spi-loopback: tests/test_spi_loopback.c build/bramble/spi.o src/bramble_spi.h
+	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $(filter %.c %.o,$^) -o build/bramble/test_spi_loopback$(suffix $(TARGET))
+	build/bramble/test_spi_loopback$(suffix $(TARGET))
 endif
 
 check_lib:

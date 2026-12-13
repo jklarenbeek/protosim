@@ -3,6 +3,7 @@
 #include "emulator.h"
 #include "clocks.h"
 #include "bramble_pwm.h"
+#include "bramble_spi.h"
 #include "timer.h"
 #include "rp2350_rv/rp2350_memmap.h"
 #include "rp2350_rv/rp2350_periph.h"
@@ -53,7 +54,9 @@ void sim_clocks_write32(uint32_t addr, uint32_t val) {
     uint32_t old_reset = clocks_state.reset;
     clocks_write32(clock_address(addr), val);
     uint32_t pwm = membus_rp2350_mode ? 1u << 16 : 1u << 14;
-    if (clocks_state.reset & ~old_reset & pwm) sim_pwm_reset();
+    uint32_t asserted = clocks_state.reset & ~old_reset;
+    if (asserted & pwm) sim_pwm_reset();
+    if (asserted) sim_spi_reset(asserted, membus_rp2350_mode);
     return;
   }
   unsigned offset = addr & 0xfffu, gen = offset / 12;

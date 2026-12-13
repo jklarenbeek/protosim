@@ -24,8 +24,10 @@ Protoduino SH01–SH10 passed on simulated AVR and RP2. Each target emitted
 the same 77-byte autostart and update transcript on Linux and under Wine.
 See the [shell campaign](../libraries/protoduino/docs/shell-campaign.md)
 for configuration, examples and scheduler measurements.
-Take Protoduino library **06** next for an environmental sensor on the
-shared I²C bus. Keep **09** for native Windows.
+Protoduino library **06**, **08–10** and **11b** passed with simulated
+input, and TUI **05–07** passed the terminal and simulator checks.
+[Order 08j](#08j-spi-loopback-and-controller-reset) supports the native
+SPI driver tests. The remaining host gate is **09** on native Windows.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -46,6 +48,7 @@ shared I²C bus. Keep **09** for native Windows.
 | 08 | 08a | BR16 verified, BR06 PWM verified in 08i | Recheck [GPIO, alarms and multicore](#08-rp2-gpio) on both chips and hosts. Require pin traces and interrupt tests before enabling the pin recipe. Track PWM in 08i. |
 | 08i | 08 | Verified under Wine and Linux | Model [PWM slice timing and output](#08i-pwm-on-gp10-and-gp11) on RP2040 and RP2350. Check wrap IRQs, both duty cycles, output selection, reset and warp parity. Keep PIO separate. |
 | 08g | 08, 08f | Verified under Wine and Linux | Accelerate [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
+| 08j | 08, Protoduino 03b | Verified under Wine and Linux | Check PL022 internal loopback and per-controller reset. Retain external device behavior and compare the AVR and RP2 firmware transcripts on both hosts. |
 | 09 | 03 | Needs native Windows | Repeat the Windows suite in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 
@@ -555,6 +558,30 @@ calls took 9 and 6 µs. The one-byte and seven-byte pipe batches took
 1,300 and 1,830 µs on RP2040 and 815 and 1,063 µs on RP2350.
 The 37-page site passed 11 tests. Its RP2350 pin command stopped at
 125 ms on both hosts and captured both GP25 edges before the step limit.
+
+## 08j SPI loopback and controller reset
+
+The [Protoduino controller test](../libraries/protoduino/docs/library-campaign.md#03a-and-03c-controller-checks)
+set SSPCR1 to 3 and sent `96 53` in hex. Both RP2 targets returned
+`ff ff` before the fix. Bramble recorded LBM but always requested an
+external transfer. Its clock model also left unread FIFO data in place
+across peripheral reset. The build adapter now loops back only the
+configured data bits. The reset handler clears the selected port and
+preserves the external device. Neither change alters the pinned sources.
+
+Run `make BRAMBLE=1 test-spi-loopback test-pwm-clock` or use
+`mingw32-make` under UCRT64. Both SPI ports passed all 4–16 bit widths,
+FIFO ordering, independent reset without a spurious interrupt, idle MISO
+and an attached device with CS and data callbacks. Both PWM controls
+passed. The Linux suite (`bash tests/test_bramble.sh`) passed 53 checks.
+The Windows build with UCRT64 GCC 16.2 passed all 30 checks in
+`python3 tests/test_windows_rp2.py --wine` under isolated Wine 11.23.
+
+On ATmega328P, ATmega2560, RP2040 and RP2350 the three bus configurations
+and shell startup/update example produced 16 byte-identical UART captures
+across hosts. Both RP2 targets returned `96 53` after cancelling a byte.
+SPI still completes immediately. Actual bus waveforms and cancellation
+mid-byte need the board tests in Protoduino **03c**.
 
 ## 08i PWM on GP10 and GP11
 
