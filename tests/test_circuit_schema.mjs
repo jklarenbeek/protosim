@@ -1,21 +1,29 @@
 // Exercise the pinned JarenJS packages without adding Node to the worker.
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
-import { mkdtempSync, symlinkSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, symlinkSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const tmp = mkdtempSync(join(tmpdir(), 'protosim-schema-'));
 try {
   symlinkSync(resolve('libraries/jarenjs/packages'), join(tmp, '@jarenjs'), 'junction');
-  const bundle = await build({
+  const outfile = join(tmp, 'integration.mjs');
+  await build({
     stdin: {
-      contents: "export {JarenValidator} from '@jarenjs/validate'; export {buildFormModel, setValueAtPointer} from '@jarenjs/forms'",
+      contents: `
+        export {JarenValidator} from '@jarenjs/validate';
+        export {buildFormModel, setValueAtPointer} from '@jarenjs/forms';
+        export {circuitExchange} from './examples/circuits/jarenjs.mjs';
+      `,
       resolveDir: process.cwd(),
     },
-    nodePaths: [tmp], platform: 'node', bundle: true, write: false, format: 'esm'
+    nodePaths: [tmp], platform: 'node', bundle: true, outfile, format: 'esm'
   });
-  const api = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const api = await import(pathToFileURL(outfile));
   const load = path => JSON.parse(readFileSync(path, 'utf8'));
   const schema = load('schemas/protosim-circuit.schema.json');
   const check = new api.JarenValidator().compile(schema);
@@ -29,6 +37,26 @@ try {
   assert(!check(api.setValueAtPointer(doc, '/components/C1/value', -1)));
   assert(!check({ ...doc, $circuit: '9' }));
   console.log('PASS JarenJS schema, form controls and component JSON Pointer');
+  if (process.argv[2]) {
+    const file = join(tmp, 'form input.json');
+    let calls = 0;
+    const execute = promisify(execFile);
+    const adjust = api.circuitExchange(schema, async input => {
+      calls++;
+      writeFileSync(file, JSON.stringify(input));
+      await execute(process.argv[2], ['--circuit-check', file, '--save', file]);
+      return load(file);
+    });
+    doc.extensions = { 'example.integration': { label: '回路', revision: 1 } };
+    const saved = await adjust(doc, 220e-9, 'edit-1');
+    assert.deepEqual(JSON.parse(JSON.stringify(saved)), api.setValueAtPointer(doc, '/components/C1/value', 220e-9));
+    assert.equal(doc.components.C1.value, 100e-9);
+    await assert.rejects(adjust(doc, -1, 'reject'), /Invalid circuit input/);
+    assert.equal(calls, 1);
+    const corrupt = api.circuitExchange(schema, () => ({}));
+    await assert.rejects(corrupt(doc, 220e-9, 'invalid-result'), /Invalid circuit output/);
+    console.log('PASS JarenJS Forms, Flow, Contract and native circuit round trip');
+  }
 } finally {
   rmSync(tmp, {recursive: true, force: true});
 }

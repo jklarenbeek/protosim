@@ -102,6 +102,36 @@ bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-m
 The program exits successfully when the marker reaches `ready.bin`.
 Check for `"reason":"uart_match"` in the result.
 
+## Optional circuit editor
+
+The same compiler and architecture must be used for both programs.
+Install the extra libraries in the matching MSYS2 shell. For UCRT64 run
+
+```bash
+pacman -S --needed mingw-w64-ucrt-x86_64-{sdl3,cairo,pkgconf}
+```
+
+For CLANGARM64 run
+
+```bash
+pacman -S --needed mingw-w64-clang-aarch64-{sdl3,cairo,pkgconf}
+```
+
+Return to the Command Prompt from step 4, with the corresponding MSYS2
+bin directory on PATH for the SDL3 and Cairo DLLs. On Arm64 add
+`CC=clang` to the Make command. The first build fetches pinned Clay and
+yyjson sources. Use `CIRCUIT=1` in place of `GUI=1` for the worker alone.
+
+```bat
+mingw32-make -j4 GUI=1
+bin\protosim.exe --circuit-check examples\circuits\feedback.circuit.json --save build\oscillator.json
+bin\protosim-circuit.exe build\oscillator.json build\circuit\feedback.elf --ms 32
+```
+
+The feedback image is in the workflow's `verified-firmware` artifact.
+Omit the firmware path to edit a circuit on its own. See the
+[circuit guide](documents/circuits.md) for wiring, probes and JSON.
+
 ## RP2040 and RP2350 on Windows
 
 The [Native Windows workflow](.github/workflows/native-windows.yml)

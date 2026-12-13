@@ -4,6 +4,8 @@
 
 Use the [circuit simulator](documents/circuits.md) to connect virtual parts
 to firmware, exchange versioned JSON schematics and record voltage traces.
+After building simavr, use `make CIRCUIT=1` for the headless worker or
+`make GUI=1` for the worker and separate Clay, SDL3 and Cairo editor.
 
 Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github.com/Night-Traders-Dev/Bramble) runs [RP2040 and RP2350 Arm firmware](#rp2040-and-rp2350) from `.elf` or `.uf2` files. Both backends support UART, GPIO, ADC, sleep and simulated time limits. Breakpoints, watches, register dumps, profiling, call graphs and coverage are AVR features. The [optimization campaign](documents/optimization-campaign.md) tracks tests, limitations and remaining work.
 

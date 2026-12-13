@@ -113,10 +113,35 @@ model without pad current limits, nonlinear semiconductor models or SPICE.
 Keep firmware paths and executable commands outside the schematic. Use
 `extensions` on a component or document for namespaced application data.
 It is preserved as JSON values and never executed. Use JSON Pointers
-against the stable component IDs. The [JarenJS test](../tests/test_circuit_schema.mjs)
-builds form controls, edits a value and compiles the schema. Future Flow,
-Contract or TangleAI callers can exchange the same documents without
-a JavaScript runtime in the simulator.
+against the stable component IDs. Device entries also allow `extensions`.
+For example, a host can attach annotations without changing the model.
+
+```json
+{
+  "extensions": {
+    "example.integration": { "revision": 1, "label": "回路", "target": "/components/C1/value" }
+  }
+}
+```
+
+The [JarenJS example](../examples/circuits/jarenjs.mjs) uses Forms to
+change the capacitance, Flow to invoke a caller-supplied task and Contract
+to validate the circuit at both ends. The [test](../tests/test_circuit_schema.mjs)
+provides a task that calls the real worker and reads the saved file back.
+Run it from a checkout with the worker built.
+
+```sh
+git submodule update --init libraries/jarenjs
+npm ci --ignore-scripts
+node tests/test_circuit_schema.mjs bin/protosim
+```
+
+Schema validation checks the document shape. Keep `--circuit-check` in the
+task to catch invalid electrical references, then run with the intended
+firmware to check pin and controller support. A future TangleAI caller
+could propose a value change through this same interface. The example runs
+locally and needs no external service. JavaScript is optional on the host
+and never runs in the simulator.
 
 The trace is newline-delimited JSON. The first line contains `$trace`
 version `0.1`, clock frequency `hz` and an ordered array `nets`.
@@ -134,6 +159,9 @@ worker and fetches the pinned [Clay header](https://github.com/nicbarker/clay/tr
 Clay lays out the panes. SDL3 creates windows and the child process. Cairo
 renders the schematic and scope. No graphical dependencies are needed for
 `make CIRCUIT=1`. Override `GUI_CFLAGS` and `GUI_LIBS` to use a local SDK.
+The Linux release packages include the headless worker and the schema.
+Build the desktop executable from source. On Windows follow the
+[MSYS2 instructions](../WINDOWS.md#optional-circuit-editor).
 
 ```sh
 make -j4 GUI=1

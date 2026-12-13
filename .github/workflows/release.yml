@@ -42,7 +42,7 @@ jobs:
         npm ci --ignore-scripts
         npm run setup
         npm run build -- CIRCUIT=1
-        node tests/test_circuit_schema.mjs
+        node tests/test_circuit_schema.mjs bin/protosim
 
     - name: Verify the tagged source and compiled revisions
       if: github.ref_type == 'tag'

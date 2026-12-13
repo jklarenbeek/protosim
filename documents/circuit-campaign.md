@@ -30,6 +30,13 @@ unknown versions, duplicate keys and preservation of the prior output on
 failure. `node tests/test_circuit_schema.mjs` passed against the pinned
 JarenJS checkout. It checks the example, a generated form field and valid
 and invalid edits at `/components/C1/value`. Run after `npm ci`.
+With the optional worker argument,
+`node tests/test_circuit_schema.mjs bin/protosim` also ran the
+[JarenJS exchange](../examples/circuits/jarenjs.mjs) against the native
+file writer. The 220 nF edit and UTF-8 annotation survived, the original
+100 nF document stayed unchanged, and Contract rejected a negative value
+before the task ran and an invalid result after it ran. The release
+workflow repeats this with the pinned JarenJS checkout.
 
 ## CS02–CS04 · Worker
 
@@ -55,6 +62,8 @@ at sample 128. It checks the resulting level at sample 129. The captured
 like builds, without assuming that text sizes are portable. Run
 `SDL_VIDEODRIVER=dummy make GUI=1 test-circuit-gui` after compiling the AVR
 example and both Pico examples. Native platform results belong to CS10.
+An X11 run with `--ms 220` also matched all 22,296 samples and the header
+byte for byte after the 16,384-sample display buffer wrapped.
 
 ## CS08 · Controller devices
 
@@ -63,6 +72,9 @@ The same JSON document and separate AVR and Pico SDK probes returned
 the UART or SPI peer left only `U`. Removing the I²C memory left `US`.
 The tests also check a missing hardware port, duplicate addresses,
 invalid bytes, save and reload. See the [device guide](circuits.md).
+With the AVR probe and `--run-ms 10 --reset-at 5:pin` the UART captured
+`USIUS`. On the second boot the probe saw the value written by the first
+boot instead of its initial memory byte. This check is AVR-specific.
 
 ## CS09 · Regression and performance
 

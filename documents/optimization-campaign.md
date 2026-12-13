@@ -41,6 +41,10 @@ provides test images and digital trace checks for Protoduino optimization
 **10**, TUI **08** and library **03a** and **03c**. The next gate is a
 set of physical recordings with the board and instrument settings.
 
+The [circuit campaign](circuit-campaign.md) tracks the optional worker
+and desktop application separately. Its virtual devices and trace checks
+do not replace the board measurements.
+
 Protosim v1.0.13 and v1.0.14 pin Protoduino v0.0.15 at `62e18ef` for the
 [AVR compiler and replay checks](#09a-protoduino-replay). The Pages
 tests check every guide's Protoduino source links against this checkout,
