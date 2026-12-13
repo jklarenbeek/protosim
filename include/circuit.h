@@ -93,12 +93,15 @@ static inline double cs_default(cs_kind k) {
     return 0;
   }
 }
-typedef enum { CS_UART_ECHO, CS_SPI_LOOP, CS_I2C_MEMORY, CS_SSD1306, CS_TMP102 } cs_bus_kind;
+typedef enum { CS_UART_ECHO, CS_SPI_LOOP, CS_I2C_MEMORY, CS_SSD1306, CS_TMP102, CS_SD_SPI } cs_bus_kind;
+static inline bool cs_spi(cs_bus_kind k) { return k == CS_SPI_LOOP || k == CS_SD_SPI; }
 typedef struct {
   char id[CS_NAME];
   cs_bus_kind kind;
   uint8_t port, address, mask, data[256];
   double temperature;
+  const char *cs, *text;
+  bool inserted, read_only;
 } cs_device;
 
 typedef struct {

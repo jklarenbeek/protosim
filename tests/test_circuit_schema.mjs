@@ -52,6 +52,12 @@ try {
     {kind:"ws2812b", a:"A", order:"grbw"},
   ]) assert(!check({...doc,components:{Test: component}}), component.kind);
   assert(!check({...doc,devices:{Sky:{kind:"ssd1306",address:72,port:0}}}));
+  for (const Card of [
+    {kind:"sd-spi",port:0},
+    {kind:"sd-spi",port:1,cs:"GP28",inserted:1},
+    {kind:"sd-spi",port:0,cs:"D4",text:"x".repeat(129)},
+    {kind:"spi-loopback",port:0,readOnly:true},
+  ]) assert(!check({...doc,devices:{Card}}));
   const adjusted = api.setValueAtPointer(doc, '/components/C1/value', 220e-9);
   assert(check(adjusted));
   assert.deepEqual(adjusted.components, load('examples/circuits/jarenjs.circuit.json').components);

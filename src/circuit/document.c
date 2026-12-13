@@ -105,6 +105,24 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
       if (mask && !number(mask, 0, 255, true)) FAIL("%s: invalid SPI xor byte", id);
       d->kind = CS_SPI_LOOP;
       d->mask = mask ? yyjson_get_num(mask) : 0;
+    } else if (yyjson_equals_str(kind, "sd-spi")) {
+      if (!members(v, " kind port cs inserted readOnly text extensions ", error)) return false;
+      d->kind = CS_SD_SPI;
+      d->cs = yyjson_get_str(yyjson_obj_get(v, "cs"));
+      yyjson_val *in = yyjson_obj_get(v, "inserted"), *ro = yyjson_obj_get(v, "readOnly"),
+                 *text = yyjson_obj_get(v, "text");
+      if (!identifier(d->cs) || (in && !yyjson_is_bool(in)) || (ro && !yyjson_is_bool(ro)))
+        FAIL("%s: invalid card controls", id);
+      if (text) {
+        if (!yyjson_is_str(text)) FAIL("%s: expected DEMO.TXT text", id);
+        d->text = yyjson_get_str(text);
+        // Count UTF-8 code points exactly as JSON Schema does. The reader validated UTF-8.
+        unsigned chars = 0;
+        for (const unsigned char *p = (const unsigned char *)d->text; *p; ++p)
+          if ((*p & 0xc0) != 0x80 && ++chars > 128) FAIL("%s: DEMO.TXT exceeds 128 characters", id);
+      }
+      d->inserted = !in || yyjson_get_bool(in);
+      d->read_only = yyjson_get_bool(ro);
     } else if (yyjson_equals_str(kind, "ssd1306")) {
       if (!members(v, " kind port address extensions ", error)) return false;
       yyjson_val *address = yyjson_obj_get(v, "address");
@@ -140,7 +158,8 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
       FAIL("%s: unknown device model", id);
     for (size_t j = 0; j < i; j++) {
       cs_device *other = &b->devices[j];
-      if ((other->kind == d->kind || d->address) && other->port == d->port && other->address == d->address)
+      if ((other->kind == d->kind || d->address || (cs_spi(other->kind) && cs_spi(d->kind))) &&
+          other->port == d->port && other->address == d->address)
         FAIL("%s: device address or port in use", id);
     }
   }

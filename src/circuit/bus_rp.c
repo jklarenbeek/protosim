@@ -4,7 +4,7 @@
 
 bool cs_rp_device(cs_peer *p) {
   cs_device *d = p->device;
-  if (d->kind == CS_SPI_LOOP) {
+  if (cs_spi(d->kind)) {
     spi_attach_device(d->port, cs_spi_transfer, NULL, p);
     return true;
   }

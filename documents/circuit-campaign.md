@@ -40,6 +40,14 @@ Physical board measurements stay in the
 | CS18 | CS17 | Run firmware against an I²C temperature sensor and OLED on AVR and RP2. | Verified |
 | CS19 | CS18 | Wire components in the editor, replay pixels, verify lean builds and publish the component guide. | Verified |
 
+## Storage and strip campaign
+
+| Order | Depends on | Acceptance gate | Status |
+| --- | --- | --- | --- |
+| CS20 | CS19 | Read and write a virtual SPI SDHC card on AVR and RP2. Check chip select, CRC, removal, write protection and FAT32. | Verified locally |
+| CS21 | CS17, CS20 | Read a palette from the card and decode complete 144-pixel RGBW frames. Preserve single-probe behavior. | In progress |
+| CS22 | CS20, CS21 | Inspect and edit both models, replay, check module switches, verify hosts and publish. | Ready after CS21 |
+
 ## CS01 · JSON document
 
 Use `make CIRCUIT=1`, then `python3 tests/test_circuit.py`. The two
@@ -310,6 +318,6 @@ On this host the full worker gained 15,888 bytes of text, 2,112 bytes
 of data and 512 bytes of BSS. The desktop allocates an extra 16 MiB
 history only for an OLED and 1 MiB only for timed pixel probes.
 
-The next independent order is CS11, only if a separate solver is requested.
+CS11 remains independent, only if a separate solver is requested.
 Physical UART and bus measurements belong to the board campaign. None
 of these simulations qualifies as a hardware capture.

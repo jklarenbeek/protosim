@@ -38,18 +38,30 @@
     }
   },
   "$defs": {
+    "card": { "properties": { "kind": { "const": "sd-spi" } } },
     "device": {
       "type": "object", "required": ["kind", "port"], "additionalProperties": false,
       "properties": {
         "kind": { "type": "string" },
         "port": { "type": "integer", "minimum": 0, "maximum": 1 },
         "address": { "type": "integer", "minimum": 8, "maximum": 119 },
+        "cs": { "$ref": "#/$defs/id" },
+        "inserted": { "type": "boolean", "default": true },
+        "readOnly": { "type": "boolean", "default": false },
+        "text": { "type": "string", "maxLength": 128 },
         "temperature": { "type": "number", "minimum": -40, "maximum": 125, "default": 25 },
         "initial": { "type": "array", "maxItems": 256, "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
         "xor": { "type": "integer", "minimum": 0, "maximum": 255 },
         "extensions": { "type": "object" }
       },
+      "dependentSchemas": {
+        "cs": { "$ref": "#/$defs/card" },
+        "text": { "$ref": "#/$defs/card" },
+        "inserted": { "$ref": "#/$defs/card" },
+        "readOnly": { "$ref": "#/$defs/card" }
+      },
       "oneOf": [
+        { "properties": { "kind": { "const": "sd-spi" }, "temperature": false, "address": false, "initial": false, "xor": false }, "required": ["cs"] },
         { "properties": { "kind": { "const": "uart-echo" }, "temperature": false, "port": { "const": 0 }, "address": false, "initial": false, "xor": false } },
         { "properties": { "kind": { "const": "spi-loopback" }, "temperature": false, "address": false, "initial": false } },
         { "properties": { "kind": { "const": "ssd1306" }, "temperature": false, "address": { "enum": [60,61] }, "xor": false, "initial": false }, "required": ["address"] },

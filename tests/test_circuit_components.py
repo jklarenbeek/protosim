@@ -268,6 +268,52 @@ class Bench(unittest.TestCase):
                 )
                 run("--circuit-check", path, ok=False)
 
+    def test_spi_card(self):
+        for target in ("uno", "rp2040", "rp2350"):
+            avr = target == "uno"
+            name = "marquee/marquee" if avr else "rp2/pico_card/pico_card"
+            doc = json.loads(Path(f"examples/{name}.circuit.json").read_bytes())
+            elf = "examples/marquee/marquee.elf" if avr else f"examples/rp2/out/{target}/pico_card.elf"
+            dev = next(iter(doc["devices"].values()))
+            dev["text"] = "☀ 8"
+            for mode in ("normal", "readOnly", "missing", "wrong pin"):
+                device = dict(dev, readOnly=mode == "readOnly", inserted=mode != "missing")
+                if mode == "wrong pin":
+                    device["cs"] = "C3" if avr else "GP17"
+                self.trace(doc["components"], devices={"Slot": device}, vcc=doc["vcc"], elf=elf,
+                           ms=80, tickUs=25, hz=16000000 if avr else None)
+                tx = bytes(e["$tx"][1] for e in self.events if "$tx" in e)
+                blocks = [e["$sd"] for e in self.events if "$sd" in e]
+                if mode in ("missing", "wrong pin"):
+                    self.assertFalse(blocks)
+                    self.assertIn(b"SD unavailable",tx)
+                    continue
+                self.assertIn("☀ 8".encode(),tx)
+                self.assertEqual([r[3] for r in blocks[:4]], [0,2048,18464,18472])
+                self.assertTrue(all(r[1]=="Slot" and len(bytes.fromhex(r[4]))==512 for r in blocks))
+                self.assertEqual(bytes.fromhex(blocks[1][4])[82:90], b"FAT32   ")
+                if mode == "readOnly":
+                    self.assertTrue(all(r[2]=="read" for r in blocks))
+                    self.assertIn(b"write rejected",tx)
+                    continue
+                self.assertEqual(blocks[4][2:], ["write",18472,blocks[5][4]])
+                self.assertTrue(bytes.fromhex(blocks[4][4]).startswith("☀ 9".encode()))
+                self.assertIn(b"SD verified 9",tx)
+                if not avr:
+                    self.assertIn("☀ 9".encode(),tx)
+                    self.assertIn(b"SD verified 0",tx)
+                    self.assertEqual(len(blocks),12)
+
+    def test_card_validation(self):
+        card = {"kind": "sd-spi","port":0,"cs":"D4"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"bad.json"
+            for devices in ({"S":dict(card,cs=None)}, {"S":dict(card,inserted=1)},
+                            {"S":dict(card,text="x"*129)}, {"S":dict(card,address=66)},
+                            {"S":card,"L":{"kind":"spi-loopback","port":0}}):
+                path.write_text(json.dumps({"$circuit":"0.1","vcc":5,"components":{},"devices":devices}))
+                run("--circuit-check",path,ok=False)
+
     def test_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.json"

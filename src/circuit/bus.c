@@ -5,9 +5,28 @@
 #include "stimulus.h"
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
+#include "sdcard.h"
 
 static cs_peer peers[CS_DEVICES];
 static int count;
+#ifdef CS_SD
+static struct {
+  sim_pin_t pin;
+  cs_sd *card;
+} slots[CS_DEVICES];
+static void select_edge(void *ctx, int high) {
+  if (high) cs_sd_release(ctx);
+}
+#endif
+void cs_bus_close(void) {
+#ifdef CS_SD
+  for (int i = 0; i < CS_DEVICES; i++) {
+    free(slots[i].card);
+    slots[i].card = NULL;
+  }
+#endif
+}
 static struct {
   uint8_t bytes[64];
   unsigned read, used;
@@ -73,6 +92,18 @@ uint8_t cs_i2c_read(void *context) {
 
 uint8_t cs_spi_transfer(void *context, uint8_t byte) {
   cs_peer *p = context;
+#ifdef CS_SD
+  if (p->device->kind == CS_SD_SPI) {
+    int index = (int)(p - peers);
+    cs_sd *card = slots[index].card;
+    if (!card) return 0xff;
+    if (sim->output(slots[index].pin) != 0) {
+      cs_sd_release(card);
+      return 0xff;
+    }
+    return cs_sd_byte(card, byte);
+  }
+#endif
   return byte ^ p->device->mask;
 }
 
@@ -93,6 +124,9 @@ static void reset_devices(void) {
   for (int i = 0; i < count; i++) {
     cs_peer *p = &peers[i];
     p->selected = false;
+#ifdef CS_SD
+    if (slots[i].card) cs_sd_release(slots[i].card);
+#endif
     cs_i2c_start(p);
 #ifdef PROTOSIM_BRAMBLE
     /* Bramble removes attached peripherals on a chip reset. */
@@ -106,6 +140,31 @@ bool cs_bus_attach(cs_board *b, char *error) {
     cs_device *d = b->devices + i;
     cs_peer *p = peers + i;
     p->device = d;
+    if (d->kind == CS_SD_SPI) {
+#ifdef CS_SD
+      const char *end;
+      sim_pin_t *pin = &slots[i].pin;
+      if (sim->pin(d->cs, pin, &end) < 0 || *end || !sim->has_pin(*pin)) {
+        snprintf(error, CS_ERROR, "%s: unavailable SD chip select %s", d->id, d->cs);
+        return false;
+      }
+      if (d->inserted) {
+        cs_sd *card = slots[i].card = calloc(1, sizeof *card);
+        if (!card) {
+          snprintf(error, CS_ERROR, "%s: cannot allocate SD card", d->id);
+          return false;
+        }
+        card->id = d->id;
+        card->event = cs_card_trace;
+        card->media.text = d->text;
+        card->read_only = d->read_only;
+        sim->watch(*pin, select_edge, card);
+      }
+#else
+      snprintf(error, CS_ERROR, "%s: SD card requires SD=1", d->id);
+      return false;
+#endif
+    }
     if (d->kind == CS_TMP102) {
       // Configuration, low and high limits at power-up.
       memcpy(d->data + 2, (uint8_t[]){0x60, 0xa0, 0x4b, 0, 0x50, 0}, 6);

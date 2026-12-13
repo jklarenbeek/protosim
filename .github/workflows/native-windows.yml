@@ -25,6 +25,7 @@ on:
       - tests/test_circuit_flow.py
       - tests/test_circuit_gui.*
       - tests/test_circuit_oled.c
+      - tests/test_circuit_sd.c
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
       - tests/test_avr_images.py
@@ -117,6 +118,7 @@ jobs:
             examples/demo/demo.elf
             examples/uart_echo/uart_echo.elf
             examples/weather/weather.elf
+            examples/marquee/marquee.elf
             examples/pixels/pixels.elf
             examples/terrarium/terrarium.elf
             build/circuit/feedback.elf

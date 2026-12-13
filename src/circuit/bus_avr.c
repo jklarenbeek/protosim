@@ -34,7 +34,7 @@ bool cs_avr_device(cs_peer *p) {
     return avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_OUTPUT) &&
            avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_INPUT);
   }
-  bool spi = p->device->kind == CS_SPI_LOOP;
+  bool spi = cs_spi(p->device->kind);
   int port = p->device->port;
   /* Single-controller parts use numeric zero. Numbered SPI instances
      in simavr also use the ASCII form of the port. */

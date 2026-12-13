@@ -18,6 +18,8 @@ bool cs_avr_device(cs_peer *peer);
 bool cs_rp_device(cs_peer *peer);
 bool cs_bus_attach(cs_board *board, char *error);
 void cs_bus_tx(uint8_t byte);
+void cs_bus_close(void);
+void cs_card_trace(const char *id, bool write, uint32_t sector, const uint8_t *bytes);
 bool cs_bus_step(char *error);
 void cs_oled_start(void);
 void cs_oled_write(uint8_t b);

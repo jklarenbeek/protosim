@@ -69,6 +69,7 @@ def recordings(directory, sketches):
         "49": "PASS", "50": b"\0\0\1\xfeZ", "52": b"\0\0\1\xff[",
         "60": "ticker   W 3", "61": "PASS",
     } if sketches else {
+        "marquee": "SD verified 1", "rp2-pico_card": "SD verified 2",
         "weather": "23.5C", "rp2-pico_weather": "-6.3C",
         "circuits-bus": "USI", "demo": "666", "reset_cause": "power-on",
         "uart_echo": "Ready\r\nHi!", "uart_interrupt": "Echo: T",

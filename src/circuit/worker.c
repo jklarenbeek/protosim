@@ -1,5 +1,6 @@
 #include "worker.h"
 #include "bus.h"
+#include "sdcard.h"
 #include "uart_replay.h"
 #include <inttypes.h>
 #include <math.h>
@@ -13,6 +14,20 @@ static FILE *record;
 static sim_cycles_t last, interval;
 static unsigned rows;
 static bool interactive, dirty, with_flow, latch;
+#ifdef CS_SD
+void cs_card_trace(const char *id, bool write, uint32_t sector, const uint8_t *bytes) {
+  if (!with_flow) return;
+  static const char digits[] = "0123456789abcdef";
+  char hex[2 * SD_BYTES + 1];
+  for (int i = 0; i < SD_BYTES; i++) {
+    hex[2 * i] = digits[bytes[i] >> 4];
+    hex[2 * i + 1] = digits[bytes[i] & 15];
+  }
+  hex[2 * SD_BYTES] = 0;
+  fprintf(record, "%s{\"$sd\":[%" PRIu64 ",\"%s\",\"%s\",%" PRIu32 ",\"%s\"]}\n", interactive ? "@" : "",
+          sim->now(), id, write ? "write" : "read", sector, hex);
+}
+#endif
 static uint8_t tx_byte;
 static void serial_byte(uint8_t byte) {
 #ifdef CS_BUS
@@ -297,6 +312,9 @@ failed:
 bool cs_finish(void) {
   bool ok = !record || record == stdout || !fclose(record);
   record = NULL;
+#ifdef CS_BUS
+  cs_bus_close();
+#endif
   cs_free(&state->board);
   free(state);
   state = NULL;
