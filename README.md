@@ -10,6 +10,8 @@ include an animated scope and an interactive UART terminal. Try the
 RGB indicator and a 128 × 64 OLED, or the [switched coil](examples/terrarium/terrarium.circuit.json).
 [Night train](examples/marquee/marquee.circuit.json) reads a colour palette
 from a simulated FAT32 SD card and animates a 144 LED/m RGBW strip.
+[Watch the replay](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4)
+or try the [Arduino sketch](documents/circuit-components.md#use-arduino-libraries).
 The [component guide](documents/circuit-components.md) includes datasheets and measured examples.
 After building simavr, use `make CIRCUIT=1` for the headless worker or
 `make GUI=1` for the worker and separate Clay, SDL3 and Cairo editor.

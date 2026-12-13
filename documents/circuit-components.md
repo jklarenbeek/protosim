@@ -40,8 +40,8 @@ bin/protosim-circuit examples/rp2/pico_weather/pico_weather.circuit.json example
 ## Choosing parts
 
 The selection from [SparkFun Originals](https://www.sparkfun.com/special-categories/sparkfun-originals.html)
-and [Seeed Studio](https://www.seeedstudio.com/) covers four common tasks.
-Read a sensor, switch a load, send timed data and draw a result. The
+and [Seeed Studio](https://www.seeedstudio.com/) covers five common tasks.
+Read a sensor, switch a load, send timed data, draw a result and store a file. The
 [discrete semiconductor kit](https://learn.sparkfun.com/tutorials/discrete-semiconductor-kit-identification-guide/kit-contents)
 informed the choice of complementary transistors. The
 [Qwiic temperature sensor](https://www.sparkfun.com/sparkfun-digital-temperature-sensor-tmp102-qwiic.html)
@@ -49,8 +49,8 @@ and [Grove thermistor](https://wiki.seeedstudio.com/Grove-Temperature_Sensor_V1.
 let students compare I²C with an ADC using the same quantity.
 
 Select **Parts 1/2** or scroll on the left palette. The second page has
-14 new models. Click a component, then the canvas. Click an existing
-terminal and then its destination to connect the two. I²C devices attach
+15 models. Click a component, then the canvas. Click an existing
+terminal and then its destination to connect the two. SPI and I²C devices attach
 to controllers and appear to the right of the circuit. Click a device to
 edit the port or address. Delete removes the selection. Undo restores it.
 
@@ -136,9 +136,10 @@ hex numbers separate RGB and white.
   at 20 mA. This mapping is illustrative.
 - **Addressable LEDs.** [Firefly parade](../examples/pixels/pixels.circuit.json)
   uses [timed AVR writes](../examples/pixels/pixels.c). Attach a probe to
-  `a` for each pixel to view. Index `value` starts at zero. Up to 16
-  probes may each select an index between 0 and 1023. Two probes can watch
-  the same wire. Each latches its word after a low reset interval.
+  `a` and set `value` to the first zero-based index (0–1023). Select a
+  single pixel by default or set `count` to show consecutive pixels.
+  Up to 16 probes can display 288 LEDs in total. Several probes may
+  observe different parts of the same wire.
 
 ![One GRB stream and a second RGBW stream](circuit-pixels.png)
 
@@ -147,11 +148,166 @@ hex numbers separate RGB and white.
 | [ws2812b](https://cdn.sparkfun.com/datasheets/BreakoutBoards/WS2812B.pdf) | 24-bit GRB | 400 ns, 800 ns | 50 µs |
 | [sk6812-rgbw](https://cdn-shop.adafruit.com/product-files/2757/p2757_SK6812RGBW_REV01.pdf) | 32-bit RGBW per revision 01. Use `"order": "grbw"` for GRBW strips. | 300 ns, 600 ns | 80 µs |
 
-The decoder uses cycle-stamped edges, a ±150 ns high-time window and
-a 650–1850 ns bit-period check. It ignores incomplete words and invalid
-bursts. Reset is observed on the next sample or edge. Use direct GPIO
-outputs whose transitions are exposed by the simulator. The probes do
-not drive a cascaded output or estimate LED strip supply current.
+The decoder checks cycle-stamped edges against a ±150 ns high-time
+window and a 650–1850 ns bit period. The default SK6812 timing is
+`strict`. Selecting `"timing":"neopixel"` extends the high time for a
+one up to 950 ns to accommodate drivers that hold the pin high for
+13 clocks at 16 MHz (812.5 ns). Zero and reset timing stay unchanged.
+Invalid bursts are discarded. At reset, complete words latch and any
+untouched LEDs keep their colours. The decoder sees reset on the next
+sample or edge.
+
+Use direct GPIO outputs whose transitions are exposed by the simulator.
+Set `"traceEdges":false` on a circuit to keep just the periodic samples
+on the scope. The decoder still sees the edges between ticks. Use the
+default `true` for pulse measurements because a coarse scope can miss
+transitions. Probes model the data stream only. They neither drive a
+cascaded output nor estimate supply current or voltage drop.
+
+## SD cards and RGBW strips
+
+[Watch Night train in the editor](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4).
+One metre of strip has 144 SK6812 RGBW LEDs. The Uno fetches four colours
+from a file on an SD card. The replay stretches 680 ms of firmware activity
+to eight seconds. Pause when the strip first lights up and look at its last LED.
+
+![The selected LED at the lower left has zero red, green and blue with white at 255](circuit-marquee.png)
+
+```sh
+python3 scripts/circuit-examples.py --example marquee --open
+```
+
+1. Press F2 to see the palette read by the [Uno firmware](../examples/marquee/marquee.c).
+   Return with F2. Follow the continuous strip as it folds across four rows.
+   Click the last LED, number 143, at the lower left. Pause the replay and
+   move the scope cursor to 34.2 ms. The white die is at 255 with all three
+   RGB channels off. The underline marks white output.
+2. Select **SDHC**, click **DEMO.TXT** and paste
+   `FF481000 00EFA200 355CFF00 FFFFFF00 0`. Press Enter to restart.
+   This changes the fourth band from the white die to an RGB mix.
+   The colours can look similar. Compare the four values in the inspector.
+3. Try another palette. Use four eight-digit hex words in `RRGGBBWW`
+   order with one space between words. The last decimal digit after the
+   palette is a play counter. The firmware increments it and reads it back.
+   Change **Writes** to block the write. What does F2 report now?
+
+The [circuit](../examples/marquee/marquee.circuit.json) uses the storage
+interface of the [Seeed SD Card Shield V4](https://wiki.seeedstudio.com/SD_Card_shield_V4.0/).
+On an Uno, `SD.begin(4)` selects PD4. The strip takes data from D8 (PB0).
+The example sends GRBW, swapping the first two bytes of each colour.
+A complete 144 × 32-bit transfer at 800 kbit/s takes 5.76 ms before reset.
+
+[SparkFun COM-14614](https://media.digikey.com/pdf/Data%20Sheets/Sparkfun%20PDFs/COM-14614_Web.pdf)
+is an exact 144 LED/m RGBW reference. [SparkFun marks it retired](https://news.sparkfun.com/2663).
+[Seeed's XIAO LED driver guide](https://wiki.seeedstudio.com/led_driver_board/)
+lists the SK6812 family. Check the strip's channel count and byte order.
+A three-channel 144 LED/m strip consumes 24 bits per pixel and has no separate white die.
+
+### Use Arduino libraries
+
+Try the same circuit with a static pattern, using the default palette.
+Compile this sketch for the Uno and open its ELF in place of
+`examples/marquee/marquee.elf`. This was tested with Arduino AVR core
+1.8.6, SD 1.3.0 and Adafruit NeoPixel 1.12.3. Leave **Timing** on
+**NeoPixel**. The four colours repeat 36 times. F2 should show
+`144 pixels` and the last LED should have only white enabled.
+
+```cpp
+#include <SPI.h>
+#include <SD.h>
+#include <Adafruit_NeoPixel.h>
+
+Adafruit_NeoPixel strip(144, 8, NEO_GRBW + NEO_KHZ800);
+
+void setup() {
+  Serial.begin(115200);
+  strip.begin();
+  if (strip.numPixels() != 144 || !SD.begin(4)) {
+    Serial.println(F("Check memory and card"));
+    return;
+  }
+  File file = SD.open("DEMO.TXT");
+  if (!file) return;
+  for (int band = 0; band < 4; ++band) {
+    char word[9] = {};
+    if (file.read(word, 8) != 8) return;
+    char *end;
+    uint32_t v = strtoul(word, &end, 16);
+    if (end != word + 8 || (band < 3 && file.read() != ' ')) return;
+    for (int i = band; i < 144; i += 4) {
+      strip.setPixelColor(i, v >> 24, v >> 16, v >> 8, v);
+    }
+  }
+  file.close();
+  strip.show();
+  Serial.println(F("144 pixels"));
+}
+
+void loop() {}
+```
+
+Save the sketch as `Palette/Palette.ino` in a scratch directory.
+With the core and both libraries installed, run the following from the
+Protosim checkout, replacing the scratch path with your own.
+
+```sh
+arduino-cli compile --fqbn arduino:avr:uno --output-dir build/palette /path/to/Palette
+bin/protosim-circuit examples/marquee/marquee.circuit.json build/palette/Palette.ino.elf
+```
+
+This example runs in the simulator. The 576-byte pixel buffer and SD
+library share the Uno's RAM. Check available memory before increasing
+the LED count. Simulation does not test the strip's power requirements.
+
+### A postcard that survives reset
+
+![The XIAO expansion base reads DEMO.TXT at sector 18472 over SPI0](circuit-postcard.png)
+
+```sh
+python3 scripts/circuit-examples.py --example pico_card --open
+```
+
+The [Postcard circuit](../examples/rp2/pico_card/pico_card.circuit.json)
+models the microSD slot on the [Seeed Studio XIAO expansion base](https://www.seeedstudio.com/Seeeduino-XIAO-Expansion-board-p-4746.html).
+[Seeed uses D2 for chip select](https://wiki.seeedstudio.com/Seeeduino-XIAO-Expansion-Board/),
+which is [GPIO28 on XIAO RP2040](https://wiki.seeedstudio.com/XIAO-RP2040/).
+The [firmware](../examples/rp2/pico_card/pico_card.c) writes 1, resets
+the processor with its watchdog, reads 1 and writes 2. Compare the two
+messages in the terminal. Use **Run** to get a fresh card. Try removing
+the card in the inspector, then reinsert it and make it read-only.
+
+```json
+{
+  "$circuit": "0.1",
+  "vcc": 3.3,
+  "components": {},
+  "devices": {
+    "Slot": {"kind":"sd-spi","port":0,"cs":"GP28","inserted":true,
+             "readOnly":false,"text":"Greetings from the Pico! 0"}
+  }
+}
+```
+
+The [SPI card model](../src/circuit/sdcard.c) uses a hardware SPI
+controller and an active-low GPIO. Use one peer per SPI port. It supports
+SDHC initialization, CRC, register reads, single and multi-block
+reads and writes. See the [SPI protocol reference](https://elm-chan.org/docs/mmc/mmc_e.html)
+and the [SD Association specifications](https://www.sdcard.org/downloads/pls/).
+The model covers storage only. SDIO, electrical bus waveforms, flash wear
+and the other features on an expansion board are outside its scope.
+
+Each run starts with a sparse 4 GiB card. The FAT32 partition begins at
+sector 2048, the root directory at 18464 and `DEMO.TXT` at 18472.
+The optional `text` seeds up to 128 Unicode characters, defaulting to
+`"Hello from Protosim!\r\n"`. Saving the circuit saves the seed.
+Firmware changes stay in RAM through MCU resets and disappear on restart.
+No host file is mounted. Each inserted card has room for 128 distinct
+modified 512-byte sectors by default, including filesystem bookkeeping.
+Further writes to new sectors fail when full. Overwrites reuse a slot.
+The examples check the synthetic card identifier and layout before writing.
+
+Use `make CIRCUIT=1 SD=0` to omit the card or `PIXELS=0` to omit the strip
+decoder. `BUS=0` removes all controller devices, including the card.
 
 ## I²C modules
 
@@ -208,12 +364,22 @@ without these devices retains the previous trace format.
 
 ```json
 {"$pixel":[1793,"First",255,24,0,0]}
+{"$strip":[440000,"Pair","ff481000000000ff"]}
 {"$oled":[929440,"Sky",1012,"01"]}
 ```
 
 The first two fields are the cycle and the JSON identifier. A pixel
-record carries red, green, blue and white bytes in that order. For an
-OLED, start with 1024 zero bytes. Decode the hex string into bytes and
+record carries red, green, blue and white bytes in that order. A strip
+sends the same four bytes per updated LED in one hex string. Decode
+eight hex digits at a time starting at the first displayed pixel,
+independent of wire order. In the example the second LED is white only.
+
+A `$sd` record contains the cycle, device identifier, `"read"` or
+`"write"`, logical sector number and the 512 bytes as 1024 hex digits.
+Only completed block transfers appear. Look for a read, write and
+read of sector 18472 in Night train.
+
+For an OLED, start with 1024 zero bytes. Decode the hex string into bytes and
 replace the span at the given offset. For pixel (x,y), read byte
 `128 * floor(y/8) + x`, bit `y % 8`. The bytes represent visible pixels
 after remap and inversion. The [regression tests](../tests/test_circuit_components.py)

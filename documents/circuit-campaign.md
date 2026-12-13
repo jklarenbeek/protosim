@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS19 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS22 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -44,9 +44,9 @@ Physical board measurements stay in the
 
 | Order | Depends on | Acceptance gate | Status |
 | --- | --- | --- | --- |
-| CS20 | CS19 | Read and write a virtual SPI SDHC card on AVR and RP2. Check chip select, CRC, removal, write protection and FAT32. | Verified locally |
-| CS21 | CS17, CS20 | Read a palette from the card and decode complete 144-pixel RGBW frames. Preserve single-probe behavior. | Verified locally |
-| CS22 | CS20, CS21 | Inspect and edit both models, replay, check module switches, verify hosts and publish. | In progress |
+| CS20 | CS19 | Read and write a virtual SPI SDHC card on AVR and RP2. Check chip select, CRC, removal, write protection and FAT32. | Verified |
+| CS21 | CS17, CS20 | Read a palette from the card and decode complete 144-pixel RGBW frames. Preserve single-probe behavior. | Verified |
+| CS22 | CS20, CS21 | Inspect and edit both models, replay, check module switches, verify hosts and publish. | Verified |
 
 ## CS01 · JSON document
 
@@ -317,6 +317,88 @@ Timing varied with host load. Faster and slower cells both occurred.
 On this host the full worker gained 15,888 bytes of text, 2,112 bytes
 of data and 512 bytes of BSS. The desktop allocates an extra 16 MiB
 history only for an OLED and 1 MiB only for timed pixel probes.
+
+## CS20–CS22 · SD storage and full strips
+
+The [lessons and Arduino sketch](circuit-components.md#sd-cards-and-rgbw-strips)
+use the Seeed XIAO expansion base and Uno SD shield pin assignments.
+The 144 LED/m reference is the retired [SparkFun COM-14614](https://news.sparkfun.com/2663). The
+decoder also accepts 24-bit RGB streams when configured as WS2812B.
+
+- **CS20.** Run `make GUI=1 test-circuit-sd` and
+  `python3 -B tests/test_circuit_components.py` after building the examples.
+  The byte tests cover command and data CRC, multi-block transfers, block
+  limits and deselection before the last CRC byte. The firmware tests on
+  ATmega328P, RP2040 and RP2350 check UTF-8 data, wrong chip select,
+  removal, read-only media and sector contents. Both Pico builds read back
+  the changed file across a watchdog reset. A sparse export of the initial
+  partition passed `fsck.fat -n` and `mtype`. A separate Uno sketch using
+  Arduino SD 1.3.0 mounted the card, read `DEMO.TXT`, created `LESSON.TXT`,
+  closed it and reopened it to check the contents.
+- **CS21.** The 16 MHz Uno transmitter uses 20 clocks per bit, with 5 or
+  10 clocks high. A stock Adafruit NeoPixel 1.12.3 sketch needed 13 high
+  for a one. The strict window rejects that pulse. The optional NeoPixel
+  window accepts it and rejects 16 clocks. The guide sketch built with
+  Arduino CLI 1.4.1 and Arduino AVR core 1.8.6. Its SD read and GRBW
+  transmission reproduced all 576 expected bytes in RGBW order. Separate
+  288-pixel tests covered both GRB and GRBW. Changing the fourth word
+  from `000000FF` to `FFFFFF00` changed the last LED from white only
+  to an RGB mix.
+- **CS22.** Run `SDL_VIDEODRIVER=dummy make GUI=1 test-circuit-gui`.
+  Fourteen editor and worker traces matched. Linux X11 under Xvfb also
+  passed pixel selection, timing mode, card controls, UTF-8 edits and undo.
+  The [recording](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4)
+  uses 13,601 samples with 50 strip updates in 680 simulated ms. The
+  separate Postcard run contains 4,155 samples and two verified writes.
+  `SD=0` retained the other bus devices. `ANALOG=0 PIXELS=0` ran Postcard.
+  `BUS=0 ANALOG=0` retained timed LEDs. Each disabled model rejected its
+  circuit at attachment. The AVR-only worker without circuits and the
+  full desktop rebuilt in sequence without cleaning.
+
+The schema and JarenJS checks covered 91 documents. The 32 Protosim and
+53 Protoduino firmware runs recorded 627,602 samples and 15,890 UART bytes.
+The 83 lessons carried forward from v1.0.20 produced identical UART and
+JSONL files. The [course instructions](circuit-lessons.md) reproduce
+the recordings.
+
+The [native checks](https://github.com/jklarenbeek/protosim/actions/runs/49175765468)
+at `c340d48` passed on Ubuntu 24.04, macOS 15, Windows 11 Arm64 and
+Windows Server 2025 x64. These jobs exercised the same firmware in the
+desktop and headless tests. The x64 worker from this run also passed
+seven worker, six flow and fourteen component checks under Wine
+11.23 Staging in a private prefix. All 85 local firmware images gave
+byte-identical UART files and JSONL traces on Linux and under Wine.
+The standalone SD, NeoPixel and combined Arduino sketches passed in
+both environments. Native Windows 11 x64 remains untested.
+
+### Cost of the new models
+
+Night train used 2,336 bytes of flash and 1,204 bytes of static RAM on
+ATmega328P with avr-gcc 15.3.0. The buffers account for 512 bytes of
+sector data and 576 bytes of GRBW. With Arm GCC 14.2, Postcard used
+14,880 bytes of text and 1,728 bytes of BSS for RP2040, and 14,124
+bytes of text and 1,340 bytes of BSS for RP2350.
+
+The full Linux worker gained 8,936 bytes of text and 1,312 bytes of BSS.
+Data size was unchanged. Each inserted card allocates 128 writable
+sectors plus metadata on the host. The desktop allocates colour history
+only for circuits with timed pixels, adding a snapshot on a latch
+followed by a sample. A strip with 144 lights costs 576 bytes per snapshot.
+
+The unchanged CS09 full traces ran for 100 simulated ms. These are medians
+of nine alternating local runs after warm-up, including startup. Host load
+affects the differences.
+
+| Chip | v1.0.20 (ms) | c340d48 (ms) |
+| --- | ---: | ---: |
+| ATmega328P | 47.17 | 42.23 |
+| RP2040 | 37.03 | 35.43 |
+| RP2350 | 39.40 | 38.07 |
+
+For 72 simulated ms of Night train, five alternating runs gave 48.02 ms
+with edge recording and 37.37 ms with periodic sampling. JSONL shrank
+from 979,293 to 48,638 bytes. All four strip updates matched, including
+their cycle timestamps. Use edge recording to inspect individual pulses.
 
 CS11 remains independent, only if a separate solver is requested.
 Physical UART and bus measurements belong to the board campaign. None

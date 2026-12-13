@@ -8,6 +8,10 @@ The clip uses the editor's renderer and 812 samples from the simulated AVR.
 
 ## Try a circuit
 
+[Watch a simulated Uno load its palette from an SD card and drive 144 RGBW LEDs](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4).
+[Try Night train and Postcard](circuit-components.md#sd-cards-and-rgbw-strips)
+to compare RGB mixing with a dedicated white die and see what survives a reset.
+
 Explore the [weather station, addressable LEDs and switched-coil lessons](circuit-components.md)
 for worked examples, expected measurements and the component data sheets.
 

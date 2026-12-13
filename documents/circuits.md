@@ -219,8 +219,12 @@ Use + and − to change playback speed. Run starts a fresh simulation.
 - Click a component type, then click the canvas. Drag parts to reposition.
   Right-drag pans, the wheel zooms and Home restores the initial view.
 - Click **Parts 1/2** to switch palettes or scroll over it. The second page
-  contains transistors, diodes, LEDs, sensors and the OLED. Click an I²C
-  device on the canvas to edit its address, port or temperature.
+  includes transistors, diodes, LEDs, sensors, the OLED and the SD card.
+  Click an I²C device on the canvas to edit its address, port or temperature.
+  Select **SDHC** to choose the SPI controller and chip select, remove
+  the card, protect it against writes or edit the initial file. Click an
+  individual LED on a strip to inspect its channels. Try the
+  [SD and RGBW lessons](circuit-components.md#sd-cards-and-rgbw-strips).
 - Click a terminal, then the destination terminal to assign the first net
   name to the second terminal. Change the name in the inspector to disconnect.
   The editor draws orthogonal connections. Only matching names connect.
@@ -260,7 +264,7 @@ as before. Signed currents in amperes follow, in the order of component
 IDs in the header's `amps` array. The solver uses branch equations, then
 current conservation at each junction. An indeterminate split between
 ideal drivers is JSON null. Separate `{"$tx":[cycle,byte]}` records preserve
-the exact UART0 bytes. Addressable LEDs and the OLED emit
+the exact UART0 bytes. Addressable LEDs, SD cards and the OLED emit
 [time-stamped updates](circuit-components.md#reading-traces).
 A TX bit indicator is a decoded byte monitor. It
 does not reproduce start, stop and data transitions on the physical pin.
