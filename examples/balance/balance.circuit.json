@@ -1,0 +1,30 @@
+{
+  "$circuit": "0.1",
+  "title": "Tightrope  /  A two-wheel balancing act",
+  "vcc": 5,
+  "tickUs": 32,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 480,
+    "baud": 115200,
+    "question": "How does a controller recover after a bump?",
+    "observe": "The OLED plots tilt. A bump arrives halfway. Try setting Gain to 0.5 V."
+  },
+  "components": {
+    "Forward": {"kind": "output","a": "push","x": 1,"y": 1,"pin": "B0"},
+    "Reverse": {"kind": "output","a": "pull","x": 3,"y": 1,"pin": "B1"},
+    "OK": {"kind": "output","a": "ok","x": 1,"y": 2,"pin": "B2"},
+    "Down": {"kind": "output","a": "fell","x": 3,"y": 2,"pin": "B3"},
+    "Stable": {"kind": "led","a": "ok","x": 1,"y": 3},
+    "Fall": {"kind": "led","a": "fell","x": 3,"y": 3},
+    "Lean": {"kind": "source","a": "angle","x": 1,"y": 4,"value": 2.67},
+    "Angle": {"kind": "adc","a": "angle","x": 3,"y": 4,"channel": 0},
+    "Gain": {"kind": "source","a": "kp","x": 5,"y": 4,"value": 3},
+    "Knob": {"kind": "adc","a": "kp","x": 7,"y": 4,"channel": 1}
+  },
+  "devices": {
+    "Map": {"kind": "ssd1306","address": 60,"port": 0}
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$circuit": "0.1",
+  "title": "Last battery  /  Losing torque",
+  "vcc": 5,
+  "tickUs": 40,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 560,
+    "baud": 115200,
+    "question": "Which leans can a weak motor catch?",
+    "observe": "Read the F2 trials. Raise Battery to 5 V and watch the 8° run on the OLED."
+  },
+  "components": {
+    "Forward": {"kind": "output","a": "push","x": 1,"y": 1,"pin": "B0"},
+    "Reverse": {"kind": "output","a": "pull","x": 3,"y": 1,"pin": "B1"},
+    "OK": {"kind": "output","a": "ok","x": 1,"y": 2,"pin": "B2"},
+    "Down": {"kind": "output","a": "fell","x": 3,"y": 2,"pin": "B3"},
+    "Stable": {"kind": "led","a": "ok","x": 1,"y": 3},
+    "Fall": {"kind": "led","a": "fell","x": 3,"y": 3},
+    "Battery": {"kind": "source","a": "supply","x": 1,"y": 4,"value": 0.5},
+    "Limit": {"kind": "adc","a": "supply","x": 3,"y": 4,"channel": 0}
+  },
+  "devices": {
+    "Map": {"kind": "ssd1306","address": 60,"port": 0}
+  }
+}

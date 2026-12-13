@@ -122,6 +122,38 @@ class Labs(unittest.TestCase):
         self.assertLess(min(clock.amps("Coil")), -.002)
         self.assertGreater(rises(clock.volts("north")), rises(Trial("madclock", Tempo=5).volts("north")))
 
+    def test_map(self):
+        normal = Trial("cartographer", Slip=0)
+        slipped = Trial("cartographer")
+        self.assertIn("steps 28 fixes 0 pose 1,1", normal.tx)
+        self.assertIn("steps 29 fixes 1 pose 1,1", slipped.tx)
+        self.assertEqual(normal.tx.splitlines()[-8:], slipped.tx.splitlines()[-8:])
+        self.assertIn("#+...#.##.+#", slipped.tx)
+        self.assertEqual(slipped.volts("tape")[-1], 5)
+        self.assertTrue(any("$oled" in row for row in slipped.events))
+
+    def test_balance(self):
+        good = Trial("balance")
+        self.assertIn("balanced", good.tx)
+        self.assertLess(abs(int(good.tx.split("mdeg ")[-1])), 500)
+        self.assertIn("fell", Trial("balance", Gain=.5).tx)
+        weak = Trial("brownout")
+        self.assertIn("4 caught\n6 dropped", weak.tx)
+        self.assertEqual(weak.volts("fell")[-1], 5)
+        strong = Trial("brownout", Battery=5)
+        self.assertIn("12 caught", strong.tx)
+        self.assertEqual(strong.volts("ok")[-1], 5)
+
+    def test_pump(self):
+        air = Trial("knudsen")
+        self.assertIn("release", air.tx)
+        self.assertIn("lift", air.tx)
+        self.assertGreater(int(air.tx.split("peak Pa ")[1]), 8000)
+        self.assertNotIn(5, Trial("knudsen", Load=5).volts("lift"))
+        reverse = Trial("knudsen", Cold=5)
+        self.assertEqual(reverse.volts("reverse")[-1], 5)
+        self.assertNotIn("lift", reverse.tx)
+
 
 if __name__ == "__main__":
     unittest.main()

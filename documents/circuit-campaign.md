@@ -61,8 +61,8 @@ of the optional solver in CS11.
 | CS23 | CS22 | Add a hysteretic switch. Test the five BEAM families, Appetizer, reversing ant and solar pet with a passive meter. | Verified locally |
 | CS24 | CS23 | Measure swept resonance, differential proximity and chords on twelve foil pads. | Verified locally |
 | CS25 | CS24 | Exercise serial files and scripts, measure three GPIO paths and reverse coil current. | Verified locally |
-| CS26 | CS25 | Match scans against a growing map, navigate and compare two balance controllers under disturbance and limited torque. | Ready after CS25 |
-| CS27 | CS26 | Compare temperature gradient, pressure and load in a Knudsen pump model. | Ready after CS26 |
+| CS26 | CS25 | Match scans against a growing map, navigate and compare two balance controllers under disturbance and limited torque. | Verified locally |
+| CS27 | CS26 | Compare temperature gradient, pressure and load in a Knudsen pump model. | Verified locally |
 | CS28 | CS27 | Train a network, decode seven segments and steer a light-avoiding robot. | Ready after CS27 |
 | CS29 | CS23–CS28 | Verify signal changes, memory limits, module switches and cross-host replay, then publish. | Ready after CS28 |
 

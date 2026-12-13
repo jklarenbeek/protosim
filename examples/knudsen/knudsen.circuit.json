@@ -1,0 +1,29 @@
+{
+  "$circuit": "0.1",
+  "title": "Air lift  /  A motorless pump",
+  "vcc": 5,
+  "tickUs": 40,
+  "traceEdges": false,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 450,
+    "baud": 115200,
+    "question": "Can a temperature difference lift the weight?",
+    "observe": "F2 shows pressure. Increase Load to 5 V or reverse the gradient with Cold."
+  },
+  "components": {
+    "Hot": {"kind": "adc","a": "surface","x": 1,"y": 1,"channel": 0},
+    "Lift": {"kind": "output","a": "lift","x": 1,"y": 4,"pin": "B0"},
+    "Heater": {"kind": "clock","a": "heat","x": 1,"y": 2,"value": 6},
+    "Mass": {"kind": "resistor","a": "heat","x": 3,"y": 2,"b": "surface","value": 2200},
+    "Thermal": {"kind": "capacitor","a": "surface","x": 5,"y": 2,"b": "GND","value": 0.00001},
+    "Cold": {"kind": "source","a": "ambient","x": 3,"y": 1,"value": 0.6},
+    "Sink": {"kind": "adc","a": "ambient","x": 5,"y": 1,"channel": 1},
+    "Load": {"kind": "source","a": "weight","x": 3,"y": 3,"value": 1.67},
+    "Scale": {"kind": "adc","a": "weight","x": 5,"y": 3,"channel": 2},
+    "Up": {"kind": "led","a": "lift","x": 3,"y": 4},
+    "Sign": {"kind": "output","a": "reverse","x": 5,"y": 4,"pin": "B1"},
+    "Back": {"kind": "led","a": "reverse","x": 7,"y": 4}
+  }
+}
