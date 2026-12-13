@@ -8,6 +8,9 @@ The clip uses the editor's renderer and 812 samples from the simulated AVR.
 
 ## Try a circuit
 
+Explore the [weather station, addressable LEDs and switched-coil lessons](circuit-components.md)
+for worked examples, expected measurements and the component data sheets.
+
 Build the [desktop and worker](circuits.md#desktop-circuit-editor).
 The examples use a matching source file, firmware image and JSON document.
 Run the following commands in the Protosim checkout for an AVR echo lesson.

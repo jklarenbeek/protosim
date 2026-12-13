@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS18 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS19 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -35,10 +35,10 @@ Physical board measurements stay in the
 
 | Order | Depends on | Acceptance gate | Status |
 | --- | --- | --- | --- |
-| CS16 | CS15 | Check forward and reverse conduction, gain, saturation, gate polarity, temperature and branch balance. | Verified on Linux |
-| CS17 | CS16 | Verify independent LED dies and decode timed RGB and RGBW GPIO transmissions. | Verified on Linux |
-| CS18 | CS17 | Run firmware against an I²C temperature sensor and OLED on AVR and RP2. | Verified on Linux |
-| CS19 | CS18 | Wire components in the editor, replay pixels, verify lean builds and publish the component guide. | Local checks passed |
+| CS16 | CS15 | Check forward and reverse conduction, gain, saturation, gate polarity, temperature and branch balance. | Verified |
+| CS17 | CS16 | Verify independent LED dies and decode timed RGB and RGBW GPIO transmissions. | Verified |
+| CS18 | CS17 | Run firmware against an I²C temperature sensor and OLED on AVR and RP2. | Verified |
+| CS19 | CS18 | Wire components in the editor, replay pixels, verify lean builds and publish the component guide. | Verified |
 
 ## CS01 · JSON document
 
@@ -274,6 +274,41 @@ The 79 original JSONL traces and raw UART files matched the preceding
 release byte for byte. The weather station displayed the same frame
 on AVR and RP2 for a common sensor input. The OLED tests cover all
 three addressing modes, mirroring, inversion and display blanking.
+
+For datasheets and model boundaries see the [component guide](circuit-components.md).
+The [native checks](https://github.com/jklarenbeek/protosim/actions/runs/49171089979)
+passed on Ubuntu 24.04, macOS 15, Windows 11 Arm64 and Windows Server
+2025 x64. All four hosts used the same firmware for component tests and
+desktop comparisons.
+
+The x64 UCRT64 worker from that run also passed seven worker, six flow
+and eleven component checks in an isolated Wine 11.23 Staging prefix.
+All 83 local firmware images produced byte-identical UART files and
+JSONL traces on Linux and under Wine. Live input worked on the ATtiny85
+and both Pico targets. The regulator duty measurements were 0%, 59.45%
+and 100% at simulated inputs of 1, 2.5 and 4.5 V.
+
+The Uno weather station used 1,806 flash bytes and 227 bytes of static
+RAM with avr-gcc 15.3.0.
+The Pico SDK builds with Arm GCC 14.2 used 15,720 bytes of text and
+1,344 bytes of BSS for RP2040. RP2350 used 14,996 bytes of text and
+956 bytes of BSS.
+The display firmware uses a 129-byte page packet including its control byte.
+
+A local comparison alternated v1.0.19 and 3f42d36 for 15 measured runs
+per cell after warm-up. These medians are host milliseconds including
+startup, for 100 simulated ms with the unchanged CS09 circuits.
+Timing varied with host load. Faster and slower cells both occurred.
+
+| Chip | Circuit before | Circuit after | Full trace before | Full trace after |
+| --- | ---: | ---: | ---: | ---: |
+| ATmega328P | 34.90 | 31.51 | 44.69 | 45.59 |
+| RP2040 | 27.25 | 28.61 | 38.98 | 38.21 |
+| RP2350 | 27.05 | 28.99 | 39.82 | 42.09 |
+
+On this host the full worker gained 15,888 bytes of text, 2,112 bytes
+of data and 512 bytes of BSS. The desktop allocates an extra 16 MiB
+history only for an OLED and 1 MiB only for timed pixel probes.
 
 The next independent order is CS11, only if a separate solver is requested.
 Physical UART and bus measurements belong to the board campaign. None

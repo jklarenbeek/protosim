@@ -8,6 +8,7 @@ current traces. The [83 circuit lessons](documents/circuit-lessons.md)
 include an animated scope and an interactive UART terminal. Try the
 [weather station](examples/weather/weather.circuit.json) with a TMP102, an
 RGB indicator and a 128 × 64 OLED, or the [switched coil](examples/terrarium/terrarium.circuit.json).
+The [component guide](documents/circuit-components.md) includes datasheets and measured examples.
 After building simavr, use `make CIRCUIT=1` for the headless worker or
 `make GUI=1` for the worker and separate Clay, SDL3 and Cairo editor.
 

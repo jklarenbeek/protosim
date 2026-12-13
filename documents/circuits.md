@@ -5,6 +5,9 @@ image. Each simulation owns an MCU clock and a circuit. No board is needed.
 Start with [83 circuit lessons](circuit-lessons.md) to choose an experiment,
 or follow the [campaign](circuit-campaign.md) for measurements and host coverage.
 
+Open the [component guide and datasheets](circuit-components.md) for
+semiconductors, RGB and RGBW LEDs, temperature sensors and the OLED.
+
 ## Run the feedback oscillator
 
 Follow the [build guide](../README.md) to prepare simavr. These commands
@@ -254,7 +257,9 @@ as before. Signed currents in amperes follow, in the order of component
 IDs in the header's `amps` array. The solver uses branch equations, then
 current conservation at each junction. An indeterminate split between
 ideal drivers is JSON null. Separate `{"$tx":[cycle,byte]}` records preserve
-the exact UART0 bytes. A TX bit indicator is a decoded byte monitor. It
+the exact UART0 bytes. Addressable LEDs and the OLED emit
+[time-stamped updates](circuit-components.md#reading-traces).
+A TX bit indicator is a decoded byte monitor. It
 does not reproduce start, stop and data transitions on the physical pin.
 
 ## Talk to firmware
