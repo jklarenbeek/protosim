@@ -136,6 +136,10 @@ export function resolveDocumentLink(url, page, documents) {
   try { path = decodeURIComponent(rawPath); } catch { return { url }; }
   let target = posix.normalize(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(source), path));
   if (project === 'Protosim' && target.startsWith('libraries/protoduino/')) { project = 'Protoduino'; target = target.slice('libraries/protoduino/'.length); }
+  // The mcurses and Unicode guides still link to the sketches before the examples were grouped by track.
+  if (project === 'Protoduino' && /^examples\/(25-tui-robust|26-rune-conformance)\/\1\.ino$/.test(target)) {
+    target = target.replace('examples/', 'examples/7-text-ui/');
+  }
   const repo = repositories[project];
   if (target === '..' || target.startsWith('../')) return { url: `${repo.url}/tree/${repo.ref}` };
   const match = documents.find(doc => doc.project === project && (doc.source === target || doc.source === posix.join(target, 'README.md')));

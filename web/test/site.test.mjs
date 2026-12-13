@@ -72,6 +72,23 @@ test('reference search combines text and category and supports empty results', (
   assert.equal(filterFlags('UART', 'Reset & flash').length, 0);
 });
 
+test('all generated links to Protoduino source match files in the pinned checkout', async () => {
+  const { url, ref, directory } = repositories.Protoduino;
+  const prefix = `${url}/blob/`;
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const paths = new Set();
+  for (const file of (await readdir(output)).filter(name => name.endsWith('.html'))) {
+    const html = await readFile(resolve(output, file), 'utf8');
+    for (const [, href] of html.matchAll(/href="([^"#?]+)/g)) {
+      if (!href.startsWith(prefix)) continue;
+      assert.ok(href.startsWith(`${prefix}${ref}/`), `${file} links to the wrong revision: ${href}`);
+      paths.add(decodeURIComponent(href.slice(prefix.length + ref.length + 1)));
+    }
+  }
+  assert.ok(paths.size > 0);
+  for (const path of paths) await stat(resolve(root, directory, path));
+});
+
 test('all generated internal links, assets and fragment identifiers exist under the project subpath', async () => {
   const files = (await readdir(output)).filter(name => name.endsWith('.html'));
   const manifest = JSON.parse(await readFile(resolve(output, 'docs-manifest.json'), 'utf8'));

@@ -37,6 +37,12 @@ provides test images and digital trace checks for Protoduino optimization
 **10**, TUI **08** and library **03a** and **03c**. The next gate is a
 set of physical recordings with the board and instrument settings.
 
+Protosim v1.0.12 pins Protoduino v0.0.14 at `9cbfd8a`. The library
+version is the only change since the v0.0.14-rc.1 probes used by
+Protosim v1.0.11. The Pages tests check the source links in every
+guide against that checkout, including the two sketches moved into
+`examples/7-text-ui`.
+
 The UART2 probe identifies the chip and clock and counts core 1 passes
 during the foreground UTF-8 scans. With Protosim v1.0.10 the eleven ELF
 reports matched on Linux and Windows under isolated Wine 11.23. The
