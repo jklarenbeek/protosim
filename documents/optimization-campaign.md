@@ -27,7 +27,11 @@ for configuration, examples and scheduler measurements.
 Protoduino library **06**, **08–10** and **11b** passed with simulated
 input, and TUI **05–07** passed the terminal and simulator checks.
 [Order 08j](#08j-spi-loopback-and-controller-reset) supports the native
-SPI driver tests. The remaining host gate is **09** on native Windows.
+SPI driver tests. [Protoduino 10 and TUI 08](../libraries/protoduino/docs/optimization-campaign.md#10-board-and-uart-comparison)
+compared the same UART workloads on Linux and Windows under Wine.
+All eleven transcripts matched, including three baud rates on ATmega2560,
+RP2040 and RP2350 and two single-core controls. Board measurements remain
+open. The remaining host gate is **09** on native Windows.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
