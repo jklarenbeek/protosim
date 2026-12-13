@@ -6,6 +6,10 @@ CFLAGS = -Wall -O2 -I./include -I./libraries/simavr/simavr/sim -I./libraries/sim
 COMMON_SRCS = src/backend_avr.c src/stk500_uploader.c src/debug.c src/profiling.c src/ihex_loader.c src/reset.c src/stimulus.c src/uart_replay.c
 
 ifeq ($(OS),Windows_NT)
+    # These recipes use cmd syntax. MinGW Make can otherwise pick up
+    # Git Bash or the MSYS2 shell from PATH even when started from cmd.
+    SHELL := cmd.exe
+    .SHELLFLAGS := /c
     PYTHON ?= python
     SRCS = src/protosim.c src/uart_com.c $(COMMON_SRCS)
     # Windows build: inject win32_compat.h into every compile unit (-include)

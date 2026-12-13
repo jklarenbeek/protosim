@@ -53,6 +53,7 @@ open. The remaining host gate is **09** on native Windows.
 | 08i | 08 | Verified under Wine and Linux | Model [PWM slice timing and output](#08i-pwm-on-gp10-and-gp11) on RP2040 and RP2350. Check wrap IRQs, both duty cycles, output selection, reset and warp parity. Keep PIO separate. |
 | 08g | 08, 08f | Verified under Wine and Linux | Accelerate [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
 | 08j | 08, Protoduino 03b | Verified under Wine and Linux | Check PL022 internal loopback and per-controller reset. Retain external device behavior and compare the AVR and RP2 firmware transcripts on both hosts. |
+| 08k | 08b | Verified under Wine and Linux | [Load the RP2350 stack](#08k-shared-rp2-sram) in a fortified build. Check the last bank of each chip, preserve adjacent bytes and run the same ELF files on each host. |
 | 09 | 03 | Needs native Windows | Repeat the Windows suite in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 
@@ -562,6 +563,40 @@ calls took 9 and 6 µs. The one-byte and seven-byte pipe batches took
 1,300 and 1,830 µs on RP2040 and 815 and 1,063 µs on RP2350.
 The 37-page site passed 11 tests. Its RP2350 pin command stopped at
 125 ms on both hosts and captured both GP25 edges before the step limit.
+
+## 08k Shared RP2 SRAM
+
+The [first Ubuntu 24.04 run](https://github.com/jklarenbeek/protosim/actions/runs/49134176539)
+failed 19 checks before reaching Windows. The loader accepted the 520 KiB
+RP2350 address range but wrote to the 264 KiB RP2040 array. The Pico SDK
+reserves 2048 bytes at `0x20081000` for the stack in the RP2350 UART example.
+The host C library stopped the load while clearing this segment. An
+ordinary local build had appeared to pass. A clean Linux build with
+`make -j4 BRAMBLE=1 CC='gcc -D_FORTIFY_SOURCE=3'` reproduced exit 134.
+
+The [build adapter](../scripts/prepare-bramble.py) now gives the CPU a
+single 520 KiB backing array. Direct and nested includes use the same
+generated header tree. The RP2040 still maps 264 KiB. On RP2350 the ELF
+loader, instruction fetch and both cores use the same bytes. This removes
+the second array and the four-byte copy before instructions in low SRAM.
+The pinned sources and host compiler checks are unchanged.
+
+After building the examples, run `make BRAMBLE=1 test-rp2-sram` or
+`mingw32-make BRAMBLE=1 test-rp2-sram`. The [test](../tests/test_rp2_sram.c)
+loads both SDK UART images over a known fill pattern and checks all
+2048 stack bytes, their neighbors and register state before boot. All
+53 fortified Linux and 30 isolated Wine checks passed. All eleven
+[Protoduino UART references](../libraries/protoduino/docs/optimization-campaign.md#10-board-and-uart-comparison)
+also matched on both hosts.
+
+GNU `size` reported Linux BSS of 21,443,024 → 21,172,656 bytes and
+Windows BSS of 21,409,248 → 21,138,880 bytes. Each executable saved
+270,368 bytes including alignment. The guest firmware stayed identical.
+For a 50 ms `uart_echo` replay with `hello` and CR, the ordinary builds
+before and after the change produced identical bytes, steps and simulated
+cycles. Nine alternating, CPU-pinned Linux runs after warm-up gave median
+host times of 294 → 300 ms for RP2040 and 429 → 436 ms for RP2350.
+These measurements establish a memory saving. They show no speedup.
 
 ## 08j SPI loopback and controller reset
 
