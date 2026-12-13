@@ -105,6 +105,7 @@ distinct terminals and unique MCU bindings. The worker checks the target.
 | clock | Square wave driving `a`, `value` in Hz. Use at least two ticks per period and preferably twenty or more. |
 | tx-bit | Drive `a` from bit `value` (0–7) of the last byte sent on UART0. The virtual latch starts at zero. |
 | switch | `value` 1 shorts `a` to `b`, 0 opens the switch. |
+| schmitt | Normally open contacts `a` and `b`. A ground-referenced `control` at or above `value` (default 2.4 V) closes a 5 Ω path. At or below half that voltage it opens. The switch retains its state between thresholds. |
 | source | Fix `a` at `value` volts between ground and the supply. |
 | pullup, pulldown | Weak logic drive, modelled as 50 kΩ in passive networks. |
 | diode, schottky, zener | Anode `a`, cathode `b`. Optional `value` is the forward knee or Zener voltage in V. |
@@ -114,6 +115,11 @@ distinct terminals and unique MCU bindings. The worker checks the target.
 | rgb, rgbw | Common `a` with `red`, `green`, `blue` and for RGBW, `white`. Use `anode: true` for common anode. Each die has a series resistor of `value` Ω, default 220. |
 | ws2812b, sk6812-rgbw | Data net `a`. Set `value` to the first zero-based index and `count` to the number of LEDs. SK6812 accepts `order` as `rgbw` or `grbw` and `timing` as `strict` or `neopixel`. |
 | resistor, capacitor, inductor | Between `a` and `b`. Positive `value` in Ω, F or H. |
+
+The [autonomous robots](circuit-labs.md#eight-robots-with-no-firmware-in-the-control-loop)
+use the Schmitt switch. The worker samples all controls together once per
+simulation tick. A chain advances at most one stage per tick, independent
+of component order. The model requires `ANALOG=1`.
 
 Use `vcc` in volts, 3.3 for RP2. Select direction explicitly. Avoid other
 CLI stimuli on the same pins or channels. Floating digital nodes appear as
@@ -219,7 +225,8 @@ Use + and − to change playback speed. Run starts a fresh simulation.
 - Click a component type, then click the canvas. Drag parts to reposition.
   Right-drag pans, the wheel zooms and Home restores the initial view.
 - Click **Parts 1/2** to switch palettes or scroll over it. The second page
-  includes transistors, diodes, LEDs, sensors, the OLED and the SD card.
+  includes transistors, diodes, LEDs, sensors, the OLED, the SD card and
+  the Schmitt switch.
   Click an I²C device on the canvas to edit its address, port or temperature.
   Select **SDHC** to choose the SPI controller and chip select, remove
   the card, protect it against writes or edit the initial file. Click an

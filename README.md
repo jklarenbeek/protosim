@@ -12,6 +12,9 @@ RGB indicator and a 128 × 64 OLED, or the [switched coil](examples/terrarium/te
 from a simulated FAT32 SD card and animates a 144 LED/m RGBW strip.
 [Watch the replay](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4)
 or try the [Arduino sketch](documents/circuit-components.md#use-arduino-libraries).
+The [21 touch and robotics labs](documents/circuit-labs.md) include a mapping
+car, a self-balancing robot, eight autonomous circuits and a neural network
+that trains on the simulated Uno. [Watch the car draw its map](https://jklarenbeek.github.io/protosim/assets/circuit-cartographer.mp4).
 The [component guide](documents/circuit-components.md) includes datasheets and measured examples.
 After building simavr, use `make CIRCUIT=1` for the headless worker or
 `make GUI=1` for the worker and separate Clay, SDL3 and Cairo editor.

@@ -49,7 +49,7 @@ and [Grove thermistor](https://wiki.seeedstudio.com/Grove-Temperature_Sensor_V1.
 let students compare I²C with an ADC using the same quantity.
 
 Select **Parts 1/2** or scroll on the left palette. The second page has
-15 models. Click a component, then the canvas. Click an existing
+16 models. Click a component, then the canvas. Click an existing
 terminal and then its destination to connect the two. SPI and I²C devices attach
 to controllers and appear to the right of the circuit. Click a device to
 edit the port or address. Delete removes the selection. Undo restores it.
@@ -95,6 +95,7 @@ flowing back into the switch and Z1 limits the peak.
 
 | JSON kind | Terminals | Model and data sheet |
 | --- | --- | --- |
+| `schmitt` | `a` and `b` contacts, `control` sense | Behavioural switch with hysteresis. Trip at `value` V and release at half that. Try the [solar engine and walking circuits](circuit-labs.md#eight-robots-with-no-firmware-in-the-control-loop). |
 | `npn`, `pnp` | `a` collector, `b` emitter, `control` base | [2N3904](https://cdn.sparkfun.com/assets/7/9/2/7/6/2N3904.pdf) and [2N3906](https://cdn.sparkfun.com/assets/learn_tutorials/4/2/3/2N3906.PDF). Gain `value` defaults to 100. A 0.65 V base junction with a 100 Ω slope sets base current. A 10 Ω collector slope models saturation. Forward operation only. |
 | `nmos`, `pmos` | `a` drain, `b` source, `control` gate | [FQP30N06L](https://cdn.sparkfun.com/datasheets/Components/General/FQP30N06L.pdf) and [NDP6020P](https://cdn.sparkfun.com/datasheets/Components/General%20IC/NDP6020P.pdf). Threshold magnitude `value` defaults to 1.75 or 0.7 V. Channel conductance ramps to 35 mΩ at +5 V or 41 mΩ at −4.5 V gate-to-source. Each has a body diode. |
 | `diode` | `a` anode, `b` cathode | [1N4148](https://www.vishay.com/docs/81857/1n4148.pdf). The 0.62 V knee plus an 8 Ω slope gives 0.70 V at 10 mA. |

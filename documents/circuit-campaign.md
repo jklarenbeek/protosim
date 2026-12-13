@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS22 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS29 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -50,7 +50,7 @@ Physical board measurements stay in the
 
 ## Robot and sensing campaign
 
-Use the [circuit lessons](circuit-lessons.md) to run each example. Keep the
+Use the [lab guide](circuit-labs.md) to run each example. Keep the
 existing JSON version, allow headless replay and make each experiment
 independently buildable. MCU programs run on the simulated ATmega328P.
 Physical tests remain separate. These orders depend on CS22, independently
@@ -58,13 +58,13 @@ of the optional solver in CS11.
 
 | Order | Depends on | Acceptance gate | Status |
 | --- | --- | --- | --- |
-| CS23 | CS22 | Add a hysteretic switch. Test the five BEAM families, Appetizer, reversing ant and solar pet with a passive meter. | Verified locally |
-| CS24 | CS23 | Measure swept resonance, differential proximity and chords on twelve foil pads. | Verified locally |
-| CS25 | CS24 | Exercise serial files and scripts, measure three GPIO paths and reverse coil current. | Verified locally |
-| CS26 | CS25 | Match scans against a growing map, navigate and compare two balance controllers under disturbance and limited torque. | Verified locally |
-| CS27 | CS26 | Compare temperature gradient, pressure and load in a Knudsen pump model. | Verified locally |
-| CS28 | CS27 | Train a network, decode seven segments and steer a light-avoiding robot. | Verified locally |
-| CS29 | CS23–CS28 | Verify signal changes, memory limits, module switches and cross-host replay, then publish. | In progress |
+| CS23 | CS22 | Add a hysteretic switch. Test the five BEAM families, Appetizer, reversing ant and solar pet with a passive meter. | Verified |
+| CS24 | CS23 | Measure swept resonance, differential proximity and chords on twelve foil pads. | Verified |
+| CS25 | CS24 | Exercise serial files and scripts, measure three GPIO paths and reverse coil current. | Verified |
+| CS26 | CS25 | Match scans against a growing map, navigate and compare two balance controllers under disturbance and limited torque. | Verified |
+| CS27 | CS26 | Compare temperature gradient, pressure and load in a Knudsen pump model. | Verified |
+| CS28 | CS27 | Train a network, decode seven segments and steer a light-avoiding robot. | Verified |
+| CS29 | CS23–CS28 | Verify signal changes, memory limits, module switches and cross-host replay, then publish. | Verified |
 
 ## CS01 · JSON document
 
@@ -421,3 +421,107 @@ their cycle timestamps. Use edge recording to inspect individual pulses.
 CS11 remains independent, only if a separate solver is requested.
 Physical UART and bus measurements belong to the board campaign. None
 of these simulations qualifies as a hardware capture.
+
+## CS23–CS29 · Robot and sensing labs
+
+The [lab guide](circuit-labs.md) connects 17 distinct references to 21
+experiments. The new circuits use 14 independent AVR programs. Eight
+autonomous circuits share the high-impedance meter. These are software
+experiments. See the [course instructions](circuit-lessons.md) for all
+106 recordings.
+
+### Behaviour and controls
+
+After `make -C examples` and the [desktop build](circuits.md#desktop-circuit-editor),
+run `python3 -B tests/test_circuit_labs.py`. All 11 tests passed on Linux
+with firmware built by avr-gcc 15.3 and the Arduino toolchain's avr-gcc 7.3.
+
+- **CS23** discharged the solar engine between 2.4 and 1.2 V with a peak
+  motor current of 12.98 mA. Doubling the reservoir slowed the pulses.
+  Setting the panel to 2 V stopped them. The ant reversed both motor
+  currents and held reverse after release. Reversing JSON component order
+  preserved the meter output for the walker, ant, night light and pet.
+- **CS24** measured a peak shift from 2,300 to 1,550 Hz. A 50 pF step
+  triggered the proximity detector after a 10% common resistance change.
+  A 5 pF step stayed below threshold. The live foil console accepted
+  `a`, `k` and space, ending on the original three keys.
+- **CS25** exercised RAM files, nested directories, pin control, input
+  overflow and recursive script rejection. The clock coil crossed ±2 mA.
+  Timer1 measured 3,810 cycles for 32 Arduino `digitalWrite` pulses,
+  226 for fixed-bit writes and 66 for unrolled OUT instructions on
+  Arduino AVR core 1.8.6. See the guide for the separate standalone run.
+- **CS26** mapped the same room in 28 steps with perfect traction and
+  29 with one corrected slip. Both stopped at (1,1). The 8° balance
+  trial recovered after a 22°/s disturbance. Low gain failed. Limited
+  torque recovered a 4° tilt and failed at 6°. Raising the limit
+  restored all six trials.
+- **CS27** produced a peak pressure difference of 9,592 Pa in the
+  thermal model. Pressure reversed with the cold input at 5 V. Increasing
+  the load to 1,500 g prevented lift.
+- **CS28** trained a 7–8–4 network in 16 passes. Ten intact digits passed.
+  With the middle segment missing, 8 and 0 generated the same input.
+  The light-avoiding robot learned all 16 patterns and responded to
+  changes on both sides.
+- **CS29** ran with `ANALOG=0 BUS=0 BRAMBLE=0`. TinyUnix ran and the
+  solar engine reported the missing analog module. Rebuilding with
+  `CIRCUIT=0 BRAMBLE=0` and then `GUI=1` succeeded without cleaning.
+  A separate build with `SLOTS=1` exhausted the shell directory cleanly,
+  `SLOTS=12` ran the script, `EPOCHS=4` reached the training limit and
+  `AREA_CM2=4` left the piston down.
+
+### Footprint and timing
+
+Use `avr-size` on each example ELF. Flash includes initialised data.
+Static RAM excludes stack usage. These figures use avr-gcc 15.3 with
+`-Os` on ATmega328P. The new examples use no dynamic allocation.
+
+| Firmware | Flash (bytes) | Static RAM (bytes) |
+| --- | ---: | ---: |
+| Passive BEAM meter | 590 | 0 |
+| Touché | 856 | 0 |
+| TinyUnix | 2,736 | 749 |
+| Cartographer | 1,852 | 116 |
+| Balance | 2,004 | 0 |
+| Training | 2,532 | 240 |
+| Digit decoder | 2,700 | 240 |
+| Lightbot | 2,308 | 146 |
+
+The full Linux worker gained 352 bytes of text compared with v1.0.21.
+Data and BSS sizes stayed the same. The existing CS09 controls ran for
+200 simulated ms with current and voltage tracing. Medians include process
+startup and file output over 32 alternating pairs after warm-up, pinned
+to one logical CPU. Local elapsed times rose by 3–4% in this run.
+
+| Target | v1.0.21 (ms) | dec4467 (ms) |
+| --- | ---: | ---: |
+| ATmega328P | 76.35 | 79.61 |
+| RP2040 | 48.45 | 50.08 |
+| RP2350 | 55.72 | 57.38 |
+
+### Replay evidence
+
+The schema and JarenJS checks covered 112 documents. The 53 Protosim
+lessons and 53 Protoduino sketches recorded 820,201 samples and 19,282
+UART bytes, including 192,599 samples and 3,392 bytes from the new labs.
+All 85 previous lessons reproduced v1.0.21 UART and JSONL files byte for
+byte with the same firmware. The Linux editor passed the dummy and X11
+checks and all 19 standard desktop traces matched their headless runs. Separate
+snapshot runs also matched the headless recordings for all 21 new lessons.
+A build with GCC's undefined behaviour traps enabled in the electrical
+solver, document reader, current calculations and worker passed all 11
+lab and 14 component tests. The
+[map replay](https://jklarenbeek.github.io/protosim/assets/circuit-cartographer.mp4)
+uses the editor renderer with 14,667 samples from the slipped run.
+
+The [native checks](https://github.com/jklarenbeek/protosim/actions/runs/49180013760)
+for `dec4467` passed on Ubuntu 24.04, macOS 15, Windows 11 Arm64 and
+Windows Server 2025 x64. These jobs built the desktop and exercised
+the firmware from the common Linux build. The x64 worker also passed
+seven worker, six flow, fourteen component and eleven lab tests in a
+private Wine 11.23 Staging prefix. Live foil and shell input worked.
+The separate Arduino core build gave the same three pin timing counts.
+Using the same local ELFs, all 106 UART recordings and all 106 JSONL
+traces matched Linux byte for byte. Native Windows 11 x64 remains untested.
+
+The next independent decision is CS11, the optional solver adapter.
+Physical measurements stay in the board campaign.

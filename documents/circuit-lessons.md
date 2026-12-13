@@ -1,12 +1,16 @@
 # Circuit lessons
 
 The course covers 106 lessons. Protosim pairs 46 firmware examples with
-53 circuits. Protoduino adds 53 sketches with their own circuits. Start with a question, predict the signal, then
-change one component and compare the results.
+53 circuits. Protoduino adds 53 sketches with their own circuits.
+Start with a question, predict the signal, then change one component
+and compare the results.
 [Watch eight seconds of current reversing in the feedback oscillator](https://jklarenbeek.github.io/protosim/assets/circuit-replay.mp4).
 The clip uses the editor's renderer and 812 samples from the simulated AVR.
 
 ## Try a circuit
+
+[Teach an Uno to recognise digits or correct a missed wheel step](circuit-labs.md).
+The guide covers 21 touch, control, machine learning and robotics experiments.
 
 [Watch a simulated Uno load its palette from an SD card and drive 144 RGBW LEDs](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4).
 [Try Night train and Postcard](circuit-components.md#sd-cards-and-rgbw-strips)
@@ -75,7 +79,7 @@ Use several samples per period and average multiple periods.
 
 ## Headless course checks
 
-`scripts/circuit-examples.py` prints one JSON object per firmware source
+`scripts/circuit-examples.py` prints one JSON object per lesson
 with the selected target, duration, circuit and expected ELF location.
 It fails on a missing companion. Run it without flags for the inventory.
 Use `--check` to validate all documents without building firmware. To
@@ -90,6 +94,7 @@ bash examples/rp2/build.sh
 python3 scripts/circuit-examples.py --run --record build/example-records
 python3 ../protoduino/tools/circuit_examples.py --build
 python3 scripts/circuit-examples.py --protoduino ../protoduino --run --record build/sketch-records
+python3 -B tests/test_circuit_labs.py
 python3 tests/test_circuit_lessons.py --examples build/example-records --sketches build/sketch-records
 ```
 
@@ -139,6 +144,7 @@ with `examples/terrarium/terrarium.elf`. The
 
 ### Touch, robotics and control
 
+See the [lab guide](circuit-labs.md) for experiments, expected results and sources.
 The eight BEAM circuits share `beam.elf` as a passive meter. Use the circuit
 name with `--example`, for instance `--example beamant`.
 

@@ -26,6 +26,7 @@ const descriptions = {
   'Protosim:README.md': ['guide.html', 'The complete Protosim guide', 'Guides', 'Build, run and inspect firmware. Targets, CLI flags, debugging, profiling and worked examples.'],
   'Protosim:documents/circuits.md': ['circuits.html', 'Simulating circuits', 'Guides', 'Run a circuit with AVR or RP2 firmware and exchange JSON schematics and traces.'],
   'Protosim:documents/circuit-components.md': ['circuit-components.html', 'Circuit components and datasheets', 'Reference', 'Load a palette from an SD card, animate 144 RGBW LEDs, wire transistors and drive an I²C OLED on AVR or RP2.'],
+  'Protosim:documents/circuit-labs.md': ['circuit-labs.html', 'Touch, robotics and machine learning', 'Examples', 'Explore 21 simulations. Correct a slipped wheel step, measure a touch sensor and train a neural network on the Uno.'],
   'Protosim:documents/circuit-lessons.md': ['circuit-lessons.html', 'Circuit lessons', 'Examples', 'Explore 106 circuit experiments with the circuit editor, serial terminal and headless lesson runner.'],
   'Protosim:documents/circuit-campaign.md': ['circuit-campaign.html', 'Circuit campaign', 'Engineering', 'Check the circuit simulator milestones, measurements and remaining work.'],
   'Protosim:ONBOARD.md': ['onboarding.html', 'Your first simulation', 'Guides', 'From a fresh machine to the toolchain, a firmware project and its first run.'],
