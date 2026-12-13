@@ -52,6 +52,10 @@ is "watchdog"                 "$(line t3 4)" "start 04: MCUSR=08 watchdog"
 is "power-on clears RAM: the start counter begins again" "$(line t3 5)" "start 01: MCUSR=01 power-on"
 log_has t3 "the log names the reset" "[RST] brown-out reset at 40.000 ms"
 
+run duty "$ELF" --run-ms 45 --reset-at 15 --reset-at 33 --pin-duty B5:10
+is "duty windows keep their original boundaries across resets" \
+  "$(awk '$1 == "[DUTY]" {print $5}' "$TMP/duty.log" | paste -sd ' ')" "10.000 20.000 30.000 40.000"
+
 header "4. Flags add up when firmware does not clear them"
 # k: keep the flags from now on; then the reset pin, a brown-out and a power-on
 run t4 "$ELF" --max-steps 4000000 --uart0-in "k" --reset-at 20:pin --reset-at 40:brownout --reset-at 60:power

@@ -14,10 +14,11 @@ working, retain the pinned backend revisions and test the same ELF on
 each supported host. Check the [Windows guide](../WINDOWS.md) for the
 UCRT64 build and the [CLI guide](../README.md) for option semantics.
 
-Protosim **08d–08e** restored all eleven RP2350 display frames.
-Take Protoduino TUI **04** next for idle frame timing on ATmega2560
-and both RP2 targets. Then return to Protosim **08** for GPIO and
-PWM traces before benchmarking sleeping cores in **08g**.
+Protoduino library **03** passed with a fake I²C controller.
+[Order 08g](#08g-rp2350-sleep-performance) now covers sleeping RP2350
+cores, both timer alarm banks and per-core SysTick on Linux and Windows
+under Wine. Take Protoduino library **03b** next for independent SPI
+transfers. Then return to **06** for AVR interrupt attribution.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -35,8 +36,9 @@ PWM traces before benchmarking sleeping cores in **08g**.
 | 08h | 08c, Protoduino 13 | Verified under Wine and Linux | Trace [UART0 interrupts with a full FIFO](#08h-repeated-tx-interrupts). Require bounded interrupt counts on both RP2 chips, byte-exact output, preserved RX and baud pacing, and sleep between refills. Repeat on Linux and Windows under isolated Wine. |
 | 08d | 02–03 | Verified under Wine and Linux | Reproduce the [M33 halfword multiply failure](#08d-rp2350-halfword-multiply). Check signed low halves, nonzero upper halves, register operands, IT conditions and four-byte PC advance. Retain the ordinary multiply control and run the same ELF on both hosts. |
 | 08e | 08b, 08d | Verified under Wine and Linux | Trace the [polled layout stall](#08e-rp2350-layout-traversal). Check child indices, address arithmetic and memory against a small reference tree. Require all eleven frames and the end marker for the RP2350 demo on both hosts, with RP2040 as the control. |
-| 08g | 08, 08f | Open | Measure [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
-| 08 | 08a | Ready | Recheck BR16 and BR06. Use the same GPIO, alarm, multicore and PWM fixtures on RP2040 and RP2350. Enable additional capabilities only as observable pin traces and interrupt tests pass. |
+| 08 | 08a | BR16 verified, BR06 PWM verified in 08i | Recheck [GPIO, alarms and multicore](#08-rp2-gpio) on both chips and hosts. Require pin traces and interrupt tests before enabling the pin recipe. Track PWM in 08i. |
+| 08i | 08 | Verified under Wine and Linux | Model [PWM slice timing and output](#08i-pwm-on-gp10-and-gp11) on RP2040 and RP2350. Check wrap IRQs, both duty cycles, output selection, reset and warp parity. Keep PIO separate. |
+| 08g | 08, 08f | Verified under Wine and Linux | Accelerate [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
 | 09 | 03 | Needs native Windows | Repeat the Windows suite in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
 | 10 | 05–08 | Open | Recheck the report's MCP and packaging findings against current source. Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 
@@ -244,6 +246,184 @@ on both hosts. All sums were 8,256 and all four blocks returned. The
 1:64 run took 41 seconds on Linux and 42 seconds under Wine. Keep the
 full 1:64 run as a performance check for 08g.
 
+## 08 RP2 GPIO
+
+On 13 December 2026 the same Pico SDK 2.2.0 images built with Arm GNU
+14.2 ran on Linux and the UCRT64 Windows executable under isolated
+Wine 11.23. With Protosim `711aa68`, the RP2350 alarm woke the core and
+the FIFO returned all five squares. Both pin traces were empty.
+
+| Firmware and observation | RP2040 control | RP2350 before | RP2350 after |
+|---|---|---|---|
+| `blink_sleep` GP25 high → low | 1.930 → 101.929 ms | No edges | 1.907 → 101.907 ms |
+| GP25 high in first 100 ms | 98.1% | 0% | 98.1% |
+| `multicore` GP15 on core 1 | `10101` | No edges | `10101` |
+| `inputs` core 0 rising IRQ count at 100 and 200 ms | 10, 20 | 0, 0 | 10, 20 |
+| Protoduino `35-shared-adc` GP25 after 240 and 480 ms | 240.509, 480.509 ms | No edges | 240.445, 480.445 ms |
+
+The [Thumb adapter](../src/bramble_thumb32.c) decodes the GPIO
+coprocessor transfers emitted by default for Pico 2. In `blink_sleep`
+the SDK uses `mcrr p0, 4` for direction and output. Core 1 uses
+`mcr p0, 1` for XOR. Both paths now use the same SIO operations as
+ordinary loads and stores. The [bus adapter](../scripts/prepare-bramble.py)
+accounts for the interleaved high words. For example, RP2350 OE_SET
+is at offset `0x38` and RP2040 OE_SET is at `0x24`. IO_BANK0 interrupt
+aliases now use the active chip's base and span. The existing NVIC
+already routes the GPIO IRQ to the right vector.
+
+The [probe](../examples/rp2/gpio_probe/gpio_probe.c) originally reported
+`FAIL latch` on RP2350 and `FAIL acknowledge` on RP2040. A write to
+clear a rising edge could also clear the live high level. Each register
+now retains live levels and unacknowledged edges. The probe checks GP15
+for `101010`, GP47 for `10` and a high input on GP39 without driving GP7.
+Both hosts also passed the four GPIO fixtures rebuilt with
+`PICO_USE_GPIO_COPROCESSOR=0`. Pin sequences and UART bytes matched
+the default SDK build. The tests cover core 0 GPIO interrupts. Core 1
+has a separate set of interrupt registers still outside the model.
+
+```sh
+examples/rp2/build.sh rp2040 rp2350
+bin/protosim examples/rp2/out/rp2350/gpio_probe.elf --pin-pull GP39:1 \
+  --pin-log GP15 --pin-log GP47 --pin-log GP7 --pin-log GP25 --warp --run-ms 12 --uart0-out gpio.txt
+bin/protosim examples/rp2/out/rp2350/inputs.elf --pin-wave GP2:10 --adc 0:1650 \
+  --adc 0:3000@250 --adc temp:706 --warp --run-ms 450 --uart0-out inputs.txt
+```
+
+### Cost and verification
+
+The [event detector](../src/bramble_gpio.h) visits set bits in the XOR
+of two 64-bit samples. Bramble previously scanned every pin and shifted a
+32-bit word past its width on RP2350. The [host benchmark](../tests/bench_gpio.c)
+times one million GP15 toggles through the internal GPIO register decoder,
+with tracing and IRQ delivery disabled. It checks the latched edges after
+each batch. Times are median milliseconds from five trials after warmup,
+using each runtime's `clock()`. These measure only the GPIO handler.
+
+| Host at `-O2` | RP2040 pinned → adapted | RP2350 pinned → adapted | Executable text change |
+|---|---:|---:|---:|
+| Linux GCC 16.2.1 | 41.251 → 9.618 | 59.752 → 10.143 | +1,560 B |
+| UCRT64 GCC 16.2.0 under Wine | 48 → 11 | 75 → 11 | +1,148 B |
+
+```sh
+make BRAMBLE=1
+gcc -O2 -Ilibraries/bramble/include -Isrc tests/bench_gpio.c libraries/bramble/src/gpio.c -o build/pinned
+gcc -O2 -Ilibraries/bramble/include -Isrc tests/bench_gpio.c build/bramble/gpio.c -o build/adapted
+build/pinned
+build/adapted
+```
+
+GNU `size` reported unchanged data and BSS sizes on each host. The high
+input latch uses four bytes. Firmware stayed identical across the simulator
+change. The GPIO probe uses 8,552 flash and 1,596 static RAM bytes on RP2040,
+8,452 and 1,240 on RP2350. In 125 ms of `blink_sleep` the two targets
+still spent 1.945 and 1.920 ms awake. Delivering the missing GP2 interrupts
+raised RP2350 awake time in the 215 ms input control from 9.187 to 9.388 ms.
+
+Pin, duty, sleep and UART results matched across hosts for twelve ELFs
+and four memory-mapped controls before and after the change. A temporary
+full-scan reference checked 100,000 mixed register writes, inputs, resets
+and acknowledgements per chip with undefined-behavior traps on both hosts.
+The adapter produced matching C from LF and CRLF, and rejected changed
+sites in all five sources. Both builds switched to AVR-only and back.
+All 50 Linux Bramble checks, 26 Windows RP2 checks under Wine, 94 AVR
+image cases per host, six Linux UART groups, high-flash profiling, 29
+reset checks and 15 Protoduino ADC checks passed. Native Windows and
+physical boards remain unverified.
+
+The Protoduino `e73b094` native UTF-8, pipe and buffered TUI controls
+kept byte-identical UART output on both chips and hosts. The idle frame
+still sent zero bytes in 59 µs on RP2040 and 38 µs on RP2350. The longest
+calls took 9 and 6 µs. The one-byte and seven-byte pipe batches took
+1,300 and 1,830 µs on RP2040 and 815 and 1,063 µs on RP2350.
+The 37-page site passed 11 tests. Its RP2350 pin command stopped at
+125 ms on both hosts and captured both GP25 edges before the step limit.
+
+## 08i PWM on GP10 and GP11
+
+The [BR06 diagnostic](../examples/rp2/pwm_probe/pwm_probe.c) runs slice 5
+at a 1 MHz counter clock with TOP 999 and compare values 250 and 750.
+Both chips on both hosts printed `wraps 0 count 0` after 5,250 µs.
+Both pins read 0% with a function 4 diagnostic. The original backend
+initialized PWM registers but never advanced the counters or drove the pins.
+
+```sh
+for chip in rp2040 rp2350; do
+  bin/protosim "examples/rp2/out/$chip/pwm_probe.elf" --warp --run-ms 12 \
+    --pin-log GP10 --pin-log GP11 --pin-duty GP10:10 --pin-duty GP11:10 --uart0-out "$chip-pwm.txt"
+done
+```
+
+### PWM verification, 13 December 2026
+
+The [PWM clock](../src/bramble_pwm.c) schedules the next compare edge
+or wrap across enabled slices. Reads and writes first account for elapsed
+system clocks. Fractional dividers carry their remainder across events.
+TOP and compare changes take effect at wrap. The pin selector shares
+levels with SIO reads, GPIO edge detection and the CLI watches. RP2040
+sleep jumps stop at PWM deadlines even when the interrupt is masked.
+
+Both chips now printed `wraps 5 count 250`. In 12 ms the
+[trace test](../tests/test_pwm.py) checked all twelve 1 ms periods,
+250 and 750 µs high times, and six 2 ms duty windows at 25% and 75%.
+The [control](../examples/rp2/pwm_control/pwm_control.c) changed both
+compares and TOP, stopped the counter with GP11 high, selected SIO and
+resumed counting. GP26 matched GP10. A PWM block reset ended the pulse.
+On RP2350 the second wrap line delivered two interrupts for slice 11
+while GP39 and GP47 matched and GP7 stayed low.
+
+Resetting the whole chip exposed two more errors. A high GP12 lost its
+falling edge and RP2040 warp reported the watchdog reset a microsecond
+late. The backend now publishes reset levels and subtracts the partial
+microsecond from the watchdog deadline. GP12 fell at the reset on both
+hosts, at 5.042 ms on RP2040 and 7.111 ms on RP2350. Duty windows now
+keep their original boundaries across resets. The AVR control with
+resets at 15 and 33 ms previously reported at 10, 25 and 43 ms. Both
+hosts now report at 10, 20, 30 and 40 ms with identical UART bytes.
+
+| Target and image | Flash B | Static RAM B | Awake ms | Steps | Steps with warp |
+|---|---:|---:|---:|---:|---:|
+| RP2040 probe | 18588 | 1600 | 1.876 | 1407340 | 141873 |
+| RP2040 control | 9448 | 1600 | 3.657 | 1334876 | 291979 |
+| RP2350 probe | 15664 | 2140 | 1.843 | 1690535 | 1690535 |
+| RP2350 control | 8980 | 1248 | 3.601 | 1604687 | 1604687 |
+
+These are complete SDK images built with Arm GNU 14.2 and Pico SDK
+2.2.0. The probe's flash image was byte-identical to the original on
+each chip. Each step count is the smallest `--max-steps` that still reached
+`--run-ms 12` with the trace test flags. Both hosts agreed on the counts,
+pin, duty, sleep and reset lines, and UART bytes. On RP2040 the probe
+took 85.45 ms with ordinary stepping and 15.92 ms with warp on Linux,
+130.07 and 52.63 ms under Wine. RP2350 took 97.32 and 95.50 ms on
+Linux, 152.65 and 151.46 ms under Wine. These are medians of five
+alternating runs after warmup, including process startup. RP2350 still
+steps through sleep. Against the local order 08 build, GNU `size` showed
+3384 additional text bytes on Linux and 3340 on UCRT64, 128 additional
+BSS bytes on each host and unchanged data sizes.
+
+```sh
+make BRAMBLE=1 test-pwm-clock
+examples/rp2/build.sh rp2040 rp2350
+bash tests/test_bramble.sh
+python3 tests/test_windows_rp2.py --wine
+```
+
+The [clock reference](../tests/test_pwm_clock.c) checked 14.4 million
+system clocks per host, including inversion, phase correction, fractional
+division and 32-bit rollover. Linux also passed with undefined-behavior
+traps. The build adapter accepted LF and CRLF and rejected a changed
+site in each of six pinned sources. Both builds switched to AVR-only
+and back. Linux passed 52 Bramble checks, six UART groups, high-flash
+profiling and 30 reset checks. The Windows build passed 28 RP2 checks
+under isolated Wine 11.23. All 94 AVR image cases passed on each host.
+The 31 Protoduino button and 15 ADC checks passed on Linux. All 12 site
+tests passed. The generated PWM commands for both targets reached 12 ms
+and reported both duty cycles before their two-million-step limit.
+
+Pin observations occur between execution steps. Very short pulses can
+fall between samples. Input B clock modes, PWM DMA and PIO routing
+remain outside these checks. Native Windows and physical boards remain
+unverified.
+
 ## 08g RP2350 sleep performance
 
 The 08f example also exposes a host performance problem. At 1:13 it
@@ -267,6 +447,127 @@ and 13a. The 1:64 RP2350 run now reaches `PASS` in 134.795 simulated
 ms with 1.387 ms awake. Linux and Windows under Wine agreed on all
 three sums, pool recovery and UART bytes on both chips at 1:1, 1:13,
 13:1, 1:64 and 64:1. Keep this firmware fixed during the jump comparison.
+
+### Sleep verification, 13 December 2026
+
+The [timer probe](../examples/rp2/sleep_timers/sleep_timers.c) reproduced
+two timing errors before enabling RP2350 jumps. On both hosts TIMER1
+called TIMER0's handler. The trace read `alarms 22 128 900` and failed.
+On RP2040 at 1:13, ordinary stepping woke core 1 after 12 µs, while
+`--warp` took 150 µs. At 13:1 the same comparison gave 1976 and 152 µs.
+The old jump added the same cycle count to both cores.
+
+The [backend](../src/backend_bramble.c) now skips complete scheduling
+rounds. For a sleeping pair at `a:b`, shared time advances by `a` cycles
+per round. Each enabled SysTick counts its own core's steps. The first
+round that could contain a wake runs normally so interrupts can still
+arrive partway through a burst. When a sleeping core has no clock to
+advance and no pending wake, its remaining checks in the same burst
+are redundant even in ordinary mode.
+
+Each timer uses its own low word and armed alarms. The
+[clock helper](../src/bramble_timers.h) advances TIMER1 during awake
+execution and sleep. The [build adapter](../scripts/prepare-bramble.py)
+signals all matching TIMER1 vectors directly. Watchdog reset clears
+TIMER1. UART sampling keeps its ordinary round number across jumps and
+live input caps a jump at the next host poll. Unknown wake deadlines
+still force ordinary stepping.
+
+The corrected trace was `alarms 12 370 900`. TIMER1 crossed its 32-bit
+low-word wrap, delivered two simultaneous interrupts and woke the core
+before TIMER0. The [sleep test](../tests/test_sleep.py) checks SysTick
+at 1:1, 1:13, 13:1 and 3:7 on both chips. The last case runs at 133 MHz.
+It compares UART bytes, sleep reports and the 125 ms GP25 trace against
+ordinary stepping and limits each accelerated run to 850,000 steps.
+
+Build the two `61-cross-core` controls from Protoduino `e73b094` with
+Arm GNU 14.2 and Pico SDK 2.2.0. Use the same ELF for both modes on
+each host. Set `PROTOSIM` to the Linux executable. For Windows use
+`wine /path/to/protosim.exe` with the same relative firmware path.
+
+```bash
+for n in 128 3000; do
+  bash tools/build_rp2.sh rp2350 examples/8-multicore/61-cross-core/61-cross-core.ino \
+    -DPROCESS_CONF_CORES=2 -DCROSS_N="$n"
+  for mode in ordinary warp; do
+    flags=()
+    if [[ $mode == warp ]]; then flags+=(--warp); fi
+    time "$PROTOSIM" tools/out/61-cross-core-rp2350.elf --core-skew 1:64 \
+      --run-ms 6000 --exit-on-uart PASS --uart0-out "tools/out/$n-$mode.uart" \
+      "${flags[@]}" > "tools/out/$n-$mode.log" 2>&1
+  done
+  cmp "tools/out/$n-ordinary.uart" "tools/out/$n-warp.uart"
+  cmp "tools/out/$n-ordinary.log" "tools/out/$n-warp.log"
+done
+```
+
+#### Host time at 1:64
+
+The short control used three alternating runs per mode on an otherwise
+idle host. The values are medians in seconds including process startup.
+The earlier build had the local **08i** changes. Its RP2350 path
+ignored the sleep jump even with `--warp`. The updated ordinary mode
+still visits every scheduling round.
+
+| Host | 128 earlier warp | 128 ordinary | 128 warp | 3000 ordinary | 3000 warp |
+|---|---:|---:|---:|---:|---:|
+| Linux | 11.381 | 0.834 | 0.022 | 19.670 | 0.349 |
+| UCRT64 under Wine 11.23 | 12.046 | 0.962 | 0.039 | 22.448 | 0.389 |
+
+For 3000 values the table uses one ordinary run and the median of
+three accelerated runs. The earlier ordinary runs took 282.898 seconds
+on Linux and 296.046 seconds under Wine during other build work. The
+timed comparison uses the updated build for both modes.
+
+All modes returned the same UART bytes and log lines on both hosts.
+The short run took 134.795 simulated ms, including 1.387 ms awake.
+The full run took 3204.644 simulated ms, including 22.080 ms awake.
+Both event and message sums were 4,501,500. The pipe sum was 376,060
+and all four pool blocks returned. The full accelerated run passed on
+both chips and both hosts at 1:1, 3:1, 1:3, 7:2, 2:7, 13:1, 1:13,
+64:1 and 1:64. The short run matched ordinary stepping on both chips
+at 1:1, 1:13, 13:1, 1:64 and 64:1.
+
+#### Memory and regression checks
+
+The same ELF files served as controls before and after the host change.
+GNU `size` reported 216 extra text bytes on Linux and 376 on UCRT64.
+Both data and BSS totals stayed unchanged on each host.
+
+| Firmware | RP2040 flash B | RP2040 static RAM B | RP2350 flash B | RP2350 static RAM B |
+|---|---:|---:|---:|---:|
+| `61-cross-core`, 128 values | 15696 | 2544 | 14716 | 2180 |
+| `61-cross-core`, 3000 values | 15856 | 2544 | 14772 | 2180 |
+| `sleep_timers` | 18716 | 1620 | 16248 | 2176 |
+
+The [startup fixture](../examples/rp2/sdk_startup/sdk_startup.c) now
+arms a paused TIMER1 before the watchdog reset. The earlier simulator
+reported `FAIL TIMER1 reset`. Both modes now clear the pause bit, armed
+alarms and interrupt enables. The reset occurred at 7.656 ms and the
+25 ms run spent 10.726 ms awake, unchanged by adding this check. It
+cost 60 flash bytes in the fixture, bringing it to 8820 flash and 1252
+static RAM bytes.
+
+```bash
+make BRAMBLE=1 test-pwm-clock
+examples/rp2/build.sh rp2040 rp2350
+bash tests/test_bramble.sh
+python3 tests/test_windows_rp2.py --wine
+```
+
+Linux passed 54 Bramble checks and the Windows build passed 30 in
+an isolated Wine prefix. Both **08i** PWM probes retained their edges,
+duty, reset and UART traces. The register checks passed on both hosts.
+The generated blink commands reached their 3000 ms and 125 ms limits
+within one million steps on both hosts. GP25 fell at 101.929 ms on
+RP2040 and 101.907 ms on RP2350.
+
+Both builds switched to AVR-only and back and passed all 94 AVR image
+cases per host. Linux also passed six UART groups, high-flash profiling,
+30 reset checks and the 12 site tests. The adapter accepted LF and CRLF
+and rejected a changed site in each of seven pinned sources. Protoduino
+passed 35 scheduler lifecycle and 25 shared I²C checks. Native Windows
+and hardware cycle accuracy remain unverified.
 
 ## 08h Repeated TX interrupts
 

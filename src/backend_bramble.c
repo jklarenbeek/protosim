@@ -21,8 +21,8 @@
 #include <string.h>
 
 #include "emulator.h"
-#include "gpio.h"
-#include "timer.h"
+#include "bramble_gpio.h"
+#include "bramble_timers.h"
 #include "uart.h"
 #include "adc.h"
 #include "nvic.h"
@@ -31,14 +31,12 @@
 #include "rom.h"
 #include "spi.h"
 #include "i2c.h"
-#include "pwm.h"
+#include "bramble_pwm.h"
 #include "dma.h"
 #include "pio.h"
 #include "usb.h"
-#include "rtc.h"
 #include "devtools.h"
 #include "rp2350_arm/m33_cpu.h"
-#include "rp2350_rv/rp2350_periph.h"
 #include "rp2350_rv/picobin.h"
 
 #include "sim.h"
@@ -117,7 +115,7 @@ static sim_cycles_t local_cycles(void) {
 }
 
 static uint32_t bramble_hz(void) { return timing_config.cycles_per_us * 1000000u; }
-static sim_cycles_t bramble_now(void) { return base_cycles + local_cycles(); }
+sim_cycles_t bramble_now(void) { return base_cycles + local_cycles(); }
 
 /* the timers of the shared options: a function and a parameter, as simavr
    knows them; registering a pair again moves it */
@@ -236,12 +234,6 @@ static pin_watch_t watches[MAX_WATCHES];
 static int n_watches;
 static uint64_t watched_mask, last_levels;
 
-/* what the pins carry: SIO outputs where enabled, the inputs elsewhere.
-   Bramble does not put PWM or PIO outputs on its pins (BR6). */
-static uint64_t pin_levels(void) {
-  return ((uint64_t)gpio_state.gpio_out & gpio_state.gpio_oe) | ((uint64_t)gpio_state.gpio_in & ~gpio_state.gpio_oe);
-}
-
 static void bramble_watch(sim_pin_t pin, void (*fn)(void *param, int level), void *param) {
   if (n_watches == MAX_WATCHES) return;
   watches[n_watches++] = (pin_watch_t){pin.bit, fn, param};
@@ -249,7 +241,7 @@ static void bramble_watch(sim_pin_t pin, void (*fn)(void *param, int level), voi
 }
 
 static void check_watches(void) {
-  uint64_t now = pin_levels() & watched_mask;
+  uint64_t now = sim_gpio_levels() & watched_mask;
   uint64_t changed = now ^ last_levels;
   if (!changed) return;
   last_levels = now;
@@ -490,7 +482,7 @@ static void reset_runtime_peripherals(int soft) {
   uart_init();
   spi_init();
   i2c_init();
-  pwm_init();
+  sim_pwm_reset();
   dma_init();
   pio_init();
   if (soft) clocks_reset(); else clocks_init();
@@ -531,6 +523,7 @@ static void bramble_start(const char *path) {
 
   if (is_m33) {
     membus_rp2350_mode = 1;
+    gpio_reset(); /* Image detection selected the 48-pin layout after gpio_init(). */
     clocks_reset(); /* RP2350 reset mask, PLL power and 16.16 dividers */
     reset_m33();
     static uint8_t m33_sram[520 * 1024];
@@ -544,7 +537,7 @@ static void bramble_start(const char *path) {
   printf("[BRAMBLE] %s, Cortex-%s at %u MHz: %s\n", is_m33 ? "RP2350" : "RP2040", is_m33 ? "M33" : "M0+", mhz, path);
 }
 
-static void bramble_prepare(void) { last_levels = pin_levels() & watched_mask; }
+static void bramble_prepare(void) { last_levels = sim_gpio_levels() & watched_mask; }
 
 static void bramble_bridge(void) {
   headless = 0;
@@ -695,6 +688,10 @@ static void m33_step_core(int c) {
   cpu_unbind_core_context(c, &ctx);
 }
 
+static uint32_t steps_per_round(int c) {
+  return num_active_cores > 1 ? (uint32_t)skew[c] : 1;
+}
+
 static int wake_pending(int c) {
   if (systick_states[c].pending || nvic_states[c].pendsv_pending ||
       (cores[c].is_wfe && cores[c].event_pending)) return 1;
@@ -718,33 +715,34 @@ static void own_dual_core_step(void) {
     int c = current % num_active_cores;
     current = (current + 1) % num_active_cores;
     /* --core-skew: this core takes that many steps in a row */
-    for (int k = num_active_cores > 1 ? skew[c] : 1; k > 0; k--) {
-    if (cores[c].is_wfi) {
-      systick_tick_for_core(c, 1);
-      if (c == CORE0 && (num_active_cores == 1 || cores[CORE1].is_wfi || cores[CORE1].is_halted)) {
-        timing_config.cycle_accumulator += 1;
-        uint32_t us = timing_config.cycle_accumulator / timing_config.cycles_per_us;
-        if (us > 0) {
-          timing_config.cycle_accumulator -= us * timing_config.cycles_per_us;
-          timer_tick(us);
-          rtc_tick(us);
-          if (membus_rp2350_mode && membus_rp2350_periph) rp2350_timer1_tick((rp2350_periph_state_t *)membus_rp2350_periph, us);
+    for (uint32_t k = steps_per_round(c); k > 0; k--) {
+      if (cores[c].is_wfi) {
+        int tick = systick_states[c].csr & 1;
+        int shared = c == CORE0 && (num_active_cores == 1 || cores[CORE1].is_wfi || cores[CORE1].is_halted);
+        if (tick) systick_tick_for_core(c, 1);
+        if (shared && ++timing_config.cycle_accumulator == timing_config.cycles_per_us) {
+          timing_config.cycle_accumulator = 0;
+          sim_tick_timers(1);
+        }
+        if (!wake_pending(c)) {
+          /* No clock or peer can change this core's wake state during
+             the rest of its burst. Still visit it again next round. */
+          if (!tick && !shared) break;
+          continue;
+        }
+        cores[c].is_wfi = 0;
+        if (cores[c].is_wfe) {
+          cores[c].event_pending = 0;
+          cores[c].is_wfe = 0;
         }
       }
-      if (!wake_pending(c)) continue;
-      cores[c].is_wfi = 0;
-      if (cores[c].is_wfe) {
-        cores[c].event_pending = 0;
-        cores[c].is_wfe = 0;
+      if (is_m33) m33_step_core(c);
+      else {
+        cpu_bind_context_t ctx;
+        if (!cpu_bind_core_context(c, &ctx)) continue;
+        cpu_step();
+        cpu_unbind_core_context(c, &ctx);
       }
-    }
-    if (is_m33) m33_step_core(c);
-    else {
-      cpu_bind_context_t ctx;
-      if (!cpu_bind_core_context(c, &ctx)) continue;
-      cpu_step();
-      cpu_unbind_core_context(c, &ctx);
-    }
     }
   }
 }
@@ -755,14 +753,28 @@ static int all_asleep(void) {
   return 1;
 }
 
-/* how many cycles until something can wake a sleeping core; 0 when it
-   cannot be told, and time goes one cycle a step as Bramble has it */
-static sim_cycles_t quiet_cycles(void) {
-  if (membus_rp2350_mode) return 0; /* TIMER1 and the RP2350 timers: not followed yet */
+/* Match the timers' signed low-word comparison, including wrap. A past
+   target can fire on the very next microsecond. */
+static sim_cycles_t alarm_limit(sim_cycles_t limit, uint32_t low, uint32_t armed, const uint32_t alarm[4]) {
+  for (int i = 0; i < 4; i++) {
+    if (!(armed & (1u << i))) continue;
+    uint32_t us = alarm[i] - low;
+    if (!us || us > INT32_MAX) return 0;
+    sim_cycles_t cycles = (sim_cycles_t)us * timing_config.cycles_per_us - timing_config.cycle_accumulator;
+    if (cycles < limit) limit = cycles;
+  }
+  return limit;
+}
+
+/* Skip only whole rounds before the first possible event. Leave the
+   round containing the event to the normal loop, including core order
+   and any instructions following a wake in the middle of a burst. */
+static uint32_t quiet_rounds(uint32_t step) {
+  if (!cores[CORE0].is_wfi || timer_state.paused) return 0;
   /* Peripherals run after the cores. A FIFO crossing its trigger on the
      last step must wake its handler before we jump to the next frame. */
   for (int c = 0; c < num_active_cores; c++)
-    if (!cores[c].is_halted && wake_pending(c)) return 0;
+    if (cores[c].is_wfi && (cores[c].is_halted || wake_pending(c))) return 0;
 
   uint32_t cpus = timing_config.cycles_per_us;
   sim_cycles_t now = bramble_now();
@@ -779,55 +791,70 @@ static sim_cycles_t quiet_cycles(void) {
       if (tx_fifo[n].next <= now) return 0;
       if (tx_fifo[n].next - now < limit) limit = tx_fifo[n].next - now;
     }
-  /* bytes waiting for their receive timeout */
-  for (int n = 0; n < 2; n++)
-    if (uart_state[n].rx_count && !(uart_state[n].ris & UART_INT_RT)) return 0;
+  /* Do not skip the first sample after RX changes or a pending timeout. */
+  for (int n = 0; n < 2; n++) {
+    uart_state_t *u = &uart_state[n];
+    if (u->rx_head != rx_seen[n].head || !!u->rx_count != !!(u->ris & UART_INT_RT)) return 0;
+  }
 
   if (next_due != UINT64_MAX) {
     if (next_due <= now) return 0;
     if (next_due - now < limit) limit = next_due - now;
   }
+  /* PWM continues during WFI. Even a masked wrap can change the pins. */
+  if (sim_pwm_next <= now) return 0;
+  if (sim_pwm_next - now < limit) limit = sim_pwm_next - now;
   if (opt_run_ms > 0) {
     sim_cycles_t end = sim_ms_to_cycles(opt_run_ms);
     if (end <= now) return 0;
     if (end - now < limit) limit = end - now;
   }
-  /* the alarms of the timer */
-  uint32_t low = (uint32_t)timer_state.time_us;
-  for (int i = 0; i < 4; i++) {
-    if (!(timer_state.armed & (1u << i))) continue;
-    uint32_t us = timer_state.alarm[i] - low;
-    if (us == 0 || us > 0x7fffffffu) return 0;
-    sim_cycles_t c = (sim_cycles_t)us * cpus - timing_config.cycle_accumulator;
+  limit = alarm_limit(limit, (uint32_t)timer_state.time_us, timer_state.armed, timer_state.alarm);
+  if (membus_rp2350_mode) {
+    if (!membus_rp2350_periph) return 0;
+    rp2350_timer1_state_t *t = &((rp2350_periph_state_t *)membus_rp2350_periph)->timer1;
+    if (!t->paused) limit = alarm_limit(limit, (uint32_t)t->time_us, t->armed, t->alarm);
+  }
+  /* The watchdog ticks at whole microseconds, twice per us on RP2040.
+     A PWM edge can leave us partway through the first microsecond. */
+  if (clocks_state.wdog_remaining) {
+    sim_cycles_t us = clocks_state.wdog_remaining;
+    if (!is_m33) us = (us + 1) / 2;
+    sim_cycles_t c = us * cpus - timing_config.cycle_accumulator;
     if (c < limit) limit = c;
   }
-  /* SysTick, of each core */
+  if (!limit) return 0;
+  /* Only core 0 advances shared time during sleep. Each SysTick counts
+     its own core's steps. Even a masked SysTick needs a 32-bit batch. */
+  uint32_t rounds = (uint32_t)((limit - 1) / steps_per_round(CORE0));
   for (int c = 0; c < num_active_cores; c++) {
     systick_state_t *st = &systick_states[c];
-    if ((st->csr & 3) == 3) {
-      if (st->cvr == 0) return 0;
-      if (st->cvr < limit) limit = st->cvr;
+    if (!cores[c].is_wfi || !(st->csr & 1)) continue;
+    uint32_t budget = UINT32_MAX;
+    if (st->csr & 2) {
+      if (!st->cvr) return 0;
+      budget = st->cvr - 1;
     }
+    uint32_t available = budget / steps_per_round(c);
+    if (available < rounds) rounds = available;
   }
-  /* the watchdog, when it counts: it goes down by two each microsecond on
-     an RP2040 (see bramble_step) */
-  if (clocks_state.wdog_remaining) {
-    sim_cycles_t c = (sim_cycles_t)(clocks_state.wdog_remaining / (is_m33 ? 1 : 2)) * cpus;
-    if (c < limit) limit = c;
-  }
-  return limit > 2 ? limit - 1 : 0;
+  /* Live input can arrive on the next host poll. */
+  if (pty_uart >= 0 && rounds > (-step & 0x3ffu)) rounds = -step & 0x3ffu;
+  return rounds;
 }
 
-/* time passes for sleeping cores, in one go */
-static void jump(sim_cycles_t cycles) {
+static void jump(uint32_t rounds) {
   uint32_t cpus = timing_config.cycles_per_us;
-  uint64_t acc = timing_config.cycle_accumulator + cycles;
+  uint64_t acc = timing_config.cycle_accumulator + (uint64_t)rounds * steps_per_round(CORE0);
   uint32_t us = (uint32_t)(acc / cpus);
   timing_config.cycle_accumulator = (uint32_t)(acc % cpus);
-  for (int c = 0; c < num_active_cores; c++) systick_tick_for_core(c, (uint32_t)cycles);
+  for (int c = 0; c < num_active_cores; c++)
+    if (cores[c].is_wfi && (systick_states[c].csr & 1))
+      systick_tick_for_core(c, rounds * steps_per_round(c));
   if (us) {
-    timer_tick(us);
-    rtc_tick(us);
+    sim_tick_timers(us);
+    /* Charge sleep before a waking instruction can reload the watchdog. */
+    clocks_watchdog_tick(us * (is_m33 ? 1u : 2u));
   }
 }
 
@@ -837,6 +864,8 @@ static void reboot(void) {
   clocks_state.wdog_ctrl &= ~(1u << 31);
   reset_runtime_peripherals(1);
   if (is_m33) {
+    rp2350_periph_state_t *p = membus_rp2350_periph;
+    memset(&p->timer1, 0, sizeof(p->timer1));
     memset(it_cores, 0, sizeof(it_cores));
     reset_m33();
   }
@@ -847,19 +876,28 @@ static void reboot(void) {
   timing_config.cycle_accumulator = 0;
   printf("[RST] watchdog reset at %.3f ms\n", sim_now_ms());
   for (int i = 0; i < n_reset_hooks; i++) reset_hooks[i]();
-  last_levels = pin_levels() & watched_mask;
+  /* End a high pulse at reset, including in the duty accumulator. */
+  if (watched_mask) check_watches();
 }
 
 static int bramble_step(long steps, sim_cycles_t *asleep) {
+  /* Keep the same UART sampling phase as ordinary stepping. The public
+     step limit still counts calls to the backend. */
+  static uint32_t skipped;
+  uint32_t step = (uint32_t)steps + skipped;
   int sleeping = all_asleep();
   sim_cycles_t before = bramble_now();
-  uint64_t us_before = timer_state.time_us;
 
   if (sleeping && opt_warp) {
-    sim_cycles_t quiet = quiet_cycles();
-    if (quiet) jump(quiet);
+    uint32_t rounds = quiet_rounds(step);
+    if (rounds) {
+      jump(rounds);
+      skipped += rounds;
+      step += rounds;
+    }
   }
 
+  uint64_t us_before = timer_state.time_us;
   own_dual_core_step();
   pio_step();
   usb_step();
@@ -870,10 +908,12 @@ static int bramble_step(long steps, sim_cycles_t *asleep) {
   if (timer_state.time_us > us_before)
     clocks_watchdog_tick((uint32_t)(timer_state.time_us - us_before) * (is_m33 ? 1 : 2));
 
+  if (sim_pwm_next != UINT64_MAX && bramble_now() >= sim_pwm_next)
+    sim_pwm_advance(bramble_now());
   *asleep = sleeping ? bramble_now() - before : 0;
 
-  if ((steps & 0x3FF) == 0 && pty_uart >= 0) poll_pty();
-  if ((steps & 0x3F) == 0) uart_receive_timeouts();
+  if ((step & 0x3FF) == 0 && pty_uart >= 0) poll_pty();
+  if ((step & 0x3F) == 0) uart_receive_timeouts();
   if (tx_fifo[0].count | tx_fifo[1].count) uart_transmit();
   if (watched_mask) check_watches();
   run_timers();
@@ -896,11 +936,11 @@ static void bramble_at_max_steps(void) {
 }
 
 static void bramble_report(void) {
-  /* a pin whose function is not SIO is not seen on it here */
+  /* Only functions routed to the shared GPIO levels are observable. */
   for (int i = 0; i < n_watches; i++) {
     uint32_t func = gpio_state.pins[watches[i].bit].ctrl & 0x1F;
-    if (func != GPIO_FUNC_SIO && func != GPIO_FUNC_NULL)
-      printf("[PIN] GP%d is driven by function %u: Bramble does not put it on the pin, only SIO is seen\n", watches[i].bit, func);
+    if (func != GPIO_FUNC_SIO && func != GPIO_FUNC_PWM && func != GPIO_FUNC_NULL)
+      printf("[PIN] GP%d is driven by function %u: Bramble does not put it on the pin, only SIO and PWM are seen\n", watches[i].bit, func);
   }
 }
 

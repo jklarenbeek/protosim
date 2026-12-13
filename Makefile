@@ -49,7 +49,7 @@ ifeq ($(BRAMBLE),1)
     BRAMBLE_INC = -I$(BRAMBLE_DIR)/include -I$(BRAMBLE_DIR)/include/rp2350_rv -I$(BRAMBLE_DIR)/include/rp2350_arm
     BRAMBLE_CFLAGS = -O2 -std=gnu99 $(BRAMBLE_INC)
     CFLAGS += -DPROTOSIM_BRAMBLE
-    SRCS += src/backend_bramble.c src/bramble_peripherals.c
+    SRCS += src/backend_bramble.c src/bramble_peripherals.c src/bramble_pwm.c
     LDFLAGS += -lm
 endif
 
@@ -85,7 +85,7 @@ src/protosim.o src/uart_replay.o: include/uart_replay.h
 src/backend_bramble.o: src/backend_bramble.c src/bramble_irqs.h include/sim.h include/pty_line.h
 	$(CC) -Wall -O2 -I./include $(BRAMBLE_INC) -DPROTOSIM_BRAMBLE -c $< -o $@
 
-src/bramble_peripherals.o src/bramble_win32.o: src/%.o: src/%.c
+src/bramble_peripherals.o src/bramble_win32.o src/bramble_pwm.o: src/%.o: src/%.c
 	$(CC) -Wall $(BRAMBLE_CFLAGS) -c $< -o $@
 
 ifeq ($(BRAMBLE),1)
@@ -108,12 +108,16 @@ endif
 build/bramble/uart.o: $(BRAMBLE_DIR)/src/uart.c
 	$(CC) $(BRAMBLE_CFLAGS) -Duart_write32=bramble_uart_write32_hw -Duart_read32=bramble_uart_read32_hw -c $< -o $@
 
-# Adapt the interrupt banks and exclusive monitor in build copies only.
+# Adapt the interrupt banks, clocks, GPIO, PWM and exclusive monitor in build copies only.
 # Keep the SIO spinlock redirection in backend_bramble.c.
 build/bramble/cpu.o: BRAMBLE_CFLAGS += -Dspinlock_release=bramble_spinlock_release_hw
-ADAPTED_OBJS = build/bramble/cpu.o build/bramble/instructions.o build/bramble/nvic.o build/bramble/membus.o
+ADAPTED_OBJS = build/bramble/cpu.o build/bramble/instructions.o build/bramble/nvic.o build/bramble/membus.o build/bramble/gpio.o build/bramble/pwm.o build/bramble/rp2350_rv/rp2350_periph.o
+src/backend_bramble.o build/bramble/cpu.o: src/bramble_timers.h
+src/backend_bramble.o src/bramble_pwm.o build/bramble/membus.o build/bramble/gpio.o: src/bramble_gpio.h
+src/backend_bramble.o src/bramble_pwm.o src/bramble_peripherals.o: src/bramble_pwm.h
+src/bramble_pwm.o: src/bramble_irqs.h
 $(ADAPTED_OBJS): build/bramble/%.o: $(BRAMBLE_DIR)/src/%.c scripts/prepare-bramble.py src/bramble_irqs.h src/bramble_exclusive.h
-	$(PYTHON) scripts/prepare-bramble.py $<
+	$(PYTHON) scripts/prepare-bramble.py $< $(@:.o=.c)
 	$(CC) $(BRAMBLE_CFLAGS) -I$(BRAMBLE_DIR)/src -Isrc -c $(@:.o=.c) -o $@
 
 # Keep the M33 transfers in the same translation unit as Bramble's decoder.
@@ -124,10 +128,18 @@ build/bramble/thumb32.o: src/bramble_thumb32.c src/bramble_exclusive.h $(BRAMBLE
 # callers when upgrading from the old TIMER0 redirection in rp2350_periph.o.
 build/bramble/membus.o build/bramble/rp2350_rv/rp2350_periph.o: Makefile
 build/bramble/membus.o: BRAMBLE_CFLAGS += -Dclocks_read32=sim_clocks_read32 -Dclocks_write32=sim_clocks_write32 \
+    -Dpwm_read32=sim_pwm_read32 -Dpwm_write32=sim_pwm_write32 \
     -Drp2350_periph_read32=sim_rp2350_read32 -Drp2350_periph_write32=sim_rp2350_write32
 
 build/bramble/%.o: $(BRAMBLE_DIR)/src/%.c
 	$(CC) $(BRAMBLE_CFLAGS) -c $< -o $@
+
+ifeq ($(BRAMBLE),1)
+.PHONY: test-pwm-clock
+test-pwm-clock: tests/test_pwm_clock.c src/bramble_pwm.o build/bramble/gpio.o build/bramble/pwm.o
+	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $^ -o build/bramble/test_pwm_clock$(suffix $(TARGET))
+	build/bramble/test_pwm_clock$(suffix $(TARGET))
+endif
 
 check_lib:
 ifeq ($(OS),Windows_NT)

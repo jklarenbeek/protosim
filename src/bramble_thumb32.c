@@ -85,6 +85,65 @@ static int32_t signed_halfword(uint32_t value, unsigned top) {
   return half < 0x8000 ? half : half - 0x10000;
 }
 
+/* Pico SDK gpio_coproc.h uses CP0 on the M33. Route the transfers through
+   SIO so the latches, readback and edge interrupts also work when firmware
+   mixes coprocessor and memory-mapped accesses. Both words of a pair
+   complete before the next core step or pin observation. */
+static int m33_gpio_transfer(uint16_t upper, uint16_t lower) {
+  unsigned rt = lower >> 12, rt2 = upper & 15u, reg = lower & 15u;
+  unsigned read = upper & 0x10u, bank = reg & 1u, op;
+  int pair = (upper & 0xffe0u) == 0xec40u; /* MCRR / MRRC */
+  if ((lower & 0x0f00u) || rt == 13 || rt == 15) return 0;
+  if (pair) {
+    if (bank || rt2 == 13 || rt2 == 15 || (read && rt == rt2)) return 0;
+    op = (lower >> 4) & 15u;
+  } else { /* MCR / MRC with CRn=0 and opc2=0 */
+    if ((upper & 0xff0fu) != 0xee00u || (lower & 0xf0u) != 0x10u) return 0;
+    op = (upper >> 5) & 7u;
+  }
+
+  uint32_t base;
+  switch (reg & ~1u) {
+    case 0: base = SIO_GPIO_OUT; break;
+    case 4: base = SIO_BASE_GPIO + 0x30; break; /* RP2350 OE */
+    case 8:
+      if (!read) return 0;
+      base = SIO_GPIO_IN;
+      break;
+    default: return 0;
+  }
+  if (read) {
+    if (op) return 0;
+    cpu.r[rt] = mem_read32(base + bank * 4);
+    if (pair) cpu.r[rt2] = mem_read32(base + 4);
+    return 1;
+  }
+
+  /* CP0 orders operations as PUT, XOR, SET, CLR. SIO puts XOR last. */
+  static const uint8_t offset[] = {0, 24, 8, 16};
+  uint32_t value = cpu.r[rt];
+  if (op < 4) {
+    mem_write32(base + offset[op] + bank * 4, value);
+    if (pair) mem_write32(base + offset[op] + 4, cpu.r[rt2]);
+    return 1;
+  }
+  if (op < 8) { /* bit number, optionally followed by a one-bit value */
+    if (bank || (!pair && op == 4)) return 0;
+    if (value >= NUM_GPIO_PINS) return 1;
+    unsigned bit = pair ? cpu.r[rt2] & 1u : 1;
+    if (op == 4) op = bit ? 2 : 3;
+    else if (!bit) return 1;
+    bank = value >> 5;
+    value = 1u << (value & 31u);
+  } else { /* indexed 32-bit mask */
+    if (op >= 12) return 0;
+    bank = cpu.r[rt2];
+    if (bank > 1) return 1;
+  }
+  mem_write32(base + offset[op & 3u] + bank * 4, value);
+  return 1;
+}
+
 /* Three Thumb-2 register operations used by GCC and newlib. Bramble
    otherwise treats SMULxy and REV16.W as loads into PC and uses the
    flag-update bit as part of the register shift type. */
@@ -118,7 +177,9 @@ static int m33_register_op(uint16_t upper, uint16_t lower) {
 }
 
 int thumb32_step(uint32_t pc, uint16_t upper, uint16_t lower) {
-  if (membus_rp2350_mode && (upper & 0xfe00u) == 0xfa00u && m33_register_op(upper, lower)) {
+  if (membus_rp2350_mode &&
+      (((upper & 0xfe00u) == 0xfa00u && m33_register_op(upper, lower)) ||
+       ((upper & 0xfc00u) == 0xec00u && m33_gpio_transfer(upper, lower)))) {
     cpu.r[15] = pc + 4;
     pc_updated = 1;
     return 1;

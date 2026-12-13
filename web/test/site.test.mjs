@@ -21,20 +21,36 @@ test('every selectable command is bounded and keeps AVR-only flags off RP target
       assert.match(command, /--max-steps [1-9]\d*/);
       assert.match(command, new RegExp(`--target ${target}`));
       if (target !== 'avr') assert.doesNotMatch(command, /--profile|--callgraph|--coverage|--dump-regs|-b main/);
-      if (target === 'rp2350') assert.doesNotMatch(command, /--pin-/);
       if (recipe === 'multicore') assert.match(command, /--core-skew 3:1/);
       if (recipe === 'pins') assert.match(command, target === 'avr' ? /--pin-log B5/ : /--pin-log GP25/);
     }
   }
   assert.throws(() => commandFor('rp2040', 'profile'), /Unsupported/);
-  assert.throws(() => commandFor('rp2350', 'pins'), /Unsupported/);
+  const blink = commandFor('rp2350', 'pins');
+  assert.match(blink, /--pin-duty GP25:100\b/);
+  assert.match(blink, /--run-ms 125\b/);
+  assert.match(blink, /--warp\b/);
+  assert.match(blink, /--max-steps 1000000\b/);
+});
+
+test('PWM measures both channels for twelve periods on either Arm target', () => {
+  assert.throws(() => commandFor('avr', 'pwm'), /Unsupported/);
+  for (const target of ['rp2040', 'rp2350']) {
+    const command = commandFor(target, 'pwm');
+    for (const pin of ['GP10', 'GP11']) {
+      assert.ok(command.includes(`--pin-log ${pin}`));
+      assert.ok(command.includes(`--pin-duty ${pin}:2`));
+    }
+    assert.match(command, /--run-ms 12\b/);
+    assert.ok(Number(command.match(/--max-steps (\d+)/)[1]) >= 150000 * 12);
+  }
 });
 
 test('changing targets replaces an incompatible task, and preserves compatible tasks', () => {
   assert.equal(selectTarget(initialState, 'rp2040').recipe, 'serial');
   assert.equal(selectTarget({ ...initialState, recipe: 'pins' }, 'rp2040').recipe, 'pins');
   assert.equal(selectTarget({ ...initialState, target: 'rp2040', recipe: 'multicore' }, 'rp2350').recipe, 'multicore');
-  assert.equal(selectTarget({ ...initialState, target: 'rp2040', recipe: 'pins' }, 'rp2350').recipe, 'serial');
+  assert.equal(selectTarget({ ...initialState, target: 'rp2040', recipe: 'pins' }, 'rp2350').recipe, 'pins');
   assert.deepEqual(selectTarget(initialState, 'unknown'), initialState);
 });
 

@@ -504,19 +504,26 @@ Use trace to find *when* a variable changes, then switch to `-b` breakpoints to 
 ```bash
 PICO_SDK_PATH=~/pico-sdk examples/rp2/build.sh
 bin/protosim examples/rp2/out/rp2040/blink_sleep.elf --pin-log GP25 --pin-duty GP25:1000 --warp --run-ms 3000
+bin/protosim examples/rp2/out/rp2350/blink_sleep.elf --pin-log GP25 --pin-duty GP25:100 --warp --run-ms 125
 tests/test_bramble.sh
 ```
 
-- Pins are named `GP0` to `GP29`; `--adc 0:<mV>` to `--adc 3:<mV>` are GP26 to
-  GP29, `--adc temp:<mV>` the temperature sensor (12 bits of 3.3 V).
+- Both chips accept `GP0` to `GP29`. The RP2350 model also exposes the
+  RP2350B lines through `GP47`. Check which pins your board brings out.
+  The ADC model uses `--adc 0:<mV>` through `--adc 3:<mV>` for GP26 to
+  GP29 and `--adc temp:<mV>` for the temperature sensor (12 bits of 3.3 V).
 - Interactive UART0 uses `/tmp/simavr-uart0` on Unix or the printed
   loopback TCP port on [Windows](WINDOWS.md). Use `--uart0-out` for a file.
   A byte leaves when its frame is over, at
   the baud rate the firmware set (87 us at 115200).
 - The clock is 125 MHz on the RP2040 and 150 MHz on the RP2350 (`-f` changes it).
-- On RP2040, `--warp` can skip to the next alarm, SysTick or stimulus
-  when both cores sleep. RP2350 still steps through sleep one cycle
-  at a time, so large `--core-skew` ratios can take longer.
+- On both Arm chips, `--warp` skips complete rounds while all active
+  cores sleep. It leaves the next wake, PWM edge, UART frame, watchdog
+  expiry or external input to ordinary stepping. RP2350 tracks TIMER0
+  and TIMER1 separately. Each core's SysTick follows its own step ratio.
+  Active PIO, an unresolved receive timeout or another unknown wake
+  deadline keeps the simulator stepping. Use `--uart0-out` for repeatable
+  headless timings. Live UART connections still require host polling.
 - Both cores: core 1 starts with `multicore_launch_core1()` and is stepped in
   turn with core 0, the same way every run. `--core-skew <n>:<m>` lets core 0
   take n steps, then core 1 m, so that what crosses between the cores is
@@ -572,12 +579,38 @@ The [reservation model](documents/optimization-campaign.md#08f-rp2350-exclusive-
 covers SDK byte locks in shared SRAM. The simulator alternates cores
 deterministically. Simultaneous execution still needs hardware testing.
 
-**The RP2350 is experimental.** GPIO outputs (BR16) and
-[sleep performance under warp](documents/optimization-campaign.md#08g-rp2350-sleep-performance)
-remain open.
-The RISC-V cores are unsupported. PWM and
-PIO outputs do not reach the pins in Bramble, so `--pin-log` and
-`--pin-duty` see only pins driven by SIO (BR06).
+**The RP2350 is experimental.** The Arm model supports Pico SDK GPIO
+coprocessor instructions and memory-mapped SIO. In the 125 ms example,
+GP25 rises at about 1.9 ms and falls 100 ms later. The first 100 ms
+window reads 98.1% high. The [GPIO tests](documents/optimization-campaign.md#08-rp2-gpio)
+also exercise core 1 output and core 0 input interrupts. The
+[sleep tests](documents/optimization-campaign.md#08g-rp2350-sleep-performance)
+compare both timers, per-core SysTick and LED traces with and without
+`--warp`. Core 1 GPIO interrupts and RISC-V images remain unsupported.
+
+### PWM on RP2040 and RP2350
+
+Both Arm targets route SIO and free-running PWM outputs to `--pin-log`
+and `--pin-duty`. The [PWM example](examples/rp2/pwm_probe/pwm_probe.c)
+uses a 1 MHz counter and a 1 ms period. Run it with either chip directory.
+
+```sh
+bin/protosim examples/rp2/out/rp2350/pwm_probe.elf --warp --run-ms 12 \
+  --pin-log GP10 --pin-log GP11 --pin-duty GP10:2 --pin-duty GP11:2 \
+  --uart0-out pwm.txt
+```
+
+GP10 stays high for 250 µs per period and GP11 for 750 µs. The 2 ms
+windows report 25% and 75%. The UART file reports five wrap interrupts
+and a counter value of 250 after 5,250 µs. Stopping a slice freezes its
+counter and output. Select SIO to take the pin back.
+
+The [timing checks](documents/optimization-campaign.md#08i-pwm-on-gp10-and-gp11)
+cover divided clocks, buffered compare and wrap updates, both RP2350
+interrupt lines, sleep and reset. The simulator samples pins between
+execution steps. It can miss pulses shorter than a step, especially with
+large `--core-skew` values. PWM modes clocked or gated by input B, PWM
+DMA requests and PIO output routing remain unsupported.
 
 ---
 

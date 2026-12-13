@@ -243,10 +243,15 @@ static void watch_changed(void *param, int level) {
   w->level = level;
 }
 
+static sim_cycles_t duty_window(const watch_t *w) {
+  sim_cycles_t cycles = ms_to_cycles(w->window_ms);
+  return cycles ? cycles : 1;
+}
+
 static sim_cycles_t duty_timer(sim_cycles_t when, void *param) {
   watch_t *w = param;
   uint64_t now = sim->now();
-  uint64_t window = ms_to_cycles(w->window_ms);
+  uint64_t window = duty_window(w);
   if (w->level == 1) w->high += now - w->since;
   w->since = now;
   printf("[DUTY] %s %.1f%% at %.3f ms\n", sim->pin_name(w->pin), 100.0 * (double)w->high / (double)window, now_ms());
@@ -312,8 +317,14 @@ static void arm(int after_reset) {
     if (d->period_ms <= 0 && now_ms() > d->at_ms && after_reset) continue; /* a level that was set stays set */
     sim->timer(cycles_until(d->at_ms), drive_timer, d);
   }
-  for (int i = 0; i < n_watches; i++)
-    if (watches[i].window_ms > 0) sim->timer(ms_to_cycles(watches[i].window_ms), duty_timer, &watches[i]);
+  for (int i = 0; i < n_watches; i++) {
+    if (!(watches[i].window_ms > 0)) continue;
+    /* A reset may split a pulse. Its accumulated high time still belongs
+       to the same window on the simulation timeline. */
+    sim_cycles_t window = duty_window(&watches[i]);
+    sim_cycles_t delay = after_reset ? window - sim->now() % window : window;
+    sim->timer(delay, duty_timer, &watches[i]);
+  }
   for (int i = 0; i < n_volts; i++)
     if (!after_reset || now_ms() <= volts[i].at_ms) sim->timer(cycles_until(volts[i].at_ms), volt_timer, &volts[i]);
 }

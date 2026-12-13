@@ -114,8 +114,8 @@ function targetMatrix() {
         el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'CAPABILITY'), el('th', { scope: 'col' }, el('strong', {}, 'AVR'), el('span', {}, 'ATmega / ATtiny')), el('th', { scope: 'col' }, el('strong', {}, 'RP2040'), el('span', {}, 'Cortex-M0+')), el('th', { scope: 'col' }, el('strong', {}, 'RP2350'), el('span', { class: 'experimental' }, 'Experimental · Arm')))),
         el('tbody', {}, rows.map(row => el('tr', { key: row[0] }, el('th', { scope: 'row' }, row[0]), row.slice(1).map((text, i) => el('td', { key: i, class: text === 'Supported' ? 'supported' : '' }, text))))))),
     el('div', { class: 'matrix-notes' },
-      el('p', {}, '¹ Models have limits: simavr does not distinguish all sleep modes; ATtiny timer 1 PWM is not visible at the pin. RP pin observations see SIO, not PWM or PIO.'),
-      el('p', {}, '² RP2350 tests cover SDK startup, TIMER0 alarms, UART0 IRQ 33 and two cores sharing byte locks. GPIO outputs and RISC-V images remain unsupported.'),
+      el('p', {}, '¹ Simavr groups some sleep modes together and cannot show ATtiny timer 1 PWM at the pin. RP2 traces cover SIO and free-running PWM. PIO pin routing remains unsupported.'),
+      el('p', {}, '² RP2350 Arm tests cover SDK startup, TIMER0 and TIMER1 alarms, sleep with --warp, UART0 IRQ 33, SIO pin traces, core 0 edge interrupts and two cores sharing byte locks. RISC-V images remain unsupported.'),
       el('p', {}, '³ Named reports need ELF symbols. Interrupt attribution and symbol table limits can affect the results. ', textLink('./optimization.html', 'See measurements and limits.')),
       el('p', {}, '⁴ The Windows RP2 executable passed simulation tests under Wine. ', textLink('./windows.html', 'Build and test on Windows.')))));
 }

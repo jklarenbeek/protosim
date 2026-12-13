@@ -2,6 +2,7 @@
    RP2040 peripheral or strips the RP2350 atomic alias bits. */
 #include "emulator.h"
 #include "clocks.h"
+#include "bramble_pwm.h"
 #include "timer.h"
 #include "rp2350_rv/rp2350_memmap.h"
 #include "rp2350_rv/rp2350_periph.h"
@@ -49,7 +50,10 @@ uint32_t sim_clocks_read32(uint32_t addr) {
 
 void sim_clocks_write32(uint32_t addr, uint32_t val) {
   if (!extra_clock(addr)) {
+    uint32_t old_reset = clocks_state.reset;
     clocks_write32(clock_address(addr), val);
+    uint32_t pwm = membus_rp2350_mode ? 1u << 16 : 1u << 14;
+    if (clocks_state.reset & ~old_reset & pwm) sim_pwm_reset();
     return;
   }
   unsigned offset = addr & 0xfffu, gen = offset / 12;

@@ -102,13 +102,14 @@ Check `--help` for Bramble. Follow [Windows setup](WINDOWS.md) to enable it with
 protosim picks the target from the file: an Arm `.elf` or a `.uf2` runs on Bramble, an AVR `.elf` or a `.hex` on simavr (`--target avr|rp2040|rp2350` to choose).
 - Build with the Pico SDK 2.x (`arm-none-eabi-gcc`, `cmake`); `examples/rp2/build.sh` shows how. Without picotool the SDK makes `.elf` files, which run as they are.
 - Shared options work: `--uart0-in/out`, `--exit-on-uart`, the PTY at `/tmp/simavr-uart0`, `--pin-set/wave/pull/log/duty`, `--adc`, `--warp`, `--run-ms`, `--max-steps` (prints the PC of both cores), `[SLEEP]`.
-- Pins are `GP0`..`GP29`; ADC inputs 0..3 are GP26..GP29, `temp` the sensor (12 bits of 3.3 V). Clock 125 MHz (RP2040), 150 MHz (RP2350).
+- Both chips accept `GP0` through `GP29`. The RP2350B model extends to `GP47`. ADC inputs 0 through 3 are GP26 through GP29 and `temp` is the sensor (12 bits of 3.3 V). Default clocks are 125 MHz on RP2040 and 150 MHz on RP2350.
 - AVR-only options (`--reset-*`, `--bootloader`, `--dump-eeprom`, `--soft-uart`, `--vcc`, `-d`, `-b`, `-w`, profiling) stop with `ERROR: ... is not served on bramble`.
-- Use `--warp` for anything that sleeps: without it a sleeping RP2040 runs about ten times slower than real time.
+- Use `--warp` for sleeping RP2040 and RP2350 firmware. Each core's SysTick follows its own step ratio. Use `--uart0-out` for headless timing checks.
 - Both cores are stepped in turn, the same way every run; `--core-skew <n>:<m>` gives core 0 n steps, then core 1 m, to try what crosses between the cores in other orders (e.g. `3:1`, `1:13`).
-- Limits: PWM and PIO outputs are not seen on pins (only SIO); the RP2350 is experimental (UART works; timer alarms, GPIO outputs and core 1 do not yet); RISC-V images are refused.
+- On the experimental RP2350 Arm target, UART, both timer alarm banks, SIO outputs on both cores and core 0 GPIO edge interrupts have regression tests. The 125 ms `blink_sleep.elf` test fits in one million steps with `--warp` at 150 MHz. RISC-V images are refused.
+- Both RP2 Arm chips expose SIO and free-running PWM outputs. For `pwm_probe.elf` use `--pin-log GP10 --pin-log GP11 --pin-duty GP10:2 --pin-duty GP11:2 --warp --run-ms 12 --uart0-out pwm.txt`. Expect 25% and 75%. Input B clock modes, PWM DMA and PIO pin routing remain unsupported.
 
-Example: an LED that blinks with `sleep_ms()`, a minute of it in a moment:
+Trace a minute of RP2040 LED activity with `sleep_ms()` and `--warp`.
 ```bash
 bin/protosim blink.elf --pin-duty GP25:1000 --warp --run-ms 60000 --uart0-out out.txt
 ```

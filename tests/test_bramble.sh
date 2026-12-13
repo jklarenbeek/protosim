@@ -26,6 +26,27 @@ run() {
 has()     { if grep -qF -- "$3" "$TMP/$1.uart"; then pass "$2"; else fail "$2  [expected: $3]"; sed 's/^/      /' "$TMP/$1.uart" | head -8; fi; }
 log_has() { if grep -qF -- "$3" "$TMP/$1.log";  then pass "$2"; else fail "$2  [expected: $3]"; grep -v '^\[\(Init\|ELF\|Boot\)' "$TMP/$1.log" | tail -5 | sed 's/^/      /'; fi; }
 count()   { grep -cF -- "$2" "$TMP/$1.${3:-log}"; }
+trace()   { awk -v pin="$2" '$1 == "[PIN]" && index($2, pin "=") == 1 {printf "%s", substr($2,length(pin)+2)}' "$TMP/$1.log"; }
+
+test_gpio() {
+  local chip=${1##*/} high=""
+  local extra=()
+  if [ "$chip" = rp2350 ]; then
+    extra=(--pin-pull GP39:1 --pin-log GP47 --pin-log GP7)
+    high=10
+  fi
+  run gpio "$1/gpio_probe.elf" --pin-log GP15 --pin-log GP25 "${extra[@]}" --warp --run-ms 12
+  printf 'gpio ok\r\n' > "$TMP/gpio.expected"
+  if [ "$(cat "$TMP/gpio.rc")" = 0 ] && cmp -s "$TMP/gpio.expected" "$TMP/gpio.uart" &&
+     [ "$(trace gpio GP15)" = 101010 ] && [ "$(trace gpio GP47)" = "$high" ] &&
+     [ -z "$(trace gpio GP7)$(trace gpio GP25)" ]; then
+    pass "$chip SIO readback, direction, edge masks and bank isolation"
+  else
+    fail "$chip GPIO probe"
+    tail -14 "$TMP/gpio.log"
+    cat "$TMP/gpio.uart"
+  fi
+}
 
 test_m33_registers() {
   local image=$1 expected=$2
@@ -112,19 +133,39 @@ fi
 run blinkl "$O/blink_sleep.elf" --run-ms 60000 --warp
 has blinkl "--warp: a minute of blinking in a moment" "blink 119"
 
-header "RP2040: both cores"
-run mc "$O/multicore.elf" --pin-log GP15 --run-ms 50
-log_has mc "core 1 is started by multicore_launch_core1()" "[CORE1] Launched by firmware"
-has mc "core 1 answers through the FIFO" "core 1 is up: 0xc0de0001"
-has mc "core 1 computes, core 0 prints" "5 squared on core 1: 25"
-[ "$(count mc '[PIN] GP15=')" = 5 ] && pass "core 1 toggles GP15 for each number: 5 changes" || fail "GP15 changed $(count mc '[PIN] GP15=') times, not 5"
+test_pins() {
+  header "${1##*/} GPIO and both cores"
+  test_gpio "$1"
+  if python3 "$ROOT/tests/test_sleep.py" "$SIM" "$1"; then
+    pass "${1##*/} alarm wake order, per-core SysTick, sleep traces and warp step budget"
+  else
+    fail "${1##*/} sleep jumps"
+  fi
+  if python3 "$ROOT/tests/test_pwm.py" "$SIM" "$1"; then
+    pass "${1##*/} PWM edges, duty, wrap IRQs, pin selection, reset and warp parity"
+  else
+    fail "${1##*/} PWM probes"
+  fi
+  run mc "$1/multicore.elf" --pin-log GP15 --run-ms 50
+  log_has mc "core 1 is started by multicore_launch_core1()" "[CORE1] Launched by firmware"
+  has mc "core 1 answers through the FIFO" "core 1 is up: 0xc0de0001"
+  has mc "core 1 computes, core 0 prints" "5 squared on core 1: 25"
+  [ "$(cat "$TMP/mc.rc")" = 0 ] && [ "$(trace mc GP15)" = 10101 ] &&
+    pass "core 1 toggles GP15 for each number" || fail "GP15 trace $(trace mc GP15)"
 
-header "RP2040: inputs: edges and voltages"
-run in "$O/inputs.elf" --warp --pin-wave GP2:10 --adc 0:1650 --adc 0:3000@250 --adc temp:706 --run-ms 450
-has in "--pin-wave: 10 rising edges in 100 ms, counted in an interrupt" "100 ms: 10 edges"
-has in "--adc 0:1650 reads back as 1650 mV" "200 ms: 20 edges, adc0 1650 mV"
-has in "--adc 0:3000@250 changes it at 250 ms" "300 ms: 30 edges, adc0 2999 mV"
-has in "--adc temp: the temperature sensor" "temp 705 mV"
+  header "${1##*/} edge interrupts and voltages"
+  run in "$1/inputs.elf" --warp --pin-wave GP2:10 --adc 0:1650 --adc 0:3000@250 --adc temp:706 --run-ms 450
+  if [ "$(cat "$TMP/in.rc")" != 0 ]; then
+    fail "${1##*/} input run"
+    tail -8 "$TMP/in.log"
+    return
+  fi
+  has in "--pin-wave counts 10 rising edges in 100 ms" "100 ms: 10 edges"
+  has in "--adc 0:1650 reads back as 1650 mV" "200 ms: 20 edges, adc0 1650 mV"
+  has in "--adc 0:3000@250 changes it at 250 ms" "300 ms: 30 edges, adc0 2999 mV"
+  has in "--adc temp reads the temperature sensor" "temp 705 mV"
+}
+test_pins "$O"
 
 header "RP2040: the watchdog"
 run wd "$O/watchdog.elf" --warp --run-ms 1000
@@ -152,6 +193,17 @@ if [ -f "$R/uart_echo.elf" ]; then
   log_has r50 "an RP2350 image is known by its IMAGE_DEF block" "[BRAMBLE] RP2350, Cortex-M33 at 150 MHz"
   has r50 "the Pico SDK starts and the UART echoes (IT blocks, RAM code and veneers fixed here)" "> HI THERE"
   test_tx_irq "$R"
+  test_pins "$R"
+  run blink2 "$R/blink_sleep.elf" --warp --pin-log GP25 --pin-duty GP25:100 --run-ms 125
+  if [ "$(cat "$TMP/blink2.rc")" = 0 ] && [ "$(trace blink2 GP25)" = 10 ] &&
+     grep -qF '[PIN] GP25=0 at 101.9' "$TMP/blink2.log" &&
+     grep -qF '[DUTY] GP25 98.1% at 100.000 ms' "$TMP/blink2.log" &&
+     grep -qF '[SLEEP] asleep 98.' "$TMP/blink2.log"; then
+    pass "RP2350 GP25 turns off after the 100 ms alarm"
+  else
+    fail "RP2350 blink duty and alarm"
+    tail -8 "$TMP/blink2.log"
+  fi
   run thumb "$R/thumb_return.elf" --exit-on-uart "thumb return 42" --run-ms 100
   has thumb "LDR.W to PC resumes at the aligned Thumb address" "thumb return 42"
   run pairs "$R/paired_store.elf" --exit-on-uart "paired stores ok" --run-ms 100

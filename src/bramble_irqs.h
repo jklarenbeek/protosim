@@ -8,6 +8,8 @@
 #define SIM_IRQ_PRIORITY_MASK (membus_rp2350_mode ? 0xf0u : 0xc0u)
 
 extern uint8_t sim_basepri[NUM_CORES];
+/* TIMER1 and the second PWM wrap line have no RP2040 identifier to translate. */
+void sim_nvic_signal_vector(uint32_t irq);
 
 /* BASEPRI_MAX can only tighten the mask. Lower numbers have higher
    priority and a zero threshold disables masking. */

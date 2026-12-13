@@ -7,12 +7,18 @@ import socket
 import subprocess
 import tempfile
 import time
+from test_pwm import check_pwm
+from test_sleep import check_sleep
 
 
 def check(condition, message):
     if not condition:
         raise RuntimeError(message)
     print("PASS", message)
+
+
+def trace(log, pin):
+    return b"".join(re.findall(rb"\[PIN\] " + pin + rb"=([01]) at ", log))
 
 
 @contextmanager
@@ -90,6 +96,30 @@ def main():
             check(uart == b"0123456789abcdef" * 2 + payload.encode() * 3 + b"ok" and
                   re.search(rb"\[SLEEP\] asleep 9[0-9]\.", log),
                   chip.name + " UART0 RX with a full TX FIFO, timed refills and sleep between IRQs")
+            extra = ("--pin-pull", "GP39:1", "--pin-log", "GP47", "--pin-log", "GP7") if chip == pico2 else ()
+            log, uart = run(chip / "gpio_probe.elf", "--pin-log", "GP15", "--pin-log", "GP25",
+                            *extra, "--run-ms", 12)
+            check(uart == b"gpio ok\r\n" and trace(log, b"GP15") == b"101010" and
+                  trace(log, b"GP47") == (b"10" if chip == pico2 else b"") and
+                  not trace(log, b"GP7") and not trace(log, b"GP25"),
+                  chip.name + " SIO readback, direction, edge masks and bank isolation")
+            check_sleep(command, chip, tmp)
+            print("PASS", chip.name, "alarm wake order, per-core SysTick, sleep traces and warp step budget")
+            check_pwm(command, chip, tmp)
+            print("PASS", chip.name, "PWM edges, duty, wrap IRQs, pin selection, reset and warp parity")
+            log, _ = run(chip / "blink_sleep.elf", "--pin-log", "GP25", "--pin-duty", "GP25:100",
+                         "--run-ms", 125)
+            check(trace(log, b"GP25") == b"10" and b"[PIN] GP25=0 at 101.9" in log and
+                  b"[DUTY] GP25 98.1% at 100.000 ms" in log and b"[SLEEP] asleep 98." in log,
+                  chip.name + " GP25 turns off after the 100 ms alarm")
+            log, uart = run(chip / "multicore.elf", "--pin-log", "GP15", "--run-ms", 50)
+            check(trace(log, b"GP15") == b"10101" and b"5 squared on core 1: 25" in uart,
+                  chip.name + " multicore FIFO and GPIO")
+            _, uart = run(chip / "inputs.elf", "--pin-wave", "GP2:10", "--adc", "0:1650",
+                          "--adc", "0:3000@250", "--adc", "temp:706", "--run-ms", 450)
+            check(b"200 ms: 20 edges, adc0 1650 mV, temp 705 mV" in uart and
+                  b"300 ms: 30 edges, adc0 2999 mV, temp 705 mV" in uart,
+                  chip.name + " ADC and edge interrupts")
         _, uart = run(pico2 / "thumb_return.elf", "--exit-on-uart", "thumb return 42", "--run-ms", 100)
         check(b"thumb return 42" in uart, "RP2350 Thumb return")
         _, uart = run(pico2 / "paired_store.elf", "--exit-on-uart", "paired stores ok", "--run-ms", 100)
@@ -112,13 +142,6 @@ def main():
             _, uart = run(pico2 / "exclusive_byte.elf", "--core-skew", skew, "--run-ms", 10)
             check(uart == b"exclusive byte ok\r\n",
                   f"RP2350 byte reservations, competing stores and core reset ({skew})")
-        log, uart = run(pico / "multicore.elf", "--pin-log", "GP15", "--run-ms", 50)
-        check(log.count(b"[PIN] GP15=") == 5 and b"5 squared on core 1: 25" in uart,
-              "multicore FIFO and GPIO")
-        _, uart = run(pico / "inputs.elf", "--pin-wave", "GP2:10", "--adc", "0:1650",
-                      "--adc", "0:3000@250", "--run-ms", 450)
-        check(b"200 ms: 20 edges, adc0 1650 mV" in uart and b"300 ms: 30 edges, adc0 2999 mV" in uart,
-              "ADC and edge interrupts")
         _, uart = run(pico / "watchdog.elf", "--run-ms", 1000)
         check(b"watchdog: that is enough" in uart, "watchdog reboots")
         log, _ = run(pico / "uart_echo.elf", "--exit-on-uart", "unreachable", "--run-ms", 20, status=1)

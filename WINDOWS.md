@@ -159,8 +159,21 @@ image sets to include these regression tests.
 
 - `uart_tx_irq.elf` checks RX while the TX FIFO is full and sleep
   between 9,600-baud refills on both chips.
+- `gpio_probe.elf` checks SIO latches and interrupt status on both chips.
+  The RP2350 run adds the GPIO coprocessor and high pins. The tests also
+  check GP25 after a timer alarm, GP15 on core 1 and GP2 edge interrupts.
+- `sleep_timers.elf` compares ordinary stepping and `--warp` at four
+  core step ratios. It checks each core's SysTick and simultaneous
+  TIMER1 interrupts across counter wrap on RP2350. The blink control
+  compares UART bytes, pin times, duty and sleep reports.
+- `pwm_probe.elf` checks GP10 at 25% and GP11 at 75% with wrap interrupts.
+  `pwm_control.elf` checks buffered updates, pin selection, peripheral
+  and watchdog resets, and the second wrap interrupt on RP2350. Both
+  probes must agree with and without `--warp`. Run
+  `mingw32-make BRAMBLE=1 test-pwm-clock` for the register checks.
 - `rp2350/sdk_startup.elf` checks UART timing, RAM vectors and timer
-  interrupts on both sides of a watchdog reset.
+  interrupts on both sides of a watchdog reset. The reset must clear
+  TIMER1's pause bit, armed alarms and interrupt enables.
 - `rp2350/high_irq.elf` checks interrupt masks, priorities and UART0
   refills beyond the 32-byte FIFO.
 - `rp2350/exclusive_byte.elf` checks competing byte stores and a restart
@@ -172,7 +185,7 @@ image sets to include these regression tests.
 
 Keep UCRT64 Python on PATH for `mingw32-make`. The
 [Bramble adapter](scripts/prepare-bramble.py) checks the pinned sources
-and writes the adjusted CPU, instruction, NVIC and memory bus files to `build/bramble`.
+and writes the adjusted CPU, instruction, NVIC, GPIO, PWM and memory bus files to `build/bramble`.
 The resulting executable runs without Python.
 
 The Windows build uses the same deterministic core scheduling, IRQ and

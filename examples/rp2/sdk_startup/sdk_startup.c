@@ -105,7 +105,15 @@ int main(void) {
   stdio_init_all();
   const char *failure = check_startup();
   if (failure) puts(failure);
-  else if (watchdog_caused_reboot()) puts("sdk startup ok");
-  else watchdog_enable(1, true); /* repeat the checks after a soft reset */
+  else if (watchdog_caused_reboot()) {
+    if (timer1_hw->pause || timer1_hw->armed || timer1_hw->inte) puts("FAIL TIMER1 reset");
+    else puts("sdk startup ok");
+  } else {
+    /* No TIMER1 settings or pending alarms should survive the watchdog. */
+    timer1_hw->pause = 1u;
+    timer1_hw->alarm[2] = timer1_hw->timerawl + 1u;
+    timer1_hw->inte = 4u;
+    watchdog_enable(1, true);
+  }
   for (;;) __wfi();
 }

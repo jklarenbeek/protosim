@@ -3,13 +3,14 @@ export const protoduino = 'https://github.com/jklarenbeek/protoduino';
 export const targets = {
   avr: { name: 'AVR', chip: 'ATmega328P', clock: '16 MHz', engine: 'simavr', file: '.elf / .hex', pin: 'PB5', note: 'ATmega & ATtiny · native on Linux, macOS and Windows' },
   rp2040: { name: 'RP2040', chip: 'RP2040', clock: '125 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'GP25', note: 'Arm Cortex-M0+ · two cores · Linux, macOS and Windows' },
-  rp2350: { name: 'RP2350', chip: 'RP2350', clock: '150 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'UART', note: 'Experimental Arm support · two cores · Linux, macOS and Windows' },
+  rp2350: { name: 'RP2350', chip: 'RP2350', clock: '150 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'GP25', note: 'Experimental Arm support · two cores · Linux, macOS and Windows' },
 };
 export const recipes = {
   profile: { label: 'Profile & cover', targets: ['avr'], description: 'Find hot functions, follow calls and inspect executed flash words. Use an ELF with symbols; the reports have documented limits around interrupts, resets and large flash.', flags: ['--profile', '--callgraph', '--coverage', '--profile-out report.txt'] },
   debug: { label: 'Inspect a function', targets: ['avr'], description: 'Log each visit to main and dump the AVR registers. The -b flag is an observation point; use -d with avr-gdb for interactive stopping and stepping.', flags: ['-b main', '--dump-regs'] },
   serial: { label: 'Capture serial', targets: ['avr', 'rp2040', 'rp2350'], description: 'Send a literal string to UART0 and save the firmware’s response. Configure your firmware to receive it; input is text, not a binary transfer.', flags: ['--uart0-in "hello"', '--uart0-out uart.txt'] },
-  pins: { label: 'Watch a pin', targets: ['avr', 'rp2040'], description: 'Observe an output pin and its duty cycle over simulated time. Warp skips idle time. On RP2040, these observations cover SIO outputs; PWM and PIO do not reach the pins.', flags: [] },
+  pins: { label: 'Watch a pin', targets: ['avr', 'rp2040', 'rp2350'], description: 'Observe an output pin and its duty cycle over simulated time. RP2 traces cover SIO and free-running PWM outputs. Use --warp to skip idle time on both Arm chips.', flags: [] },
+  pwm: { label: 'Measure PWM', targets: ['rp2040', 'rp2350'], description: 'Use pwm_probe.elf to compare two outputs on slice 5. Expect a 1 ms period with GP10 high for 25% and GP11 high for 75%.', flags: ['--pin-log GP10', '--pin-log GP11', '--pin-duty GP10:2', '--pin-duty GP11:2', '--warp', '--run-ms 12', '--uart0-out pwm.txt'] },
   multicore: { label: 'Explore two cores', targets: ['rp2040', 'rp2350'], description: 'Give core 0 three steps for each step on core 1. Repeat with other ratios to explore interleavings. Simultaneous execution still needs a board test.', flags: ['--core-skew 3:1', '--warp', '--run-ms 1000', '--uart0-out uart.txt'] },
 };
 export const availableRecipes = target => Object.entries(recipes).filter(([, recipe]) => recipe.targets.includes(target));
@@ -19,10 +20,15 @@ export function selectTarget(state, target) {
 }
 export function commandFor(target, recipe) {
   if (!targets[target] || !recipes[recipe]?.targets.includes(target)) throw new Error('Unsupported target and recipe combination');
-  const flags = recipe === 'pins'
-    ? [`--pin-log ${target === 'avr' ? 'B5' : 'GP25'}`, `--pin-duty ${target === 'avr' ? 'B5' : 'GP25'}:1000`, '--warp', '--run-ms 3000']
-    : recipes[recipe].flags;
-  return [`bin/protosim firmware.elf --target ${target}`, ...flags, '--max-steps 1000000'].join(' \\\n  ');
+  let flags = recipes[recipe].flags;
+  let maxSteps = 1000000;
+  if (recipe === 'pwm') maxSteps = 2000000;
+  if (recipe === 'pins') {
+    const pin = target === 'avr' ? 'B5' : 'GP25';
+    const pico2 = target === 'rp2350';
+    flags = [`--pin-log ${pin}`, `--pin-duty ${pin}:${pico2 ? 100 : 1000}`, '--warp', `--run-ms ${pico2 ? 125 : 3000}`];
+  }
+  return [`bin/protosim firmware.elf --target ${target}`, ...flags, `--max-steps ${maxSteps}`].join(' \\\n  ');
 }
 export const setups = {
   linux: { label: 'Linux', shell: 'BASH', note: 'Requires GCC, make, Git, Python 3 and the libelf and zlib development headers. Add avr-gcc and avr-libc to compile AVR firmware. The onboarding guide covers Ubuntu and Fedora.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'onboarding.html' },
@@ -62,7 +68,7 @@ export const flags = [
   ['--pin-set', 'pin:0|1[@ms]', 'I/O', 'Shared', 'Set an input level immediately or at a simulated time.'],
   ['--pin-wave', 'pin:period[:from[:to]]', 'I/O', 'Shared', 'Schedule a square wave on an input pin. Times are milliseconds.'],
   ['--pin-pull', 'pin:0|1', 'I/O', 'Shared', 'Give an open-drain pin an external pull level.'],
-  ['--pin-log / --pin-duty', 'pin / pin[:window]', 'I/O', 'Shared', 'Observe transitions or the share of time high. RP observations cover SIO only.'],
+  ['--pin-log / --pin-duty', 'pin / pin[:window]', 'I/O', 'Shared', 'Observe transitions or the share of time high. RP2 traces cover SIO and free-running PWM.'],
   ['--adc', 'channel|temp:mV[@ms]', 'I/O', 'Shared', 'Set analog inputs or the temperature-sensor voltage.'],
   ['--soft-uart', 'rx,tx[,baud[,gap]]', 'I/O', 'AVR', 'Bridge a bit-banged serial line on two pins to the PTY.'],
   ['--vcc', 'mV[@ms]', 'I/O', 'AVR', 'Set the supply voltage as seen by the ADC.'],
