@@ -11,7 +11,9 @@ static cs_state *state;
 static FILE *record;
 static sim_cycles_t last, interval;
 static unsigned rows;
-static bool interactive;
+static bool interactive, dirty;
+static char supply[32];
+static size_t supply_size;
 bool cs_pending;
 
 static void edge(void *arg, int level) { cs_pending = true; }
@@ -22,6 +24,7 @@ static sim_cycles_t tick(sim_cycles_t when, void *arg) {
 }
 
 static void reset(void) {
+  dirty = true;
   for (int i = 0; i < state->board.count; i++)
     state->applied[i] = -1;
   cs_pending = true;
@@ -45,6 +48,7 @@ static bool receive_command(void) {
       cs_part *c = &state->board.parts[i];
       if (c->kind == SWITCH && yyjson_equals_str(id, c->id)) {
         c->value = yyjson_get_bool(value);
+        dirty = true;
         ok = true;
         break;
       }
@@ -60,9 +64,18 @@ static bool sample(sim_cycles_t now) {
   int len = snprintf(row, sizeof row, "%s[%" PRIu64, interactive ? "@" : "", now);
   for (int i = 0; i < state->board.nets; i++) {
     double v = state->voltage[i];
-    if (isnan(v))
-      len += snprintf(row + len, sizeof row - len, ",null");
-    else
+    /* Most samples are rails. Keep the same decimal representation as
+       the slow path without converting those two values at every tick. */
+    if (v == 0) {
+      memcpy(row + len, ",0", 2);
+      len += 2;
+    } else if (v == state->board.vcc) {
+      memcpy(row + len, supply, supply_size);
+      len += supply_size;
+    } else if (isnan(v)) {
+      memcpy(row + len, ",null", 5);
+      len += 5;
+    } else
       len += snprintf(row + len, sizeof row - len, ",%.9g", v);
   }
   memcpy(row + len, "]\n", 3);
@@ -87,7 +100,8 @@ bool cs_update(void) {
   /* Integrate with the previous drive up to this edge. The new drive
      changes algebraic voltages immediately, without advancing time. */
   if (s->analog && dt > 0 && !cs_digital(s, dt)) goto failed;
-  bool changed = false;
+  bool changed = dirty;
+  dirty = false;
   for (int i = 0; i < b->count; i++) {
     cs_part *c = &b->parts[i];
     if (c->kind == OUTPUT || c->kind == DRAIN) {
@@ -97,7 +111,10 @@ bool cs_update(void) {
       s->level[i] = level;
     }
   }
-  if ((!s->analog || changed || !dt) && !cs_digital(s, 0)) goto failed;
+  /* Still poll pin directions, serve bus peers and emit samples at the
+     configured cadence even when the digital network has not changed. */
+  if (!s->analog && !changed) goto emit;
+  if ((changed || !dt) && !cs_digital(s, 0)) goto failed;
   for (int i = 0; i < b->count; i++) {
     cs_part *c = &b->parts[i];
     double v = s->voltage[c->a];
@@ -115,6 +132,7 @@ bool cs_update(void) {
       s->applied[i] = level;
     }
   }
+emit:
   if (sample(now)) return true;
   snprintf(s->error, CS_ERROR, "trace write or batch acknowledgement failed");
 failed:
@@ -181,6 +199,7 @@ bool cs_attach(const char *file, const char *trace) {
   }
 #endif
   if (trace) {
+    supply_size = snprintf(supply, sizeof supply, ",%.9g", b->vcc);
     record = interactive ? stdout : fopen(trace, "wbx");
     if (!record) {
       snprintf(s->error, CS_ERROR, "trace must be a new writable file");

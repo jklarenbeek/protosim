@@ -6,8 +6,13 @@
     the simavr bridge, so the same tools find it.
  */
 
+#ifdef __APPLE__
+/* Darwin hides cfmakeraw when only the X/Open API is requested. */
+#define _DARWIN_C_SOURCE
+#else
 #define _XOPEN_SOURCE 600
 #define _DEFAULT_SOURCE
+#endif
 
 #include <errno.h>
 #include <fcntl.h>

@@ -64,8 +64,11 @@ GUI ?= 0
 CIRCUIT ?= $(GUI)
 ANALOG ?= 1
 BUS ?= 1
+# Circuits use strict JSON and whole documents. Preserve UTF-8 validation
+# and fast decimal conversions for the live trace reader.
+JSON_CFLAGS = -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1
 ifeq ($(CIRCUIT),1)
-    CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit
+    CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit $(JSON_CFLAGS)
     CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o
     ifeq ($(ANALOG),1)
         CFLAGS += -DCS_ANALOG
@@ -90,16 +93,17 @@ ifneq ($(CIRCUIT),1)
 endif
 GUI_CFLAGS ?= $(shell pkg-config --cflags sdl3 cairo)
 GUI_LIBS ?= $(shell pkg-config --libs sdl3 cairo)
+GUI_COMPILE = $(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit $(JSON_CFLAGS) $(GUI_CFLAGS)
 GUI_TARGET = bin/protosim-circuit$(suffix $(TARGET))
 GUI_SRCS = src/circuit/desktop.c src/circuit/editor.c src/circuit/session.c src/circuit/view.c
 all: $(GUI_TARGET)
 build/circuit/clay.h: scripts/circuit-deps.py
 	$(PYTHON) $< clay.h
 $(GUI_TARGET): $(GUI_SRCS) src/circuit/desktop.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
-	$(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit $(GUI_CFLAGS) $(GUI_SRCS) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o $@
+	$(GUI_COMPILE) $(GUI_SRCS) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o $@
 .PHONY: test-circuit-gui
 test-circuit-gui: $(GUI_TARGET) tests/test_circuit_gui.c
-	$(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit -Isrc/circuit $(GUI_CFLAGS) tests/test_circuit_gui.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
+	$(GUI_COMPILE) -Isrc/circuit tests/test_circuit_gui.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
 	$(if $(filter Windows_NT,$(OS)),build\circuit\test-editor.exe,build/circuit/test-editor)
 	$(PYTHON) tests/test_circuit_gui.py
 endif
@@ -109,13 +113,13 @@ build/circuit/yyjson.h: scripts/circuit-deps.py
 build/circuit/yyjson.c: scripts/circuit-deps.py
 	$(PYTHON) $< yyjson.c
 build/circuit/yyjson.o: build/circuit/yyjson.c build/circuit/yyjson.h
-	$(CC) -O2 -c $< -o $@
+	$(CC) -O2 $(JSON_CFLAGS) -c $< -o $@
 ifeq ($(CIRCUIT),1)
 src/protosim.o $(filter src/circuit/%,$(CS_OBJS)): include/circuit.h build/circuit/yyjson.h src/circuit/worker.h include/sim.h
 src/circuit/worker.o src/circuit/digital.o src/circuit/bus.o: FORCE
 src/circuit/worker.o src/circuit/bus.o src/circuit/bus_avr.o src/circuit/bus_rp.o: src/circuit/bus.h
 src/circuit/bus_rp.o: src/circuit/bus_rp.c build/bramble/include/emulator.h
-	$(CC) -O2 -Wall -Iinclude -Ibuild/circuit $(BRAMBLE_INC) -c src/circuit/bus_rp.c -o $@
+	$(CC) -O2 -Wall -Iinclude -Ibuild/circuit $(BRAMBLE_INC) $(JSON_CFLAGS) -c src/circuit/bus_rp.c -o $@
 endif
 
 $(OBJS) $(BRAMBLE_OBJS): Makefile

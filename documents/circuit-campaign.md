@@ -18,8 +18,8 @@ Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 | CS06 | CS05 | Edit, wire, save and reopen the same JSON. | Verified on Linux |
 | CS07 | CS06 | Inspect voltage and logic traces by simulation time. | Verified on Linux |
 | CS08 | CS07 | Test optional UART, SPI and I²C devices with firmware. | Verified on Linux |
-| CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Pending |
-| CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Pending |
+| CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Verified on Linux |
+| CS10 | CS09 | Verify native Windows, Linux and macOS builds. | In verification |
 | CS11 | CS10 | Future SPICE adapter, subject to a separate decision. | Deferred |
 
 ## CS01 · JSON document
@@ -63,3 +63,64 @@ The same JSON document and separate AVR and Pico SDK probes returned
 the UART or SPI peer left only `U`. Removing the I²C memory left `US`.
 The tests also check a missing hardware port, duplicate addresses,
 invalid bytes, save and reload. See the [device guide](circuits.md).
+
+## CS09 · Regression and performance
+
+Run `python3 -B tests/test_circuit.py` and `python3 tests/bench_circuit.py`
+with both backends and the compiled examples. All seven tests passed.
+The benchmark rotates three modes after warmup. These are median wall
+milliseconds including process startup on a Linux Ryzen 9 5900HX for
+nine runs of 100 ms in warp mode. The same firmware runs in each column.
+The bare AVR has no feedback, so its instruction sequence can differ.
+
+| Target | Bare firmware | Circuit | Circuit with JSONL trace |
+| --- | ---: | ---: | ---: |
+| ATmega328P | 25.30 | 26.35 | 29.96 |
+| RP2040 | 16.45 | 19.28 | 21.19 |
+| RP2350 | 19.04 | 20.67 | 24.19 |
+
+The worker reuses formatted supply levels and skips solving unchanged
+digital nets. All three 100 ms traces matched the original bytes. In the
+paired run before changing the JSON library flags, median traced time
+changed from 30.36 to 26.44, 23.60 to 20.78 and 27.34 to 22.65 ms
+respectively. Treat timings as observations subject to host load.
+
+Linux GNU `size` in bytes, rebuilt without cleaning. Digital uses
+`CIRCUIT=1 ANALOG=0 BUS=0`. Both digital profiles rejected the passive
+network and controller devices. AVR-only also passed the full bus probe.
+Removing unused incremental, nonstandard and patch features reduced
+yyjson object text from 249,333 to 154,318 bytes.
+
+| Backends | Models | Text | Data | BSS |
+| --- | --- | ---: | ---: | ---: |
+| AVR | Off | 204852 | 791512 | 68736 |
+| AVR | Digital | 381192 | 791600 | 68872 |
+| AVR | All | 385248 | 791600 | 69184 |
+| AVR and RP2 | Off | 486688 | 792464 | 21172656 |
+| AVR and RP2 | Digital | 662665 | 792512 | 21172816 |
+| AVR and RP2 | All | 666881 | 792512 | 21173104 |
+
+All models run on the host. No circuit library is linked into firmware.
+The AVR feedback and bus images have 194 and 388 text bytes and zero
+static RAM. The Pico SDK bus images have 13,576 and 12,628 text bytes,
+zero data and 1,212 and 824 BSS bytes for RP2040 and RP2350 respectively.
+These counts exclude runtime stack and heap.
+
+## CS10 · Native hosts
+
+The [native workflow](../.github/workflows/native-windows.yml) builds
+the test firmware once on Linux. Each host compiles its own worker and
+editor. The SDL dummy video driver runs the editor tests without a display.
+The Windows jobs also verify the executable architecture and replay the
+Protoduino model controls. The macOS build exposed a hidden declaration
+of `cfmakeraw` in the RP2 terminal bridge. Use Darwin's native feature set
+for this translation unit. Check each host separately before closing CS10.
+
+## CS11 · Deferred solver backend
+
+Keep the document, simulation clock and transport independent of the
+solver. A future adapter can compile named electrical nodes once, advance
+to the next worker timestamp and provide a new set of voltages. Keep
+device adapters and MCU callbacks in the worker. Before enabling a
+second solver, compare its divider, RC, RL and firmware feedback traces
+with CS04 at several step sizes and verify an unchanged standalone build.

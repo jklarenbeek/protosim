@@ -75,8 +75,15 @@ jobs:
           bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
           make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
           bash tests/test_bramble.sh
+          make -j4 CIRCUIT=1 ANALOG=0 BUS=0 BRAMBLE=0
+          python3 tests/test_circuit.py Circuit.test_digital
+          for doc in feedback bus; do
+            if bin/protosim "build/circuit/$doc.elf" --circuit "examples/circuits/$doc.circuit.json" --run-ms 1 2>rejection.txt; then exit 1; fi
+            grep -E 'require (ANALOG|BUS)=1' rejection.txt
+          done
           make -j4 CIRCUIT=1
           python3 tests/test_circuit.py
+          python3 tests/bench_circuit.py --repeat 3
       - name: Record Protoduino UART and bus model controls on Linux
         run: |
           export PICO_SDK_PATH="$PWD/pico-sdk" PROTOSIM="$PWD/bin/protosim"
