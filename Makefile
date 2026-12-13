@@ -65,8 +65,12 @@ CIRCUIT ?= $(GUI)
 ANALOG ?= 1
 BUS ?= 1
 ifeq ($(CIRCUIT),1)
-    CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit
-    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o
+    CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit
+    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o
+    ifeq ($(ANALOG),1)
+        CFLAGS += -DCS_ANALOG
+        CS_OBJS += src/circuit/analog.o
+    endif
     LDFLAGS += -lm
 endif
 OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o $(CS_OBJS)
@@ -80,7 +84,8 @@ build/circuit/yyjson.c: scripts/circuit-deps.py
 build/circuit/yyjson.o: build/circuit/yyjson.c build/circuit/yyjson.h
 	$(CC) -O2 -c $< -o $@
 ifeq ($(CIRCUIT),1)
-src/protosim.o src/circuit/document.o: include/circuit.h build/circuit/yyjson.h
+src/protosim.o $(filter src/circuit/%,$(CS_OBJS)): include/circuit.h build/circuit/yyjson.h src/circuit/worker.h include/sim.h
+src/circuit/worker.o src/circuit/digital.o: FORCE
 endif
 
 $(OBJS) $(BRAMBLE_OBJS): Makefile

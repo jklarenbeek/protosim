@@ -24,6 +24,8 @@ export const repositories = {
 // Metadata supplies navigation, never a second copy of the documentation.
 const descriptions = {
   'Protosim:README.md': ['guide.html', 'The complete Protosim guide', 'Guides', 'Build, run and inspect firmware. Targets, CLI flags, debugging, profiling and worked examples.'],
+  'Protosim:documents/circuits.md': ['circuits.html', 'Simulating circuits', 'Guides', 'Run a circuit with AVR or RP2 firmware and exchange JSON schematics and traces.'],
+  'Protosim:documents/circuit-campaign.md': ['circuit-campaign.html', 'Circuit campaign', 'Engineering', 'Check the circuit simulator milestones, measurements and remaining work.'],
   'Protosim:ONBOARD.md': ['onboarding.html', 'Your first simulation', 'Guides', 'From a fresh machine to the toolchain, a firmware project and its first run.'],
   'Protosim:WINDOWS.md': ['windows.html', 'Protosim on Windows', 'Guides', 'Build for x64 or Arm64 with MSYS2, connect over TCP and repeat the Windows 11 and Server tests.'],
   'Protosim:documents/optimization-campaign.md': ['optimization.html', 'Protosim optimization campaign', 'Engineering', 'Current measurements, test commands, Windows support and remaining work from the technical report.'],

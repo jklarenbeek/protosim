@@ -18,6 +18,9 @@ on:
       - libraries/protoduino
       - examples/demo/**
       - examples/rp2/**
+      - examples/circuits/**
+      - scripts/circuit-deps.py
+      - tests/test_circuit.py
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
       - tests/test_avr_images.py
@@ -57,6 +60,8 @@ jobs:
           echo "$RUNNER_TEMP/$arm/bin" >> "$GITHUB_PATH"
           arm-none-eabi-gcc --version
           make -C examples/demo
+          mkdir -p build/circuit
+          avr-gcc -mmcu=atmega328p -Os examples/circuits/feedback.c -o build/circuit/feedback.elf
           PICO_SDK_PATH="$PWD/pico-sdk" bash examples/rp2/build.sh
       - name: Verify the firmware on Linux
         run: |
@@ -68,6 +73,8 @@ jobs:
           bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
           make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
           bash tests/test_bramble.sh
+          make -j4 CIRCUIT=1
+          python3 tests/test_circuit.py
       - name: Record Protoduino UART and bus model controls on Linux
         run: |
           export PICO_SDK_PATH="$PWD/pico-sdk" PROTOSIM="$PWD/bin/protosim"
@@ -84,6 +91,7 @@ jobs:
           overwrite: true
           path: |
             examples/demo/demo.elf
+            build/circuit/feedback.elf
             examples/rp2/out/rp2040/*.elf
             examples/rp2/out/rp2350/*.elf
             libraries/protoduino/tools/out/board_uart-*.elf
@@ -185,3 +193,16 @@ jobs:
         run: python -u tests/test_windows_rp2.py
       - name: Compare all 23 Protoduino controls with Linux
         run: python -Bu tests/test_board_kit.py libraries/protoduino/tools/out
+      - name: Run circuit tests with the same firmware
+        shell: cmd
+        run: |
+          mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 CIRCUIT=1 || exit /b 1
+          python -B tests\test_circuit.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: circuit-worker-${{ matrix.msystem }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            bin/protosim.exe
+            packaging/yyjson-LICENSE

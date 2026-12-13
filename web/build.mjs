@@ -60,6 +60,8 @@ export async function buildSite() {
   const template = await readFile(resolve(root, 'web/index.html'), 'utf8');
   await writeFile(resolve(output, 'index.html'), template.replace('<!--APP-->', () => renderToString(siteView(initialState))));
   await cp(resolve(root, 'web/public'), resolve(output, 'assets'), { recursive: true });
+  await mkdir(resolve(output, 'schemas/protosim-circuit'), { recursive: true });
+  await cp(resolve(root, 'schemas/protosim-circuit.schema.json'), resolve(output, 'schemas/protosim-circuit/0.1'));
   await cp(resolve(root, 'documents/Protosim_Protoduino_Functional_Technical_Report.pdf'), resolve(output, 'assets/technical-report.pdf'));
   const documents = await collectDocuments(root);
   const pages = [...documents, reportPage];

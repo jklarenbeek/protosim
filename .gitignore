@@ -4,6 +4,7 @@ bin/
 *.elf
 *.hex
 *.axf
+__pycache__/
 
 # npm run preparation before build
 firmware/

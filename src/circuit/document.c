@@ -13,11 +13,13 @@
 #endif
 
 #define LIMIT (1024 * 1024)
-#define FAIL(...) do { snprintf(error, CS_ERROR, __VA_ARGS__); return false; } while (0)
-const char *const cs_kinds[] = {
-    "output", "input", "drain", "adc", "led", "switch", "pullup", "pulldown",
-    "source", "resistor", "capacitor", "inductor"
-};
+#define FAIL(...)                                                                                            \
+  do {                                                                                                       \
+    snprintf(error, CS_ERROR, __VA_ARGS__);                                                                  \
+    return false;                                                                                            \
+  } while (0)
+const char *const cs_kinds[] = {"output", "input",    "drain",  "adc",      "led",       "switch",
+                                "pullup", "pulldown", "source", "resistor", "capacitor", "inductor"};
 
 static bool valid_tree(yyjson_val *item, unsigned depth) {
   if (depth > 32) return false;
@@ -26,11 +28,12 @@ static bool valid_tree(yyjson_val *item, unsigned depth) {
   if (yyjson_is_obj(item)) {
     if (yyjson_obj_size(item) > 1024) return false;
     yyjson_obj_foreach(item, i, n, k, v) {
-      if (strlen(yyjson_get_str(k)) != yyjson_get_len(k) ||
-          yyjson_obj_get(item, yyjson_get_str(k)) != v || !valid_tree(v, depth+1)) return false;
+      if (strlen(yyjson_get_str(k)) != yyjson_get_len(k) || yyjson_obj_get(item, yyjson_get_str(k)) != v ||
+          !valid_tree(v, depth + 1))
+        return false;
     }
   } else if (yyjson_is_arr(item)) {
-    yyjson_arr_foreach(item, i, n, v) if (!valid_tree(v, depth+1)) return false;
+    yyjson_arr_foreach(item, i, n, v) if (!valid_tree(v, depth + 1)) return false;
   } else if (yyjson_is_str(item)) {
     return strlen(yyjson_get_str(item)) == yyjson_get_len(item);
   }
@@ -38,17 +41,17 @@ static bool valid_tree(yyjson_val *item, unsigned depth) {
 }
 
 static bool members(yyjson_val *obj, const char *names, char *error) {
-  size_t i,n;
-  yyjson_val *k,*v;
+  size_t i, n;
+  yyjson_val *k, *v;
   if (!yyjson_is_obj(obj)) FAIL("expected an object");
-  yyjson_obj_foreach(obj,i,n,k,v) {
+  yyjson_obj_foreach(obj, i, n, k, v) {
     const char *key = yyjson_get_str(k);
     char token[64];
     if (!*key || strlen(key) > 60 || strchr(key, ' ')) FAIL("invalid property");
-    snprintf(token,sizeof token," %s ",key);
-    if (!strstr(names,token)) FAIL("unknown property %.120s",key);
+    snprintf(token, sizeof token, " %s ", key);
+    if (!strstr(names, token)) FAIL("unknown property %.120s", key);
   }
-  if (yyjson_obj_get(obj,"extensions") && !yyjson_is_obj(yyjson_obj_get(obj,"extensions")))
+  if (yyjson_obj_get(obj, "extensions") && !yyjson_is_obj(yyjson_obj_get(obj, "extensions")))
     FAIL("extensions must be an object");
   return true;
 }
@@ -60,74 +63,86 @@ static bool number(yyjson_val *v, double min, double max, bool integer) {
 
 static bool identifier(const char *s) {
   if (!s || !*s || strlen(s) >= CS_NAME) return false;
-  for (; *s; s++) if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
-                        (*s >= '0' && *s <= '9') || *s == '_' || *s == '-')) return false;
+  for (; *s; s++)
+    if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (*s >= '0' && *s <= '9') || *s == '_' ||
+          *s == '-'))
+      return false;
   return true;
 }
 
 static int net(cs_board *b, const char *name) {
   if (!identifier(name)) return -1;
-  for (int i=0;i<b->nets;i++) if (!strcmp(name,b->net[i])) return i;
+  for (int i = 0; i < b->nets; i++)
+    if (!strcmp(name, b->net[i])) return i;
   if (b->nets == CS_NETS) return -1;
-  strcpy(b->net[b->nets],name);
+  strcpy(b->net[b->nets], name);
   return b->nets++;
 }
 
-static bool compile(cs_board *b,char *error) {
+static bool compile(cs_board *b, char *error) {
   yyjson_val *root = yyjson_doc_get_root(b->doc);
-  if (!valid_tree(root,0)) FAIL("duplicate key, embedded NUL or excessive nesting or object size");
-  if (!members(root," $circuit title vcc tickUs components extensions ",error)) return false;
-  if (!yyjson_equals_str(yyjson_obj_get(root,"$circuit"),"0.1")) FAIL("expected $circuit version 0.1");
-  yyjson_val *title=yyjson_obj_get(root,"title"), *vcc=yyjson_obj_get(root,"vcc"), *tick=yyjson_obj_get(root,"tickUs");
+  if (!valid_tree(root, 0)) FAIL("duplicate key, embedded NUL or excessive nesting or object size");
+  if (!members(root, " $circuit title vcc tickUs components extensions ", error)) return false;
+  if (!yyjson_equals_str(yyjson_obj_get(root, "$circuit"), "0.1")) FAIL("expected $circuit version 0.1");
+  yyjson_val *title = yyjson_obj_get(root, "title"), *vcc = yyjson_obj_get(root, "vcc"),
+             *tick = yyjson_obj_get(root, "tickUs");
   if (title && !yyjson_is_str(title)) FAIL("invalid title");
-  if (!number(vcc,0.1,5.5,false)) FAIL("expected vcc in volts (0.1 to 5.5)");
-  if (tick && !number(tick,1,100000,true)) FAIL("invalid tickUs");
-  b->vcc=yyjson_get_num(vcc);
-  b->tick_us=tick ? (unsigned)yyjson_get_num(tick) : 10;
-  net(b,"GND");
-  net(b,"VCC");
-  yyjson_val *parts=yyjson_obj_get(root,"components"), *k,*v;
-  if (!yyjson_is_obj(parts) || yyjson_obj_size(parts)>CS_PARTS) FAIL("expected at most %d components",CS_PARTS);
-  size_t i,n;
-  yyjson_obj_foreach(parts,i,n,k,v) {
-    cs_part *c=&b->parts[b->count++];
-    const char *id=yyjson_get_str(k);
+  if (!number(vcc, 0.1, 5.5, false)) FAIL("expected vcc in volts (0.1 to 5.5)");
+  if (tick && !number(tick, 1, 100000, true)) FAIL("invalid tickUs");
+  b->vcc = yyjson_get_num(vcc);
+  b->tick_us = tick ? (unsigned)yyjson_get_num(tick) : 10;
+  net(b, "GND");
+  net(b, "VCC");
+  yyjson_val *parts = yyjson_obj_get(root, "components"), *k, *v;
+  if (!yyjson_is_obj(parts) || yyjson_obj_size(parts) > CS_PARTS)
+    FAIL("expected at most %d components", CS_PARTS);
+  size_t i, n;
+  yyjson_obj_foreach(parts, i, n, k, v) {
+    cs_part *c = &b->parts[b->count++];
+    const char *id = yyjson_get_str(k);
     if (!identifier(id)) FAIL("invalid component id");
-    strcpy(c->id,id);
-    if (!members(v," kind a b pin channel value x y extensions ",error)) return false;
-    yyjson_val *kind=yyjson_obj_get(v,"kind");
-    while (c->kind < CS_KINDS && !yyjson_equals_str(kind,cs_kinds[c->kind])) c->kind++;
-    if (c->kind == CS_KINDS) FAIL("%s: unknown component kind",id);
-    yyjson_val *second=yyjson_obj_get(v,"b"),*pin=yyjson_obj_get(v,"pin"),*channel=yyjson_obj_get(v,"channel");
-    yyjson_val *x=yyjson_obj_get(v,"x"),*y=yyjson_obj_get(v,"y"),*value=yyjson_obj_get(v,"value");
-    bool pair=c->kind==SWITCH || c->kind>=RESISTOR;
-    bool valued=pair || c->kind==SOURCE;
-    if ((second!=NULL)!=pair || (pin!=NULL)!=(c->kind<=DRAIN) || (channel!=NULL)!=(c->kind==ADC_PIN) ||
-        (value!=NULL)!=valued) FAIL("%s: wrong fields for %s",id,cs_kinds[c->kind]);
-    c->a=net(b,yyjson_get_str(yyjson_obj_get(v,"a")));
-    c->b=second ? net(b,yyjson_get_str(second)) : CS_GND;
-    if (c->a<0 || c->b<0 || (pair && c->a==c->b)) FAIL("%s: invalid or identical terminals or too many nets",id);
+    strcpy(c->id, id);
+    if (!members(v, " kind a b pin channel value x y extensions ", error)) return false;
+    yyjson_val *kind = yyjson_obj_get(v, "kind");
+    while (c->kind < CS_KINDS && !yyjson_equals_str(kind, cs_kinds[c->kind]))
+      c->kind++;
+    if (c->kind == CS_KINDS) FAIL("%s: unknown component kind", id);
+    yyjson_val *second = yyjson_obj_get(v, "b"), *pin = yyjson_obj_get(v, "pin"),
+               *channel = yyjson_obj_get(v, "channel");
+    yyjson_val *x = yyjson_obj_get(v, "x"), *y = yyjson_obj_get(v, "y"), *value = yyjson_obj_get(v, "value");
+    bool pair = c->kind == SWITCH || c->kind >= RESISTOR;
+    bool valued = pair || c->kind == SOURCE;
+    if ((second != NULL) != pair || (pin != NULL) != (c->kind <= DRAIN) ||
+        (channel != NULL) != (c->kind == ADC_PIN) || (value != NULL) != valued)
+      FAIL("%s: wrong fields for %s", id, cs_kinds[c->kind]);
+    c->a = net(b, yyjson_get_str(yyjson_obj_get(v, "a")));
+    c->b = second ? net(b, yyjson_get_str(second)) : CS_GND;
+    if (c->a < 0 || c->b < 0 || (pair && c->a == c->b))
+      FAIL("%s: invalid or identical terminals or too many nets", id);
     if (pin) {
-      if (!identifier(yyjson_get_str(pin))) FAIL("%s: invalid pin",id);
-      strcpy(c->pin,yyjson_get_str(pin));
+      if (!identifier(yyjson_get_str(pin))) FAIL("%s: invalid pin", id);
+      strcpy(c->pin, yyjson_get_str(pin));
     }
     if (channel) {
-      if (!number(channel,0,15,true)) FAIL("%s: invalid ADC channel",id);
-      c->channel=(int)yyjson_get_num(channel);
+      if (!number(channel, 0, 15, true)) FAIL("%s: invalid ADC channel", id);
+      c->channel = (int)yyjson_get_num(channel);
     }
     if (value) {
-      bool ok=c->kind==SWITCH ? number(value,0,1,true) :
-              c->kind==SOURCE ? number(value,0,b->vcc,false) : number(value,1e-12,1e12,false);
-      if (!ok) FAIL("%s: invalid value",id);
-      c->value=yyjson_get_num(value);
+      bool ok = c->kind == SWITCH   ? number(value, 0, 1, true)
+                : c->kind == SOURCE ? number(value, 0, b->vcc, false)
+                                    : number(value, 1e-12, 1e12, false);
+      if (!ok) FAIL("%s: invalid value", id);
+      c->value = yyjson_get_num(value);
     }
-    if ((x && !number(x,-10000,10000,true)) || (y && !number(y,-10000,10000,true))) FAIL("%s: invalid coordinates",id);
-    c->x=x ? (int)yyjson_get_num(x) : 1+3*(i%4);
-    c->y=y ? (int)yyjson_get_num(y) : 1+2*(i/4);
-    for (size_t j=0;j<i;j++) {
-      cs_part *other=b->parts+j;
-      if ((pin && !strcmp(c->pin,other->pin)) ||
-          (channel && other->kind==ADC_PIN && c->channel==other->channel)) FAIL("%s: duplicate MCU binding",id);
+    if ((x && !number(x, -10000, 10000, true)) || (y && !number(y, -10000, 10000, true)))
+      FAIL("%s: invalid coordinates", id);
+    c->x = x ? (int)yyjson_get_num(x) : 1 + 3 * (i % 4);
+    c->y = y ? (int)yyjson_get_num(y) : 1 + 2 * (i / 4);
+    for (size_t j = 0; j < i; j++) {
+      cs_part *other = b->parts + j;
+      if ((pin && !strcmp(c->pin, other->pin)) ||
+          (channel && other->kind == ADC_PIN && c->channel == other->channel))
+        FAIL("%s: duplicate MCU binding", id);
     }
   }
   return true;
@@ -135,78 +150,89 @@ static bool compile(cs_board *b,char *error) {
 
 void cs_free(cs_board *b) {
   yyjson_doc_free(b->doc);
-  *b=(cs_board){0};
+  *b = (cs_board){0};
 }
 
 bool cs_parse(cs_board *b, const char *data, size_t size, char *error) {
-  if (!size || size>LIMIT) FAIL("circuit must be between 1 byte and 1 MiB");
+  if (!size || size > LIMIT) FAIL("circuit must be between 1 byte and 1 MiB");
   yyjson_read_err err;
-  cs_board next={0};
-  next.doc=yyjson_read_opts((char *)data,size,0,NULL,&err);
-  if (!next.doc) FAIL("invalid JSON at byte %zu: %s",err.pos,err.msg);
-  if (!compile(&next,error)) {
+  cs_board next = {0};
+  next.doc = yyjson_read_opts((char *)data, size, 0, NULL, &err);
+  if (!next.doc) FAIL("invalid JSON at byte %zu: %s", err.pos, err.msg);
+  if (!compile(&next, error)) {
     cs_free(&next);
     return false;
   }
   cs_free(b);
-  *b=next;
+  *b = next;
   return true;
 }
 
-bool cs_load(cs_board *b,const char *path,char *error) {
-  FILE *fp=fopen(path,"rb");
-  if (!fp) FAIL("cannot open %.140s: %s",path,strerror(errno));
-  char *data=malloc(LIMIT+1);
-  size_t n=data ? fread(data,1,LIMIT+1,fp) : 0;
-  bool bad=ferror(fp) || !data;
+bool cs_load(cs_board *b, const char *path, char *error) {
+  FILE *fp = fopen(path, "rb");
+  if (!fp) FAIL("cannot open %.140s: %s", path, strerror(errno));
+  char *data = malloc(LIMIT + 1);
+  size_t n = data ? fread(data, 1, LIMIT + 1, fp) : 0;
+  bool bad = ferror(fp) || !data;
   fclose(fp);
-  if (bad) { free(data); FAIL("cannot read circuit"); }
-  bool ok=cs_parse(b,data,n,error);
+  if (bad) {
+    free(data);
+    FAIL("cannot read circuit");
+  }
+  bool ok = cs_parse(b, data, n, error);
   free(data);
   return ok;
 }
 
-bool cs_save(const cs_board *b,const char *path,char *error) {
-  size_t len=0;
-  char *data=yyjson_write(b->doc,YYJSON_WRITE_PRETTY_TWO_SPACES|YYJSON_WRITE_NEWLINE_AT_END,&len);
-  if (data && len>LIMIT) {
+bool cs_save(const cs_board *b, const char *path, char *error) {
+  size_t len = 0;
+  char *data = yyjson_write(b->doc, YYJSON_WRITE_PRETTY_TWO_SPACES | YYJSON_WRITE_NEWLINE_AT_END, &len);
+  if (data && len > LIMIT) {
     free(data);
-    data=yyjson_write(b->doc,0,&len);
+    data = yyjson_write(b->doc, 0, &len);
   }
-  if (!data || len>LIMIT) { free(data); FAIL("cannot serialize circuit within 1 MiB"); }
-  char *temp=malloc(strlen(path)+48);
-  if (!temp) { free(data); FAIL("out of memory"); }
+  if (!data || len > LIMIT) {
+    free(data);
+    FAIL("cannot serialize circuit within 1 MiB");
+  }
+  char *temp = malloc(strlen(path) + 48);
+  if (!temp) {
+    free(data);
+    FAIL("out of memory");
+  }
 #ifdef _WIN32
-  unsigned long pid=GetCurrentProcessId();
+  unsigned long pid = GetCurrentProcessId();
 #else
-  unsigned long pid=(unsigned long)getpid();
+  unsigned long pid = (unsigned long)getpid();
 #endif
-  sprintf(temp,"%s.%lu.tmp",path,pid);
-  FILE *fp=fopen(temp,"wbx");
-  bool ok=fp && fwrite(data,1,len,fp)==len;
-  if (fp && fclose(fp)) ok=false;
+  sprintf(temp, "%s.%lu.tmp", path, pid);
+  FILE *fp = fopen(temp, "wbx");
+  bool ok = fp && fwrite(data, 1, len, fp) == len;
+  if (fp && fclose(fp)) ok = false;
 #ifdef _WIN32
-  if (ok) ok=MoveFileExA(temp,path,MOVEFILE_REPLACE_EXISTING)!=0;
+  if (ok) ok = MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING) != 0;
 #else
-  if (ok) ok=rename(temp,path)==0;
+  if (ok) ok = rename(temp, path) == 0;
 #endif
   if (!ok && fp) remove(temp);
   free(data);
   free(temp);
-  if (!ok) FAIL("cannot save %.180s",path);
+  if (!ok) FAIL("cannot save %.180s", path);
   return true;
 }
 
-int cs_check(int argc,char **argv) {
-  cs_board b={0};
+int cs_check(int argc, char **argv) {
+  cs_board b = {0};
   char error[CS_ERROR];
-  if (argc!=3 && !(argc==5 && !strcmp(argv[3],"--save"))) {
-    fprintf(stderr,"usage: protosim --circuit-check FILE [--save FILE]\n");
+  if (argc != 3 && !(argc == 5 && !strcmp(argv[3], "--save"))) {
+    fprintf(stderr, "usage: protosim --circuit-check FILE [--save FILE]\n");
     return 1;
   }
-  bool ok=cs_load(&b,argv[2],error) && (argc==3 || cs_save(&b,argv[4],error));
-  if (ok) printf("{\"$circuit\":\"0.1\",\"components\":%d,\"nets\":%d}\n",b.count,b.nets);
-  else fprintf(stderr,"Circuit: %s\n",error);
+  bool ok = cs_load(&b, argv[2], error) && (argc == 3 || cs_save(&b, argv[4], error));
+  if (ok)
+    printf("{\"$circuit\":\"0.1\",\"components\":%d,\"nets\":%d}\n", b.count, b.nets);
+  else
+    fprintf(stderr, "Circuit: %s\n", error);
   cs_free(&b);
   return !ok;
 }

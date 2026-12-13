@@ -77,6 +77,8 @@ typedef struct sim_backend {
   const char *(*pin_name)(sim_pin_t pin); /* a static buffer */
   void (*drive)(sim_pin_t pin, int level);
   void (*pull)(sim_pin_t pin, int level);
+  /* Actual enabled output, or -1 for a released pad. */
+  int (*output)(sim_pin_t pin);
   void (*watch)(sim_pin_t pin, void (*fn)(void *param, int level), void *param);
   /* a voltage at a channel, SIM_ANALOG_SUPPLY or SIM_ANALOG_TEMP; -1 when
      the chip has no such input */

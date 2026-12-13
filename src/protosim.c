@@ -25,6 +25,8 @@
 #include "version.h"
 #ifdef PROTOSIM_CIRCUIT
 #include "circuit.h"
+#include "worker.h"
+static const char *opt_circuit, *opt_trace;
 #endif
 
 /* ═══════════════════════════════════════════════════════════════
@@ -44,7 +46,12 @@ int opt_wait_tcp = 0;
 int opt_warp = 0;      /* a sleeping part costs no real time */
 double opt_run_ms = 0; /* stop after this much simulated time; 0: run on */
 
-int sim_uart_headless(void) { return opt_uart0_in || opt_uart0_file || opt_uart0_out || opt_exit_on_uart; }
+int sim_uart_headless(void) {
+#ifdef PROTOSIM_CIRCUIT
+  if (opt_circuit) return 1;
+#endif
+  return opt_uart0_in || opt_uart0_file || opt_uart0_out || opt_exit_on_uart;
+}
 
 /* SIGTERM ends the run like the end of --run-ms: reports are still written */
 static volatile sig_atomic_t stop_requested = 0;
@@ -83,6 +90,7 @@ static void version(void) {
 static void usage(FILE *out, const char *self) {
 #ifdef PROTOSIM_CIRCUIT
   fprintf(out, "Circuit: %s --circuit-check FILE [--save FILE]\n", self);
+  fprintf(out, "  --circuit FILE [--circuit-trace NEW_FILE]   Attach a schematic and record net voltages\n");
 #endif
   fprintf(out,
           "Usage: %s <firmware.elf|hex|ihex|uf2> [options]\n"
@@ -155,6 +163,9 @@ static void usage(FILE *out, const char *self) {
 /* Values such as a literal UART token may themselves spell --target. */
 static int takes_value(const char *option) {
   static const char *const names[] = {
+#ifdef PROTOSIM_CIRCUIT
+    "--circuit", "--circuit-trace",
+#endif
     "-m", "-f", "-b", "-w", "-t", "--gdb-port", "--core-skew", "--bootloader",
     "--reset-cause", "--reset-at", "--reset-vector", "--soft-uart", "--pin-set",
     "--pin-wave", "--pin-pull", "--pin-log", "--pin-duty", "--adc", "--vcc",
@@ -208,6 +219,12 @@ static void parse_options(int argc, char *argv[]) {
   for (int i = 2; i < argc; i++) {
     if (!strcmp(argv[i], "--target")) {
       i++;
+#ifdef PROTOSIM_CIRCUIT
+    } else if (!strcmp(argv[i], "--circuit")) {
+      opt_circuit = option_arg(&i, argc, argv);
+    } else if (!strcmp(argv[i], "--circuit-trace")) {
+      opt_trace = option_arg(&i, argc, argv);
+#endif
     } else if (!strcmp(argv[i], "-v")) {
       verbose++;
     } else if (!strcmp(argv[i], "--max-steps")) {
@@ -324,6 +341,12 @@ int main(int argc, char *argv[]) {
 
   sim = choose_backend(argc, argv);
   parse_options(argc, argv);
+#ifdef PROTOSIM_CIRCUIT
+  if (opt_trace && !opt_circuit) {
+    fprintf(stderr, "ERROR: --circuit-trace requires --circuit\n");
+    return 1;
+  }
+#endif
   if ((opt_uart0_in && opt_uart0_file) || (opt_uart0_baud && !opt_uart0_in && !opt_uart0_file)) {
     fprintf(stderr, "ERROR: choose one of --uart0-in or --uart0-in-file for UART replay\n");
     return 1;
@@ -340,6 +363,9 @@ int main(int argc, char *argv[]) {
   signal(SIGTERM, on_stop_signal);
   signal(SIGINT, on_stop_signal);
   stimulus_setup();
+#ifdef PROTOSIM_CIRCUIT
+  if (opt_circuit && !cs_attach(opt_circuit, opt_trace)) return 1;
+#endif
   sim->prepare();
 
   /* ── UART: files, or the PTY ─────────────────────────────── */
@@ -368,6 +394,13 @@ int main(int argc, char *argv[]) {
     sim_cycles_t asleep = 0;
     int state = sim->step(steps++, &asleep);
     asleep_cycles += asleep;
+#ifdef PROTOSIM_CIRCUIT
+    if (cs_pending && !cs_update()) {
+      reason = "circuit_error";
+      failed = 1;
+      break;
+    }
+#endif
 
     if (state == SIM_CRASHED) {
       reason = "cpu_crashed";
@@ -417,6 +450,9 @@ int main(int argc, char *argv[]) {
   assertion = !opt_exit_on_uart ? "not_requested" : uart_replay_matched ? "passed" : "failed";
   report_error = 1;
   report_error = sim->report();
+#ifdef PROTOSIM_CIRCUIT
+  if (opt_circuit && !cs_finish()) report_error = 1;
+#endif
 
   if (asleep_cycles) {
     uint64_t total = sim->now();

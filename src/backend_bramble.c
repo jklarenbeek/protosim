@@ -220,6 +220,11 @@ static const char *bramble_pin_name(sim_pin_t pin) {
 
 static void bramble_drive(sim_pin_t pin, int level) { gpio_set_input_pin((uint8_t)pin.bit, (uint8_t)level); }
 
+static int bramble_output(sim_pin_t pin) {
+  uint64_t enabled = ((uint64_t)gpio_hi_oe << 32) | gpio_state.gpio_oe | sim_gpio_pwm_mask;
+  return ((enabled >> pin.bit) & 1) ? (int)((sim_gpio_levels() >> pin.bit) & 1) : -1;
+}
+
 /* an input reads the pull while nothing drives it: on Bramble the input
    level stands apart from the output */
 static void bramble_pull(sim_pin_t pin, int level) { gpio_set_input_pin((uint8_t)pin.bit, (uint8_t)level); }
@@ -236,7 +241,10 @@ static int n_watches;
 static uint64_t watched_mask, last_levels;
 
 static void bramble_watch(sim_pin_t pin, void (*fn)(void *param, int level), void *param) {
-  if (n_watches == MAX_WATCHES) return;
+  if (n_watches == MAX_WATCHES) {
+    fprintf(stderr, "ERROR: too many pin watches (maximum %d)\n", MAX_WATCHES);
+    exit(1);
+  }
   watches[n_watches++] = (pin_watch_t){pin.bit, fn, param};
   watched_mask |= 1ull << pin.bit;
 }
@@ -973,6 +981,7 @@ const sim_backend_t sim_backend_bramble = {
     .has_pin = bramble_has_pin,
     .pin_name = bramble_pin_name,
     .drive = bramble_drive,
+    .output = bramble_output,
     .pull = bramble_pull,
     .watch = bramble_watch,
     .analog = bramble_analog,

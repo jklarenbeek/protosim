@@ -41,7 +41,8 @@ jobs:
       run: |
         npm ci --ignore-scripts
         npm run setup
-        npm run build
+        npm run build -- CIRCUIT=1
+        node tests/test_circuit_schema.mjs
 
     - name: Verify the tagged source and compiled revisions
       if: github.ref_type == 'tag'

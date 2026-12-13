@@ -9,6 +9,10 @@ description: "Protosim firmware simulator and MCP server for AVR, RP2040 and RP2
 vendor: "Joham"
 license: "MIT"
 contents:
+  - src: ./packaging/yyjson-LICENSE
+    dst: /usr/share/licenses/protosim/yyjson-LICENSE
+  - src: ./schemas/protosim-circuit.schema.json
+    dst: /usr/share/protosim/protosim-circuit.schema.json
   - src: ./bin/protosim
     dst: /usr/bin/protosim
   - src: ./mcp-server/build/protosim-mcp.mjs

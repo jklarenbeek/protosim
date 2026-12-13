@@ -1,0 +1,22 @@
+#ifndef PROTOSIM_WORKER_H
+#define PROTOSIM_WORKER_H
+#include "circuit.h"
+#include "sim.h"
+
+typedef struct {
+  cs_board board;
+  sim_pin_t pin[CS_PARTS];
+  int level[CS_PARTS], applied[CS_PARTS], root[CS_NETS];
+  double voltage[CS_NETS], history[CS_PARTS];
+  bool analog;
+  char error[CS_ERROR];
+} cs_state;
+
+/* The solver has no dependency on GUI, files, wall time or MCU registers. */
+bool cs_digital(cs_state *s, double seconds);
+bool cs_analog(cs_state *s, double seconds);
+extern bool cs_pending;
+bool cs_attach(const char *file, const char *trace);
+bool cs_update(void);
+bool cs_finish(void);
+#endif

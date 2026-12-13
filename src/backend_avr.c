@@ -672,6 +672,13 @@ static const char *avr_pin_name(sim_pin_t pin) {
 
 static void avr_drive(sim_pin_t pin, int level) { avr_raise_irq(pin_irq(pin), level); }
 
+static int avr_output(sim_pin_t pin) {
+  avr_ioport_state_t state = {0};
+  if (avr_ioctl(avr, AVR_IOCTL_IOPORT_GETSTATE(pin.port), &state) ||
+      !(state.ddr & (1u << pin.bit))) return -1;
+  return (state.port >> pin.bit) & 1;
+}
+
 static void avr_pull(sim_pin_t pin, int level) {
   avr_ioport_external_t pull = {.name = (char)pin.port, .mask = (uint8_t)(1 << pin.bit), .value = (uint8_t)(level << pin.bit)};
   avr_ioctl(avr, AVR_IOCTL_IOPORT_SET_EXTERNAL(pin.port), &pull);
@@ -770,6 +777,7 @@ const sim_backend_t sim_backend_avr = {
     .has_pin = avr_has_pin,
     .pin_name = avr_pin_name,
     .drive = avr_drive,
+    .output = avr_output,
     .pull = avr_pull,
     .watch = avr_watch,
     .analog = avr_analog,
