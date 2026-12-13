@@ -38,6 +38,7 @@ bool cs_analog(cs_state *s, double dt) {
     case PULLDOWN:
       g = 1.0 / 50000;
       break;
+    case LAMP:
     case RESISTOR:
       g = 1 / c->value;
       break;
@@ -83,13 +84,19 @@ bool cs_analog(cs_state *s, double dt) {
     if (!isfinite(v)) goto invalid;
     s->voltage[node[i]] = v;
   }
-  if (dt)
-    for (int i = 0; i < b->count; i++) {
-      cs_part *c = b->parts + i;
-      double v = s->voltage[s->root[c->a]] - s->voltage[s->root[c->b]];
-      if (c->kind == CAPACITOR) s->history[i] = v;
-      if (c->kind == INDUCTOR) s->history[i] += dt * v / c->value;
+  for (int i = 0; i < b->count; i++) {
+    cs_part *c = b->parts + i;
+    if (c->kind != CAPACITOR && c->kind != INDUCTOR) continue;
+    double v = s->voltage[s->root[c->a]] - s->voltage[s->root[c->b]];
+    if (c->kind == CAPACITOR) {
+      // Use exactly the conductance stamped above, before advancing history.
+      s->current[i] = (dt ? c->value / dt : 1e6) * (v - s->history[i]);
+      if (dt) s->history[i] = v;
+    } else {
+      s->history[i] += dt * v / c->value;
+      s->current[i] = s->history[i];
     }
+  }
   return true;
 invalid:
   snprintf(s->error, CS_ERROR, "ill-conditioned passive network");

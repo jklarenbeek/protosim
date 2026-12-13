@@ -3,7 +3,6 @@
 #include "bus.h"
 #include "sim.h"
 #include "stimulus.h"
-#include "uart_replay.h"
 #include <string.h>
 
 static cs_peer peers[CS_DEVICES];
@@ -14,7 +13,9 @@ static struct {
   bool overflow;
 } uart;
 
-static void echo(uint8_t byte) {
+static bool echo_enabled;
+void cs_bus_tx(uint8_t byte) {
+  if (!echo_enabled) return;
   if (uart.used == sizeof uart.bytes) {
     uart.overflow = true;
     return;
@@ -82,7 +83,7 @@ bool cs_bus_attach(cs_board *b, char *error) {
     if (d->kind == CS_UART_ECHO) {
       ok = !stimulus_has_soft_uart();
       if (ok && sim == &sim_backend_avr) ok = cs_avr_device(p);
-      if (ok) uart_replay_observe(echo);
+      if (ok) echo_enabled = true;
     } else {
 #ifdef PROTOSIM_BRAMBLE
       if (sim == &sim_backend_bramble)

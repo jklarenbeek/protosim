@@ -10,6 +10,11 @@ int uart_replay_start(const char *literal, const char *path, uint32_t baud,
 extern int uart_replay_matched;
 extern int uart_replay_failed;
 int uart_replay_finish(void);
+#ifdef PROTOSIM_CIRCUIT
+extern int uart_replay_interactive;
+unsigned uart_replay_room(void);
+void uart_replay_queue(const uint8_t *bytes, unsigned count);
+#endif
 /* An optional device can observe TX alongside capture and assertions. */
 void uart_replay_observe(void (*fn)(uint8_t));
 

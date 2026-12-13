@@ -8,8 +8,8 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-The worker and editor campaign is complete through CS10. Reopen an order
-for a reproducible regression. CS11 needs a separate solver decision.
+CS01–CS10 passed. The teaching examples follow CS12–CS15. CS11 remains
+a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
 
@@ -26,6 +26,10 @@ Physical board measurements stay in the
 | CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Verified on Linux |
 | CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Verified |
 | CS11 | CS10 | Future SPICE adapter, subject to a separate decision. | Deferred |
+| CS12 | CS10 | Measure signed branch currents and UART events. Preserve the voltage trace format. | Verified on Linux |
+| CS13 | CS12 | Replay voltage and current with a scrubber and an interactive serial terminal. | In progress |
+| CS14 | CS13 | Provide a matching interactive circuit for each example in both repositories. | Pending |
+| CS15 | CS14 | Compile and run the examples, verify trace physics, document host checks and publish. | Pending |
 
 ## CS01 · JSON document
 
@@ -160,3 +164,13 @@ to the next worker timestamp and provide a new set of voltages. Keep
 device adapters and MCU callbacks in the worker. Before enabling a
 second solver, compare its divider, RC, RL and firmware feedback traces
 with CS04 at several step sizes and verify an unchanged standalone build.
+
+## CS12 · Current and serial events
+
+Build the examples with `make -C examples` and the worker with `make CIRCUIT=1`.
+`python3 -B tests/test_circuit_flow.py` checks signed currents during charge
+and discharge, a clock-driven switch with two loads, inductor current,
+ambiguous parallel voltage sources and a paced keyboard exchange including
+a NUL byte. All five passed alongside the seven original worker tests.
+The original voltage trace remains the default. `--circuit-flow` opts into
+version 0.2 with signed amperes in component order and UART events.

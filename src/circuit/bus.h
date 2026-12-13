@@ -16,5 +16,6 @@ uint8_t cs_spi_transfer(void *context, uint8_t byte);
 bool cs_avr_device(cs_peer *peer);
 bool cs_rp_device(cs_peer *peer);
 bool cs_bus_attach(cs_board *board, char *error);
+void cs_bus_tx(uint8_t byte);
 bool cs_bus_step(char *error);
 #endif

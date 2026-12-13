@@ -22,9 +22,12 @@ typedef enum {
   PULLUP,
   PULLDOWN,
   SOURCE,
+  TX_BIT,
+  CLOCK_SOURCE,
   RESISTOR,
   CAPACITOR,
   INDUCTOR,
+  LAMP,
   CS_KINDS
 } cs_kind;
 
@@ -43,7 +46,15 @@ typedef struct {
 } cs_device;
 
 typedef struct {
+  /* All strings belong to the immutable JSON document. */
+  const char *target, *question, *observe, *send;
+  unsigned ms, hz, baud;
+  bool soft;
+} cs_lesson;
+
+typedef struct {
   yyjson_doc *doc;
+  cs_lesson lesson;
   cs_part parts[CS_PARTS];
   cs_device devices[CS_DEVICES];
   int device_count;

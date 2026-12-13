@@ -29,6 +29,8 @@ bool cs_digital(cs_state *s, double dt) {
   for (int i = 0; i < b->count; i++) {
     cs_part *c = b->parts + i;
     switch (c->kind) {
+    case TX_BIT:
+    case CLOCK_SOURCE:
     case OUTPUT:
     case DRAIN:
       if (s->level[i] != -1 && !drive(s, c->a, b->vcc * s->level[i])) return false;

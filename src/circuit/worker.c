@@ -1,5 +1,6 @@
 #include "worker.h"
 #include "bus.h"
+#include "uart_replay.h"
 #include <inttypes.h>
 #include <math.h>
 #include <stdlib.h>
@@ -11,7 +12,19 @@ static cs_state *state;
 static FILE *record;
 static sim_cycles_t last, interval;
 static unsigned rows;
-static bool interactive, dirty;
+static bool interactive, dirty, with_flow, latch;
+static uint8_t tx_byte;
+static void serial_byte(uint8_t byte) {
+#ifdef CS_BUS
+  cs_bus_tx(byte);
+#endif
+  if (with_flow)
+    fprintf(record, "%s{\"$tx\":[%" PRIu64 ",%u]}\n", interactive ? "@" : "", sim->now(), (unsigned)byte);
+  if (latch) {
+    tx_byte = byte;
+    cs_pending = true;
+  }
+}
 static char supply[32];
 static size_t supply_size;
 bool cs_pending;
@@ -35,7 +48,10 @@ static void reset(void) {
  * slow UI equivalent to pausing the machine at a known cycle boundary. */
 static bool receive_command(void) {
   char line[256];
-  puts("@{\"$sync\":\"0.1\"}");
+  if (uart_replay_interactive)
+    printf("@{\"$sync\":\"0.1\",\"room\":%u}\n", uart_replay_room());
+  else
+    puts("@{\"$sync\":\"0.1\"}");
   fflush(stdout);
   if (!fgets(line, sizeof line, stdin)) return false;
   yyjson_doc *doc = yyjson_read(line, strlen(line), 0);
@@ -43,6 +59,18 @@ static bool receive_command(void) {
   yyjson_val *cmd = yyjson_doc_get_root(doc);
   yyjson_val *id = yyjson_obj_get(cmd, "switch"), *value = yyjson_obj_get(cmd, "value");
   bool ok = yyjson_is_obj(cmd) && yyjson_obj_size(cmd) == 0;
+  yyjson_val *rx = yyjson_obj_get(cmd, "rx");
+  if (yyjson_obj_size(cmd) == 1 && uart_replay_interactive && yyjson_is_arr(rx)) {
+    uint8_t data[48];
+    size_t n = yyjson_arr_size(rx);
+    ok = n && n <= sizeof data && n <= uart_replay_room();
+    for (size_t j = 0; ok && j < n; j++) {
+      yyjson_val *byte = yyjson_arr_get(rx, j);
+      ok = yyjson_is_uint(byte) && yyjson_get_uint(byte) <= 255;
+      data[j] = yyjson_get_uint(byte);
+    }
+    if (ok) uart_replay_queue(data, n);
+  }
   if (yyjson_obj_size(cmd) == 2 && yyjson_is_bool(value)) {
     for (int i = 0; i < state->board.count; i++) {
       cs_part *c = &state->board.parts[i];
@@ -60,7 +88,7 @@ static bool receive_command(void) {
 
 static bool sample(sim_cycles_t now) {
   if (!record) return true;
-  char row[CS_NETS * 32 + 64];
+  char row[(CS_NETS + CS_PARTS) * 32 + 64];
   int len = snprintf(row, sizeof row, "%s[%" PRIu64, interactive ? "@" : "", now);
   for (int i = 0; i < state->board.nets; i++) {
     double v = state->voltage[i];
@@ -77,6 +105,20 @@ static bool sample(sim_cycles_t now) {
       len += 5;
     } else
       len += snprintf(row + len, sizeof row - len, ",%.9g", v);
+  }
+  if (with_flow) {
+    cs_currents(state);
+    for (int i = 0; i < state->board.count; i++) {
+      double amps = state->current[i];
+      if (!isfinite(amps)) {
+        memcpy(row + len, ",null", 5);
+        len += 5;
+      } else if (fabs(amps) < 1e-14) {
+        memcpy(row + len, ",0", 2);
+        len += 2;
+      } else
+        len += snprintf(row + len, sizeof row - len, ",%.9g", amps);
+    }
   }
   memcpy(row + len, "]\n", 3);
   fputs(row, record);
@@ -104,7 +146,12 @@ bool cs_update(void) {
   dirty = false;
   for (int i = 0; i < b->count; i++) {
     cs_part *c = &b->parts[i];
-    if (c->kind == OUTPUT || c->kind == DRAIN) {
+    if (c->kind == CLOCK_SOURCE || c->kind == TX_BIT) {
+      int level = c->kind == TX_BIT ? ((tx_byte >> (int)c->value) & 1)
+                                    : (fmod(now * (c->value / sim->hz()), 1.) < .5);
+      changed |= level != s->level[i];
+      s->level[i] = level;
+    } else if (c->kind == OUTPUT || c->kind == DRAIN) {
       int level = sim->output(s->pin[i]);
       if (c->kind == DRAIN && level == 1) level = -1;
       changed |= level != s->level[i];
@@ -140,7 +187,8 @@ failed:
   return false;
 }
 
-bool cs_attach(const char *file, const char *trace) {
+bool cs_attach(const char *file, const char *trace, bool flow) {
+  with_flow = flow && trace;
   cs_state *s = state = calloc(1, sizeof *state);
   if (!s) return false;
   cs_board *b = &s->board;
@@ -166,6 +214,7 @@ bool cs_attach(const char *file, const char *trace) {
   for (int i = 0; i < b->count; i++) {
     cs_part *c = &b->parts[i];
     s->level[i] = -1;
+    if (c->kind == TX_BIT) latch = true;
     if (c->kind >= RESISTOR) s->analog = true;
     if (c->kind > DRAIN) continue;
     const char *end;
@@ -205,11 +254,18 @@ bool cs_attach(const char *file, const char *trace) {
       snprintf(s->error, CS_ERROR, "trace must be a new writable file");
       goto failed;
     }
-    fprintf(record, "%s{\"$trace\":\"0.1\",\"hz\":%u,\"nets\":[", interactive ? "@" : "", sim->hz());
+    fprintf(record, "%s{\"$trace\":\"%s\",\"hz\":%u,\"nets\":[", interactive ? "@" : "",
+            with_flow ? "0.2" : "0.1", sim->hz());
     for (int i = 0; i < b->nets; i++)
       fprintf(record, "%s\"%s\"", i ? "," : "", b->net[i]);
+    if (with_flow) {
+      fputs("],\"amps\":[", record);
+      for (int i = 0; i < b->count; i++)
+        fprintf(record, "%s\"%s\"", i ? "," : "", b->parts[i].id);
+    }
     fputs("]}\n", record);
   }
+  if (with_flow || latch || b->device_count) uart_replay_observe(serial_byte);
   sim->on_reset(reset);
   reset();
   if (cs_update()) return true;

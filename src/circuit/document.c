@@ -18,8 +18,9 @@
     snprintf(error, CS_ERROR, __VA_ARGS__);                                                                  \
     return false;                                                                                            \
   } while (0)
-const char *const cs_kinds[] = {"output", "input",    "drain",  "adc",      "led",       "switch",
-                                "pullup", "pulldown", "source", "resistor", "capacitor", "inductor"};
+const char *const cs_kinds[] = {"output", "input",    "drain",     "adc",      "led",
+                                "switch", "pullup",   "pulldown",  "source",   "tx-bit",
+                                "clock",  "resistor", "capacitor", "inductor", "lamp"};
 
 static bool valid_tree(yyjson_val *item, unsigned depth) {
   if (depth > 32) return false;
@@ -129,10 +130,32 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
   return true;
 }
 
+static bool lesson(cs_lesson *l, yyjson_val *obj, char *error) {
+  if (!obj) return true;
+  if (!members(obj, " target ms hz baud soft send question observe ", error)) return false;
+  l->target = yyjson_get_str(yyjson_obj_get(obj, "target"));
+  l->question = yyjson_get_str(yyjson_obj_get(obj, "question"));
+  l->observe = yyjson_get_str(yyjson_obj_get(obj, "observe"));
+  l->send = yyjson_get_str(yyjson_obj_get(obj, "send"));
+  yyjson_val *ms = yyjson_obj_get(obj, "ms"), *baud = yyjson_obj_get(obj, "baud"),
+             *hz = yyjson_obj_get(obj, "hz"), *soft = yyjson_obj_get(obj, "soft");
+  if (!identifier(l->target) || !l->question || !*l->question || !l->observe || !*l->observe ||
+      !number(ms, 1, 60000, true) || (baud && !number(baud, 1, 4000000, true)) ||
+      (hz && !number(hz, 1, 500000000, true)) || (soft && !yyjson_is_bool(soft)) ||
+      (yyjson_obj_get(obj, "send") && (!l->send || strlen(l->send) > 512)))
+    FAIL("invalid lesson metadata");
+  l->ms = yyjson_get_num(ms);
+  l->hz = yyjson_get_num(hz);
+  l->baud = baud ? yyjson_get_num(baud) : 9600;
+  l->soft = yyjson_get_bool(soft);
+  return true;
+}
+
 static bool compile(cs_board *b, char *error) {
   yyjson_val *root = yyjson_doc_get_root(b->doc);
   if (!valid_tree(root, 0)) FAIL("duplicate key, embedded NUL or excessive nesting or object size");
-  if (!members(root, " $circuit title vcc tickUs components devices extensions ", error)) return false;
+  if (!members(root, " $circuit title vcc tickUs components devices lesson extensions ", error)) return false;
+  if (!lesson(&b->lesson, yyjson_obj_get(root, "lesson"), error)) return false;
   if (!devices(b, yyjson_obj_get(root, "devices"), error)) return false;
   if (!yyjson_equals_str(yyjson_obj_get(root, "$circuit"), "0.1")) FAIL("expected $circuit version 0.1");
   yyjson_val *title = yyjson_obj_get(root, "title"), *vcc = yyjson_obj_get(root, "vcc"),
@@ -162,7 +185,7 @@ static bool compile(cs_board *b, char *error) {
                *channel = yyjson_obj_get(v, "channel");
     yyjson_val *x = yyjson_obj_get(v, "x"), *y = yyjson_obj_get(v, "y"), *value = yyjson_obj_get(v, "value");
     bool pair = c->kind == SWITCH || c->kind >= RESISTOR;
-    bool valued = pair || c->kind == SOURCE;
+    bool valued = pair || c->kind == SOURCE || c->kind == TX_BIT || c->kind == CLOCK_SOURCE;
     if ((second != NULL) != pair || (pin != NULL) != (c->kind <= DRAIN) ||
         (channel != NULL) != (c->kind == ADC_PIN) || (value != NULL) != valued)
       FAIL("%s: wrong fields for %s", id, cs_kinds[c->kind]);
@@ -179,10 +202,13 @@ static bool compile(cs_board *b, char *error) {
       c->channel = (int)yyjson_get_num(channel);
     }
     if (value) {
-      bool ok = c->kind == SWITCH   ? number(value, 0, 1, true)
-                : c->kind == SOURCE ? number(value, 0, b->vcc, false)
-                                    : number(value, 1e-12, 1e12, false);
-      if (!ok) FAIL("%s: invalid value", id);
+      bool ok = c->kind == SWITCH         ? number(value, 0, 1, true)
+                : c->kind == SOURCE       ? number(value, 0, b->vcc, false)
+                : c->kind == TX_BIT       ? number(value, 0, 7, true)
+                : c->kind == CLOCK_SOURCE ? number(value, 0.001, 500000, false)
+                                          : number(value, 1e-12, 1e12, false);
+      if (!ok || (c->kind == CLOCK_SOURCE && yyjson_get_num(value) * b->tick_us > 500000))
+        FAIL("%s: invalid value or clock faster than sample rate", id);
       c->value = yyjson_get_num(value);
     }
     if ((x && !number(x, -10000, 10000, true)) || (y && !number(y, -10000, 10000, true)))

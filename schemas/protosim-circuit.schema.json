@@ -11,6 +11,19 @@
     "vcc": { "type": "number", "minimum": 0.1, "maximum": 5.5, "title": "Supply (V)" },
     "tickUs": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 10 },
     "extensions": { "type": "object" },
+    "lesson": {
+      "type": "object", "required": ["target", "ms", "question", "observe"], "additionalProperties": false,
+      "properties": {
+        "target": { "$ref": "#/$defs/id" },
+        "ms": { "type": "integer", "minimum": 1, "maximum": 60000 },
+        "hz": { "type": "integer", "minimum": 1, "maximum": 500000000 },
+        "baud": { "type": "integer", "minimum": 1, "maximum": 4000000, "default": 9600 },
+        "soft": { "type": "boolean" },
+        "send": { "type": "string", "maxLength": 512 },
+        "question": { "type": "string", "minLength": 1 },
+        "observe": { "type": "string", "minLength": 1 }
+      }
+    },
     "devices": {
       "type": "object", "maxProperties": 8,
       "propertyNames": { "$ref": "#/$defs/id" },
@@ -77,7 +90,15 @@
           "required": ["b", "value"]
         },
         {
-          "properties": { "kind": { "enum": ["resistor", "capacitor", "inductor"] }, "pin": false, "channel": false, "value": { "minimum": 1e-12, "maximum": 1e12 } },
+          "properties": { "kind": { "const": "tx-bit" }, "pin": false, "channel": false, "b": false, "value": { "type": "integer", "minimum": 0, "maximum": 7 } },
+          "required": ["value"]
+        },
+        {
+          "properties": { "kind": { "const": "clock" }, "pin": false, "channel": false, "b": false, "value": { "minimum": 0.001, "maximum": 500000 } },
+          "required": ["value"]
+        },
+        {
+          "properties": { "kind": { "enum": ["resistor", "capacitor", "inductor", "lamp"] }, "pin": false, "channel": false, "value": { "minimum": 1e-12, "maximum": 1e12 } },
           "required": ["b", "value"]
         }
       ]

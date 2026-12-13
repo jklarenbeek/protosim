@@ -65,8 +65,37 @@ static sim_cycles_t next_interval(void) {
   return interval + 1;
 }
 
+#ifdef PROTOSIM_CIRCUIT
+/* Typed bytes use the existing 8N1 pacing, XON and software UART path.
+   Never wake the processor just to poll an empty input queue. */
+int uart_replay_interactive;
+static uint8_t keys[512];
+static unsigned head, queued;
+static int transmitting;
+unsigned uart_replay_room(void) {
+  return uart_replay_interactive ? sizeof keys - queued : 0;
+}
+static void rearm(void);
+void uart_replay_queue(const uint8_t *bytes, unsigned count) {
+  if (!count || count > uart_replay_room()) return;
+  for (unsigned i = 0; i < count; ++i) keys[(head + queued++) % sizeof keys] = bytes[i];
+  if (!transmitting) rearm();
+}
+#endif
+
 static sim_cycles_t transmit(sim_cycles_t when, void *param) {
   if (pending == EOF) {
+#ifdef PROTOSIM_CIRCUIT
+    if (uart_replay_interactive) {
+      if (!queued) {
+        transmitting = 0;
+        return 0;
+      }
+      pending = keys[head];
+      head = (head + 1) % sizeof keys;
+      --queued;
+    } else
+#endif
     if (input) {
       pending = fgetc(input);
       if (pending == EOF) {
@@ -97,6 +126,9 @@ static sim_cycles_t transmit(sim_cycles_t when, void *param) {
 /* A reset drops the timer on some targets. Keep the stream position
    and any byte waiting for RX to be enabled. */
 static void rearm(void) {
+#ifdef PROTOSIM_CIRCUIT
+  transmitting = 1;
+#endif
   fraction = 0;
   sim->timer(next_interval(), transmit, NULL);
 }

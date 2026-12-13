@@ -7,7 +7,7 @@ typedef struct {
   cs_board board;
   sim_pin_t pin[CS_PARTS];
   int level[CS_PARTS], applied[CS_PARTS], root[CS_NETS];
-  double voltage[CS_NETS], history[CS_PARTS];
+  double voltage[CS_NETS], history[CS_PARTS], current[CS_PARTS];
   bool analog;
   char error[CS_ERROR];
 } cs_state;
@@ -16,7 +16,8 @@ typedef struct {
 bool cs_digital(cs_state *s, double seconds);
 bool cs_analog(cs_state *s, double seconds);
 extern bool cs_pending;
-bool cs_attach(const char *file, const char *trace);
+void cs_currents(cs_state *s);
+bool cs_attach(const char *file, const char *trace, bool flow);
 bool cs_update(void);
 bool cs_finish(void);
 #endif

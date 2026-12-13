@@ -69,7 +69,7 @@ BUS ?= 1
 JSON_CFLAGS = -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1
 ifeq ($(CIRCUIT),1)
     CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit $(JSON_CFLAGS)
-    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o
+    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o src/circuit/current.o
     ifeq ($(ANALOG),1)
         CFLAGS += -DCS_ANALOG
         CS_OBJS += src/circuit/analog.o
@@ -161,6 +161,7 @@ endif
 	$(CC) $(CFLAGS) -c $< -o $@
 
 src/protosim.o src/uart_replay.o: include/uart_replay.h
+src/uart_replay.o: FORCE
 src/backend_avr.o src/profiling.o: include/profiling.h include/protosim_core.h
 # simavr generates sim_core_decl.h in simavr/ on Unix and simavr/sim/ on Windows.
 src/backend_avr.o: CFLAGS += -I./libraries/simavr/simavr

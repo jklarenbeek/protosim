@@ -27,6 +27,7 @@
 #include "circuit.h"
 #include "worker.h"
 static const char *opt_circuit, *opt_trace;
+static bool opt_flow, opt_console;
 #endif
 
 /* ═══════════════════════════════════════════════════════════════
@@ -89,6 +90,8 @@ static void version(void) {
 
 static void usage(FILE *out, const char *self) {
 #ifdef PROTOSIM_CIRCUIT
+  fprintf(out, "  --circuit-console     Accept paced UART0 input from the local circuit editor\n");
+  fprintf(out, "  --circuit-flow        Include signed branch amperes and UART0 events in the trace\n");
   fprintf(out, "Circuit: %s --circuit-check FILE [--save FILE]\n", self);
   fprintf(out, "  --circuit FILE [--circuit-trace NEW_FILE]   Attach a schematic and record net voltages\n");
 #endif
@@ -222,6 +225,10 @@ static void parse_options(int argc, char *argv[]) {
 #ifdef PROTOSIM_CIRCUIT
     } else if (!strcmp(argv[i], "--circuit")) {
       opt_circuit = option_arg(&i, argc, argv);
+    } else if (!strcmp(argv[i], "--circuit-console")) {
+      opt_console = true;
+    } else if (!strcmp(argv[i], "--circuit-flow")) {
+      opt_flow = true;
     } else if (!strcmp(argv[i], "--circuit-trace")) {
       opt_trace = option_arg(&i, argc, argv);
 #endif
@@ -342,6 +349,18 @@ int main(int argc, char *argv[]) {
   sim = choose_backend(argc, argv);
   parse_options(argc, argv);
 #ifdef PROTOSIM_CIRCUIT
+  if (opt_console) {
+    if (!opt_trace || strcmp(opt_trace, "-") || opt_uart0_in || opt_uart0_file) {
+      fprintf(stderr, "ERROR: --circuit-console requires interactive trace and no input replay\n");
+      return 1;
+    }
+    opt_uart0_in = "";
+    uart_replay_interactive = 1;
+  }
+  if (opt_flow && !opt_trace) {
+    fprintf(stderr, "ERROR: --circuit-flow requires --circuit-trace\n");
+    return 1;
+  }
   if (opt_trace && !opt_circuit) {
     fprintf(stderr, "ERROR: --circuit-trace requires --circuit\n");
     return 1;
@@ -364,7 +383,7 @@ int main(int argc, char *argv[]) {
   signal(SIGINT, on_stop_signal);
   stimulus_setup();
 #ifdef PROTOSIM_CIRCUIT
-  if (opt_circuit && !cs_attach(opt_circuit, opt_trace)) return 1;
+  if (opt_circuit && !cs_attach(opt_circuit, opt_trace, opt_flow)) return 1;
 #endif
   sim->prepare();
 
