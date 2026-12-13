@@ -154,20 +154,24 @@ build/bramble/%.o: $(BRAMBLE_DIR)/src/%.c
 	$(CC) $(BRAMBLE_CFLAGS) -c $< -o $@
 
 ifeq ($(BRAMBLE),1)
+# cmd.exe parses the first slash in an unquoted command as an option.
+TEST_EXE = build/bramble/$(subst -,_,$@)$(suffix $(TARGET))
+RUN_TEST = $(if $(filter Windows_NT,$(OS)),$(subst /,\,$(TEST_EXE)),$(TEST_EXE))
+
 .PHONY: test-rp2-sram
 test-rp2-sram: tests/test_rp2_sram.c build/bramble/elf.o
-	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra $^ -o build/bramble/test_rp2_sram$(suffix $(TARGET))
-	build/bramble/test_rp2_sram$(suffix $(TARGET))
+	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra $^ -o $(TEST_EXE)
+	$(RUN_TEST)
 
 .PHONY: test-pwm-clock
 test-pwm-clock: tests/test_pwm_clock.c src/bramble_pwm.o build/bramble/gpio.o build/bramble/pwm.o
-	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $^ -o build/bramble/test_pwm_clock$(suffix $(TARGET))
-	build/bramble/test_pwm_clock$(suffix $(TARGET))
+	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $^ -o $(TEST_EXE)
+	$(RUN_TEST)
 
 .PHONY: test-spi-loopback
 test-spi-loopback: tests/test_spi_loopback.c build/bramble/spi.o src/bramble_spi.h
-	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $(filter %.c %.o,$^) -o build/bramble/test_spi_loopback$(suffix $(TARGET))
-	build/bramble/test_spi_loopback$(suffix $(TARGET))
+	$(CC) $(BRAMBLE_CFLAGS) -Wall -Wextra -Isrc $(filter %.c %.o,$^) -o $(TEST_EXE)
+	$(RUN_TEST)
 endif
 
 check_lib:
