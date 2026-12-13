@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix="circuit gui ") as tmp:
     for i, (path, elf) in enumerate(cases):
         trace, reference, png = (Path(tmp) / (str(i) + name) for name in ("gui", "reference", ".png"))
         subprocess.run(["bin/protosim", elf, "--warp", "--circuit", path, "--run-ms", "16",
-                        "--circuit-trace", reference], check=True, capture_output=True, timeout=30)
+                        "--circuit-trace", reference, "--circuit-flow"], check=True, capture_output=True, timeout=30)
         subprocess.run(["bin/protosim-circuit", path, elf, "--snapshot", png, "--trace", trace],
                        check=True, timeout=30)
         assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")

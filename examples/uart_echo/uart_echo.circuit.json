@@ -1,0 +1,23 @@
+{
+  "$circuit": "0.1",
+  "title": "Echo cave",
+  "vcc": 5,
+  "tickUs": 20,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 40,
+    "baud": 9600,
+    "send": "!Hi!",
+    "question": "Why does the first exclamation mark disappear?",
+    "observe": "Press F2. The first byte wakes the cave. Try A and a in Connect."
+  },
+  "components": {
+    "Case": {"kind": "tx-bit", "value": 5, "a": "case", "x": 1, "y": 1},
+    "R1": {"kind": "resistor", "value": 330, "a": "case", "b": "glow", "x": 4, "y": 1},
+    "Torch": {"kind": "lamp", "value": 680, "a": "glow", "b": "GND", "x": 7, "y": 1},
+    "Bit0": {"kind": "tx-bit", "value": 0, "a": "lsb", "x": 1, "y": 3},
+    "R2": {"kind": "resistor", "value": 1000, "a": "lsb", "b": "tail", "x": 4, "y": 3},
+    "Echo": {"kind": "capacitor", "value": 1e-6, "a": "tail", "b": "GND", "x": 7, "y": 3}
+  }
+}

@@ -111,11 +111,13 @@ bool edit_new(desktop *a, cs_kind kind, int x, int y) {
   yyjson_mut_obj_add_str(d, obj, "a", id);
   if (pair(kind)) yyjson_mut_obj_add_str(d, obj, "b", "GND");
   if (valued(kind)) {
-    double v = kind == RESISTOR    ? 1000
-               : kind == CAPACITOR ? 1e-7
-               : kind == INDUCTOR  ? 1e-3
-               : kind == SOURCE    ? a->board.vcc
-                                   : 0;
+    double v = kind == LAMP           ? 470
+               : kind == CLOCK_SOURCE ? 5
+               : kind == RESISTOR     ? 1000
+               : kind == CAPACITOR    ? 1e-7
+               : kind == INDUCTOR     ? 1e-3
+               : kind == SOURCE       ? a->board.vcc
+                                      : 0;
     yyjson_mut_obj_add_real(d, obj, "value", v);
   }
   if (kind <= ADC_PIN) {

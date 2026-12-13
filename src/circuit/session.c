@@ -17,6 +17,13 @@ static void close_worker(session *s, bool kill) {
   s->out = NULL;
 }
 
+void session_disconnect(desktop *a) {
+  close_worker(&a->run, true);
+  a->live = false;
+  a->run.paused = false;
+  a->run.pending = 0;
+}
+
 void session_stop(desktop *a) {
   session *s = &a->run;
   close_worker(s, true);
@@ -36,6 +43,9 @@ void session_start(desktop *a) {
   session_stop(a);
   session *s = &a->run;
   a->cursor = -1;
+  a->replay = a->freeze = false;
+  term_init(&s->tty);
+  s->last_tx = -1;
   a->needs_frame = true;
   if (!a->firmware) {
     failure(a, "No firmware. Supply an ELF, HEX or UF2 after the circuit path.");
@@ -56,16 +66,41 @@ void session_start(desktop *a) {
   }
   for (int i = 0; i < a->board.count; i++)
     s->switches[i] = a->board.parts[i].value != 0;
-  const char *args[18] = {a->worker, a->firmware, "--circuit", "-",     "--circuit-trace",
-                          "-",       "--run-ms",  a->ms,       "--warp"};
-  int pos = 9;
-  if (a->chip) {
-    args[pos++] = "-m";
-    args[pos++] = a->chip;
+  const cs_lesson *lesson = &a->board.lesson;
+  char ms[16], hz[16], baud[16], soft[40];
+  snprintf(ms, sizeof ms, "%u", lesson->ms ? lesson->ms : 16);
+  snprintf(hz, sizeof hz, "%u", lesson->hz);
+  snprintf(baud, sizeof baud, "%u", lesson->baud ? lesson->baud : 9600);
+  snprintf(soft, sizeof soft, "B0,B1,%s", baud);
+  const char *args[28] = {a->worker,         a->firmware, "--circuit",      "-",
+                          "--circuit-trace", "-",         "--circuit-flow", "--warp"};
+  int pos = 8;
+  if (!a->live) {
+    args[pos++] = "--run-ms";
+    args[pos++] = a->ms ? a->ms : ms;
   }
-  if (a->clock) {
+  bool avr = lesson->target && !strncmp(lesson->target, "at", 2);
+  if (a->chip || avr) {
+    args[pos++] = "-m";
+    args[pos++] = a->chip ? a->chip : lesson->target;
+  }
+  if (a->clock || (avr && lesson->hz)) {
     args[pos++] = "-f";
-    args[pos++] = a->clock;
+    args[pos++] = a->clock ? a->clock : hz;
+  }
+  if (lesson->soft) {
+    args[pos++] = "--soft-uart";
+    args[pos++] = soft;
+  }
+  if (a->live || (lesson->send && *lesson->send)) {
+    args[pos++] = "--uart0-baud";
+    args[pos++] = baud;
+    if (a->live)
+      args[pos++] = "--circuit-console";
+    else {
+      args[pos++] = "--uart0-in";
+      args[pos++] = lesson->send;
+    }
   }
   SDL_PropertiesID props = SDL_CreateProperties();
   SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
@@ -93,17 +128,32 @@ static bool decode(desktop *a, char *line) {
   if (!doc) return false;
   yyjson_val *root = yyjson_doc_get_root(doc);
   bool ok = false, sync = false;
-  if (yyjson_equals_str(yyjson_obj_get(root, "$trace"), "0.1") && !s->hz) {
+  yyjson_val *tx = yyjson_obj_get(root, "$tx");
+  if (s->hz && yyjson_arr_size(tx) == 2) {
+    yyjson_val *byte = yyjson_arr_get(tx, 1);
+    ok = yyjson_is_uint(yyjson_arr_get(tx, 0)) && yyjson_is_uint(byte) && yyjson_get_uint(byte) <= 255;
+    if (ok) {
+      s->last_tx = (int)yyjson_get_uint(byte);
+      term_feed(&s->tty, (uint8_t)s->last_tx);
+      a->needs_frame = true;
+    }
+  } else if (yyjson_equals_str(yyjson_obj_get(root, "$trace"), "0.2") && !s->hz) {
     yyjson_val *names = yyjson_obj_get(root, "nets");
     s->hz = yyjson_get_uint(yyjson_obj_get(root, "hz"));
     ok = s->hz && yyjson_arr_size(names) == a->board.nets;
     for (int i = 0; ok && i < a->board.nets; i++)
       ok = yyjson_equals_str(yyjson_arr_get(names, i), a->board.net[i]);
+    yyjson_val *ids = yyjson_obj_get(root, "amps");
+    ok = ok && yyjson_is_arr(ids) && yyjson_arr_size(ids) == a->board.count;
+    for (int i = 0; ok && i < a->board.count; i++)
+      ok = yyjson_equals_str(yyjson_arr_get(ids, i), a->board.parts[i].id);
   } else if (s->hz && yyjson_equals_str(yyjson_obj_get(root, "$sync"), "0.1")) {
+    s->room = yyjson_get_uint(yyjson_obj_get(root, "room"));
     s->waiting = true;
     ok = sync = true;
-  } else if (s->hz && yyjson_arr_size(root) == a->board.nets + 1) {
+  } else if (s->hz && yyjson_arr_size(root) == a->board.nets + a->board.count + 1) {
     point *p = at(s, s->count);
+    p->tx = s->last_tx;
     size_t i, n;
     yyjson_val *value;
     ok = true;
@@ -112,12 +162,14 @@ static bool decode(desktop *a, char *line) {
         ok = yyjson_is_uint(value);
         p->cycle = yyjson_get_uint(value);
         if (s->count && p->cycle < at(s, s->count - 1)->cycle) ok = false;
-      } else if (yyjson_is_null(value))
-        p->v[i - 1] = NAN;
-      else if (yyjson_is_num(value))
-        p->v[i - 1] = yyjson_get_num(value);
-      else
-        ok = false;
+      } else {
+        if (!yyjson_is_null(value) && !yyjson_is_num(value)) ok = false;
+        double v = yyjson_is_num(value) ? yyjson_get_num(value) : NAN;
+        if (i <= a->board.nets)
+          p->v[i - 1] = v;
+        else
+          p->amps[i - 1 - a->board.nets] = v;
+      }
     }
     if (s->count < CS_SAMPLES)
       s->count++;
@@ -130,11 +182,25 @@ static bool decode(desktop *a, char *line) {
   return ok;
 }
 
+bool session_keys(desktop *a, const char *text, size_t n) {
+  session *s = &a->run;
+  if (!a->live || !s->process) {
+    strcpy(a->status, "Connect to type");
+    return false;
+  }
+  if (n > sizeof s->keys - s->pending) {
+    strcpy(a->status, "Input queue full");
+    return false;
+  }
+  memcpy(s->keys + s->pending, text, n);
+  s->pending += n;
+  return true;
+}
 static void send_control(desktop *a) {
   session *s = &a->run;
   s->waiting = false;
   s->sent = 0;
-  char reply[128] = "{}\n";
+  char reply[240] = "{}\n";
   for (int i = 0; i < a->board.count; i++) {
     cs_part *c = &a->board.parts[i];
     if (c->kind == SWITCH && s->switches[i] != (c->value != 0)) {
@@ -142,6 +208,16 @@ static void send_control(desktop *a) {
       snprintf(reply, sizeof reply, "{\"switch\":\"%s\",\"value\":%s}\n", c->id, c->value ? "true" : "false");
       break;
     }
+  }
+  if (s->pending && s->room && reply[1] == '}') {
+    unsigned n = s->pending > 48 ? 48 : (unsigned)s->pending;
+    if (n > s->room) n = s->room;
+    int len = snprintf(reply, sizeof reply, "{\"rx\":[");
+    for (unsigned i = 0; i < n; ++i)
+      len += snprintf(reply + len, sizeof reply - len, "%s%u", i ? "," : "", (unsigned)s->keys[i]);
+    strcpy(reply + len, "]}\n");
+    s->pending -= n;
+    memmove(s->keys, s->keys + n, s->pending);
   }
   s->length = strlen(reply);
   free(s->out);
@@ -177,6 +253,11 @@ void session_poll(desktop *a) {
       if (!SDL_WaitProcess(s->process, false, &code)) return;
       close_worker(s, false);
       s->failed = code || s->failed || !s->count || s->used;
+      if (!s->failed && !a->snapshot && !a->live) {
+        a->replay = true;
+        a->cursor = 0;
+        a->frame_time = SDL_GetTicks();
+      }
       snprintf(a->status, CS_ERROR, "%s",
                s->failed ? (*s->diagnostic ? s->diagnostic : "Worker failed. Check firmware and circuit.")
                          : "Complete");

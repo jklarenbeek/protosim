@@ -27,7 +27,7 @@ Physical board measurements stay in the
 | CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Verified |
 | CS11 | CS10 | Future SPICE adapter, subject to a separate decision. | Deferred |
 | CS12 | CS10 | Measure signed branch currents and UART events. Preserve the voltage trace format. | Verified on Linux |
-| CS13 | CS12 | Replay voltage and current with a scrubber and an interactive serial terminal. | In progress |
+| CS13 | CS12 | Replay voltage and current with a scrubber and an interactive serial terminal. | Verified on Linux |
 | CS14 | CS13 | Provide a matching interactive circuit for each example in both repositories. | Pending |
 | CS15 | CS14 | Compile and run the examples, verify trace physics, document host checks and publish. | Pending |
 
@@ -70,7 +70,7 @@ at sample 128. It checks the resulting level at sample 129. The captured
 (41,310 bytes), RP2040 (48,324) and RP2350 (48,479). The test compares
 like builds, without assuming that text sizes are portable. Run
 `SDL_VIDEODRIVER=dummy make GUI=1 test-circuit-gui` after compiling the AVR
-example and both Pico examples. Native platform results belong to CS10.
+example and both Pico examples and the AVR UART echo firmware. Native platform results belong to CS10.
 An X11 run with `--ms 220` also matched all 22,296 samples and the header
 byte for byte after the 16,384-sample display buffer wrapped.
 
@@ -174,3 +174,19 @@ ambiguous parallel voltage sources and a paced keyboard exchange including
 a NUL byte. All five passed alongside the seven original worker tests.
 The original voltage trace remains the default. `--circuit-flow` opts into
 version 0.2 with signed amperes in component order and UART events.
+
+## CS13 · Playback and terminal
+
+The SDL event test types into the ATmega328P echo firmware over the
+worker pipes and reads back Ready and Hi. It also checks UTF-8, ANSI
+positioning, color, scrolling, control-string suppression, replay, freeze
+and direction selection. All three GUI traces including branch currents
+matched the worker output byte for byte. Run `make -C examples` before
+the GUI and CS12 tests.
+
+The [CircuitJS renderer](https://github.com/pfalstad/circuitjs1/blob/602b43ac2c3b17ca7afcd6a2649ead84bec6054f/ts/CircuitElm.ts#L1219-L1289)
+separates signed motion from voltage color and handles fast motion.
+The [wire calculation](https://github.com/pfalstad/circuitjs1/blob/602b43ac2c3b17ca7afcd6a2649ead84bec6054f/ts/SimulationManager.ts#L1741-L1777)
+sums branch injections. The [capacitor](https://github.com/pfalstad/circuitjs1/blob/602b43ac2c3b17ca7afcd6a2649ead84bec6054f/ts/CapacitorElm.ts#L137-L160)
+animates the two leads separately. Protosim uses its own C implementation,
+layout, trace replay and bounded marker displacement.

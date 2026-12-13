@@ -13,8 +13,9 @@ static int W, H;
 static cairo_t *cr;
 static const Color ink = 0x172b3b, grey = 0x536777, line = 0xd6e0e6, paper = 0xf9fcfd, teal = 0x007e73,
                    bright = 0x41dfbb, blue = 0x3364c4, trace = 0x82adff, white = 0xffffff;
-static const char *names[] = {"Output",  "Input",     "Open drain", "ADC",      "LED",       "Switch",
-                              "Pull up", "Pull down", "Voltage",    "Resistor", "Capacitor", "Inductor"};
+static const char *names[] = {"Output", "Input",    "Open drain", "ADC",      "LED",
+                              "Switch", "Pull up",  "Pull down",  "Voltage",  "TX bit",
+                              "Clock",  "Resistor", "Capacitor",  "Inductor", "Lamp"};
 static void clay_fail(Clay_ErrorData err) {
   fprintf(stderr, "%.*s\n", err.errorText.length, err.errorText.chars);
   exit(1);
@@ -112,7 +113,7 @@ static void button(Box b, const char *label, Color bg, Color fg) {
   title(b.x + b.width / 2, b.y + b.height / 2 + 5, label, 14, fg, 1, 1);
 }
 static Box tool(int i) { return (Box){W - 350 + 84 * i, 13, 76, 34}; }
-static Box item(int i) { return (Box){palette.x + 10, palette.y + 45 + 32 * i, 128, 29}; }
+static Box item(int i) { return (Box){palette.x + 10, palette.y + 44 + 27 * i, 128, 25}; }
 static Box prop(field f) {
   int row = f == FIELD_A                         ? 0
             : f == FIELD_B                       ? 1
@@ -142,7 +143,207 @@ static void field_value(desktop *a, field f, char *s) {
   else
     strcpy(s, a->board.net[f == FIELD_A ? c->a : c->b]);
 }
-static void chrome(desktop *a) {
+/* Colour measures signed potential. Amber markers carry conventional
+   current. Integrate their phase rather than multiplying speed by uptime,
+   so an RC discharge reverses direction without a position jump. */
+static Color potential(desktop *a, point *cur, int net) {
+  if (!cur) return net == a->probes[0] ? teal : net == a->probes[1] ? blue : grey;
+  double v = cur->v[net];
+  if (!isfinite(v)) return 0xb5c2cd;
+  double ratio = fmin(1, fabs(v) / a->board.vcc);
+  int r = round(66 + ratio * (v < 0 ? 159 : -64));
+  int g = round(82 + ratio * (v < 0 ? -30 : 94));
+  int b = round(105 + ratio * (v < 0 ? -42 : 6));
+  return (r << 16) | (g << 8) | b;
+}
+static void markers(desktop *a, int i, int track, double x, double y, double x2, double y2, double amps) {
+  if (a->hide_flow || !isfinite(amps) || fabs(amps) < 1e-9) return;
+  double distance = hypot(x2 - x, y2 - y);
+  if (distance < 10) return;
+  double ux = (x2 - x) / distance, uy = (y2 - y) / distance;
+  double dir = (amps < 0 ? -1 : 1) * (a->electrons ? -1 : 1),
+         speed = dir * (32 + fmin(126., 38 * log10(1 + fabs(amps) * 1e5)));
+  double *phase = &a->phase[i][track];
+  double delta = speed * a->elapsed;
+  if (!a->snapshot) delta = fmin(8, fmax(-8, delta)); // less than half the marker spacing per frame
+  *phase = fmod(*phase + delta, 26.);
+  cairo_save(cr);
+  cairo_translate(cr, x, y);
+  cairo_rotate(cr, atan2(uy, ux));
+  for (double at = fmod(*phase + 26., 26.); at < distance; at += 26.) {
+    if (at < 4 || at > distance - 4) continue;
+    cairo_move_to(cr, at + dir * 5, 0);
+    cairo_line_to(cr, at - dir * 3, -3.6);
+    cairo_line_to(cr, at - dir * 3, 3.6);
+    cairo_close_path(cr);
+    color(0xffbf32);
+    cairo_fill_preserve(cr);
+    color(0x875207);
+    cairo_set_line_width(cr, .8);
+    cairo_stroke(cr);
+  }
+  cairo_restore(cr);
+}
+static void amperes(char *s, size_t size, double amps) {
+  if (!isfinite(amps))
+    snprintf(s, size, "I unknown");
+  else if (fabs(amps) >= 1)
+    snprintf(s, size, "%+.3g A", amps);
+  else if (fabs(amps) >= .001)
+    snprintf(s, size, "%+.3g mA", amps * 1000);
+  else if (fabs(amps) >= 1e-9)
+    snprintf(s, size, "%+.3g µA", amps * 1e6);
+  else
+    snprintf(s, size, "0 A");
+}
+void view_animate(desktop *a, uint64_t now) {
+  double dt = a->frame_time ? fmin(.1, (now - a->frame_time) * .001) : 0;
+  a->frame_time = now;
+  a->elapsed = 0;
+  if (a->console || a->freeze || a->run.paused) return;
+  double speed = a->speed > 0 ? a->speed : 1;
+  if (a->replay && a->run.count > 1) {
+    a->cursor = fmod(fmax(0, a->cursor) + dt * speed / 8, 1.);
+    a->needs_frame = true;
+  }
+  if (a->replay || a->run.process) a->elapsed = dt * speed;
+}
+
+static Box terminal_button(void) { return (Box){W - 474, 13, 114, 34}; }
+static Box connect_button(void) { return (Box){W - 168, 76, 144, 36}; }
+static const Color ansi[16] = {0x102331, 0xee737c, 0x52d4a0, 0xffc867, 0x83a6f4, 0xcd8dd3,
+                               0x50cde3, 0xdae6ec, 0x71879a, 0xff9090, 0x8bf19d, 0xffdd85,
+                               0xa1c6ff, 0xf4a4fd, 0x96edff, 0xffffff};
+
+static void render_terminal(desktop *a) {
+  terminal *t = &a->run.tty;
+  rect(0, 60, W, H - 60, 0x0b1c28);
+  char info[110];
+  snprintf(info, sizeof info, "%s    ·    %u baud    ·    %llu bytes    ·    %s",
+           a->board.lesson.soft ? "Software UART" : "UART0",
+           a->board.lesson.baud ? a->board.lesson.baud : 9600, (unsigned long long)t->bytes,
+           a->live && a->run.process ? "Live" : "Recording");
+  title(26, 99, info, 16, white, 1, 0);
+  button(connect_button(), a->live && a->run.process ? "Disconnect" : "Connect", bright, ink);
+  double pitch = floor(fmin((W - 60.) / TERM_COLS, (H - 202.) / TERM_ROWS / 1.82));
+  pitch = fmax(7, pitch);
+  double height = pitch * 1.82, left = floor((W - TERM_COLS * pitch) / 2), top = 136.;
+  roundbox(left - 15, top - 10, TERM_COLS * pitch + 30, TERM_ROWS * height + 20, 10, ansi[0]);
+  cairo_select_font_face(cr, "monospace", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, pitch * 1.54);
+  for (int y = 0; y < TERM_ROWS; y++) {
+    double yy = top + y * height;
+    for (int x = 0; x < TERM_COLS; x++) {
+      term_cell cell = t->grid[y][x];
+      if (cell.bg) rect(left + x * pitch, yy, pitch + .3, height + .3, ansi[cell.bg]);
+    }
+    for (int x = 0; x < TERM_COLS; x++) {
+      term_cell cell = t->grid[y][x];
+      if (!cell.cp || cell.cp == ' ') continue;
+      char bytes[12];
+      char *end = SDL_UCS4ToUTF8(cell.cp, bytes);
+      if (cell.mark) end = SDL_UCS4ToUTF8(cell.mark, end);
+      *end = 0;
+      color(ansi[cell.fg]);
+      cairo_move_to(cr, left + x * pitch, yy + height * .78);
+      cairo_show_text(cr, bytes);
+    }
+  }
+  if (!t->hide && a->live && a->run.process)
+    rect(left + t->x * pitch, top + (t->y + 1) * height - 3, pitch, 3, bright);
+  const char *hint =
+      a->live && a->run.process
+          ? "Enter CR   ·   Shift+Enter LF   ·   Ctrl+Shift+V pastes   ·   F2 returns to the circuit   ·   "
+            "F3 disconnects"
+          : "Connect restarts the firmware with keyboard input   ·   F2 returns to the circuit";
+  label(25, H - 26, hint, 15, 0xc0d5e0);
+  title(W - 24, H - 26, a->status, 14, bright, 0, 2);
+}
+static void show_console(desktop *a) {
+  a->console = !a->console;
+  a->editing = FIELD_NONE;
+  if (a->console && a->live)
+    SDL_StartTextInput(a->window);
+  else
+    SDL_StopTextInput(a->window);
+}
+static void connect_console(desktop *a) {
+  if (a->live && a->run.process) {
+    session_disconnect(a);
+    SDL_StopTextInput(a->window);
+    strcpy(a->status, "Disconnected");
+  } else {
+    a->live = true;
+    session_start(a);
+    SDL_StartTextInput(a->window);
+  }
+}
+static void terminal_key(desktop *a, const SDL_KeyboardEvent *key) {
+  SDL_Keycode code = key->key;
+  if (code == SDLK_F3) {
+    connect_console(a);
+    return;
+  }
+  if (code == SDLK_V && (key->mod & SDL_KMOD_CTRL) && (key->mod & SDL_KMOD_SHIFT)) {
+    char *text = SDL_GetClipboardText();
+    if (text) {
+      session_keys(a, text, strlen(text));
+      SDL_free(text);
+    }
+    return;
+  }
+  if ((key->mod & SDL_KMOD_CTRL) && code >= SDLK_A && code <= SDLK_Z) {
+    char c = code - SDLK_A + 1;
+    session_keys(a, &c, 1);
+    return;
+  }
+  const char *seq = NULL;
+  switch (code) {
+  case SDLK_RETURN:
+  case SDLK_KP_ENTER:
+    seq = (key->mod & SDL_KMOD_SHIFT) ? "\n" : "\r";
+    break;
+  case SDLK_BACKSPACE:
+    seq = "\x7f";
+    break;
+  case SDLK_ESCAPE:
+    seq = "\033";
+    break;
+  case SDLK_TAB:
+    seq = "\t";
+    break;
+  case SDLK_UP:
+    seq = "\033[A";
+    break;
+  case SDLK_DOWN:
+    seq = "\033[B";
+    break;
+  case SDLK_RIGHT:
+    seq = "\033[C";
+    break;
+  case SDLK_LEFT:
+    seq = "\033[D";
+    break;
+  case SDLK_HOME:
+    seq = "\033[H";
+    break;
+  case SDLK_END:
+    seq = "\033[F";
+    break;
+  case SDLK_DELETE:
+    seq = "\033[3~";
+    break;
+  case SDLK_PAGEUP:
+    seq = "\033[5~";
+    break;
+  case SDLK_PAGEDOWN:
+    seq = "\033[6~";
+    break;
+  }
+  if (seq) session_keys(a, seq, strlen(seq));
+}
+
+static void chrome(desktop *a, point *cur) {
   rect(0, 0, W, bar.height, ink);
   wire(21, 34, 30, 34, 2.7, bright);
   wire(30, 34, 30, 21, 2.7, bright);
@@ -151,22 +352,25 @@ static void chrome(desktop *a) {
   wire(43, 38, 54, 38, 2.7, bright);
   title(65, 37, "Protosim", 20, white, 1, 0);
   yyjson_val *t = yyjson_obj_get(yyjson_doc_get_root(a->board.doc), "title");
-  clip((Box){182, 0, W - 545, 60});
+  clip((Box){182, 0, W - 666, 60});
   label(185, 36, a->dirty ? "*" : "", 17, bright);
   label(202, 36, t ? yyjson_get_str(t) : a->path, 16, white);
   cairo_restore(cr);
+  button(terminal_button(), a->console ? "Circuit   F2" : "Terminal   F2", 0x324958, white);
   button(tool(0), a->run.process ? "Restart" : "Run", bright, ink);
-  button(tool(1), a->run.paused ? "Resume" : "Pause", 0x324958, a->run.process ? white : 0xbac7d3);
+  button(tool(1), a->run.paused || a->freeze ? "Resume" : "Pause", 0x324958,
+         a->run.process || a->replay ? white : 0xbac7d3);
   button(tool(2), "Undo", 0x324958, a->undo_count ? white : 0xbac7d3);
   button(tool(3), "Save", teal, white);
+  if (a->console) return;
   rect(palette.x, palette.y, palette.width, palette.height, white);
   title(18, palette.y + 29, "Components", 16, ink, 1, 0);
   for (int k = 0; k < CS_KINDS; k++) {
     Box b = item(k);
     bool sel = a->add_kind == k;
     roundbox(b.x, b.y, b.width, b.height, 5, sel ? teal : paper);
-    label(b.x + 9, b.y + 20, "+", 16, sel ? white : teal);
-    label(b.x + 30, b.y + 20, names[k], 14, sel ? white : ink);
+    label(b.x + 9, b.y + 17, "+", 16, sel ? white : teal);
+    label(b.x + 30, b.y + 17, names[k], 14, sel ? white : ink);
   }
   rect(panel.x, panel.y, panel.width, panel.height, white);
   cs_part *c = a->selected < 0 ? NULL : &a->board.parts[a->selected];
@@ -181,16 +385,18 @@ static void chrome(desktop *a) {
   for (field f = FIELD_VALUE; f <= FIELD_TICK; f++)
     if (visible(c, f)) {
       Box b = prop(f);
-      const char *key = f == FIELD_A           ? "Net A"
-                        : f == FIELD_B         ? "Net B"
-                        : f == FIELD_PIN       ? (c->kind == ADC_PIN ? "Channel" : "Pin")
-                        : f == FIELD_VCC       ? "Supply (V)"
-                        : f == FIELD_TICK      ? "Tick (µs)"
-                        : c->kind == RESISTOR  ? "R (Ω)"
-                        : c->kind == CAPACITOR ? "C (F)"
-                        : c->kind == INDUCTOR  ? "L (H)"
-                        : c->kind == SWITCH    ? "Switch"
-                                               : "Volts";
+      const char *key = f == FIELD_A                             ? "Net A"
+                        : f == FIELD_B                           ? "Net B"
+                        : f == FIELD_PIN                         ? (c->kind == ADC_PIN ? "Channel" : "Pin")
+                        : f == FIELD_VCC                         ? "Supply (V)"
+                        : f == FIELD_TICK                        ? "Tick (µs)"
+                        : c->kind == CLOCK_SOURCE                ? "Hz"
+                        : c->kind == TX_BIT                      ? "Bit 0–7"
+                        : c->kind == RESISTOR || c->kind == LAMP ? "R (Ω)"
+                        : c->kind == CAPACITOR                   ? "C (F)"
+                        : c->kind == INDUCTOR                    ? "L (H)"
+                        : c->kind == SWITCH                      ? "Switch"
+                                                                 : "Volts";
       bool active = f == a->editing;
       roundbox(b.x, b.y, b.width, b.height, 5, active ? 0xd4f4ed : 0xeff4f7);
       label(b.x + 10, b.y + 24, key, 14, grey);
@@ -205,10 +411,34 @@ static void chrome(desktop *a) {
       cairo_restore(cr);
     }
   rect(panel.x + 15, panel.y + 328, 219, 1, line);
-  label(panel.x + 16, panel.y + 356, "Click two terminals to wire", 14, grey);
-  label(panel.x + 16, panel.y + 382, "Drag a part to move it", 14, grey);
-  label(panel.x + 16, panel.y + 408, "Wheel to zoom · Right-drag", 14, grey);
-  label(panel.x + 16, panel.y + 434, "Delete to remove · Esc to exit", 14, grey);
+  if (cur) {
+    char value[64] = "Click a part";
+    if (c) amperes(value, sizeof value, cur->amps[a->selected]);
+    label(panel.x + 16, panel.y + 356, c && pair(c->kind) ? "I   A to B" : "I   into A", 14, grey);
+    title(panel.x + 231, panel.y + 356, value, 15, teal, 1, 2);
+    for (int k = 0; k < 41; k++) {
+      double v = (k - 20) / 20.;
+      Color col = ((int)round(66 + fabs(v) * (v < 0 ? 159 : -64)) << 16) |
+                  ((int)round(82 + fabs(v) * (v < 0 ? -30 : 94)) << 8) |
+                  (int)round(105 + fabs(v) * (v < 0 ? -42 : 6));
+      rect(panel.x + 17 + 5.2 * k, panel.y + 374, 5.3, 7, col);
+    }
+    snprintf(value, sizeof value, "−%.2g V", a->board.vcc);
+    label(panel.x + 17, panel.y + 398, value, 12, grey);
+    title(panel.x + 122, panel.y + 398, "0 V", 12, grey, 0, 1);
+    snprintf(value, sizeof value, "+%.2g V", a->board.vcc);
+    title(panel.x + 231, panel.y + 398, value, 12, grey, 0, 2);
+    button((Box){panel.x + 15, panel.y + 411, 219, 32},
+           a->hide_flow   ? "Show flow   V"
+           : a->electrons ? "Electron flow   E"
+                          : "Current flow    E",
+           0xffedc3, ink);
+  } else {
+    label(panel.x + 16, panel.y + 356, "Click two terminals to wire", 14, grey);
+    label(panel.x + 16, panel.y + 382, "Drag a part to move it", 14, grey);
+    label(panel.x + 16, panel.y + 408, "Wheel to zoom · Right-drag", 14, grey);
+    label(panel.x + 16, panel.y + 434, "Delete to remove · Esc to exit", 14, grey);
+  }
   cairo_restore(cr);
 }
 #define GRID 84
@@ -220,7 +450,7 @@ static double px(desktop *a, int i) {
 static double py(desktop *a, int i) {
   return a->dragging && i == a->selected ? a->drag_y : a->board.parts[i].y * GRID;
 }
-static int terminal(cs_part *c, int j) { return j ? c->b : c->a; }
+static int part_net(cs_part *c, int j) { return j ? c->b : c->a; }
 static int offset(cs_part *c, int j) { return pair(c->kind) && !j ? -65 : 65; }
 
 static point *cursor_point(desktop *a) {
@@ -233,9 +463,6 @@ static point *cursor_point(desktop *a) {
       i--;
   }
   return at(s, i);
-}
-static Color net_color(desktop *a, int index) {
-  return index == a->probes[0] ? teal : index == a->probes[1] ? blue : grey;
 }
 static void component(desktop *a, int i, point *cur) {
   cs_part *c = &a->board.parts[i];
@@ -250,9 +477,31 @@ static void component(desktop *a, int i, point *cur) {
   clip((Box){-56, -37, 112, 74});
   title(0, -16, c->id, 14, fg, 1, 1);
   if (pair(c->kind)) {
-    wire(-65, 0, -28, 0, 2.4, ink);
-    wire(28, 0, 65, 0, 2.4, ink);
-    if (c->kind == RESISTOR) {
+    wire(-65, 0, -28, 0, 2.7, potential(a, cur, c->a));
+    wire(28, 0, 65, 0, 2.7, potential(a, cur, c->b));
+    if (cur) {
+      markers(a, i, 4, -56, 0, -28, 0, cur->amps[i]);
+      markers(a, i, 5, 28, 0, 56, 0, cur->amps[i]);
+    }
+    if (c->kind == LAMP) {
+      double light = cur ? fmin(1, fabs(cur->v[c->a] - cur->v[c->b]) / a->board.vcc) : 0;
+      if (light > 0) {
+        color(0xffc225);
+        cairo_set_source_rgba(cr, 1, .75, .03, .35 * light);
+        cairo_arc(cr, 0, 1, 17, 0, 2 * M_PI);
+        cairo_fill(cr);
+      }
+      wire(-28, 0, -11, 0, 2.4, fg);
+      wire(11, 0, 28, 0, 2.4, fg);
+      dot(0, 0, 12, ink);
+      dot(0, 0, 10, light > .01 ? 0xffbe24 : 0xd9e4ec);
+      wire(-6, -6, 6, 6, 1.8, ink);
+      wire(-6, 6, 6, -6, 1.8, ink);
+      if (cur)
+        amperes(val, sizeof val, cur->amps[i]);
+      else
+        snprintf(val, sizeof val, "%.4g Ω", c->value);
+    } else if (c->kind == RESISTOR) {
       double prev = -28, h = 0;
       for (int n = 0; n < 6; n++) {
         double next = -22.5 + 9 * n, q = n % 2 ? 7 : -7;
@@ -292,6 +541,10 @@ static void component(desktop *a, int i, point *cur) {
         snprintf(detail, sizeof detail, "%s", c->pin);
       else if (c->kind == ADC_PIN)
         snprintf(detail, sizeof detail, "Channel %d", c->channel);
+      else if (c->kind == TX_BIT)
+        snprintf(detail, sizeof detail, "TX bit %d", (int)c->value);
+      else if (c->kind == CLOCK_SOURCE)
+        snprintf(detail, sizeof detail, "%.4g Hz", c->value);
       else if (c->kind == SOURCE)
         snprintf(detail, sizeof detail, "%.4g V", c->value);
       else
@@ -306,8 +559,8 @@ static void component(desktop *a, int i, point *cur) {
   title(0, 26, val, 13, grey, 0, 1);
   cairo_restore(cr);
   for (int j = 0; j <= pair(c->kind); j++) {
-    int t = offset(c, j), net = terminal(c, j);
-    Color col = net_color(a, net);
+    int t = offset(c, j), net = part_net(c, j);
+    Color col = potential(a, cur, net);
     wire(t, 0, t * 0.88, 0, 2.6, col);
     if (a->wire == i && a->side == j) dot(t, 0, 10, 0xface65);
     dot(t, 0, 5.6, col);
@@ -344,7 +597,7 @@ static void schematic(desktop *a, point *cur) {
   for (int i = 0; i < a->board.count; i++) {
     cs_part *c = &a->board.parts[i];
     for (int j = 0; j <= pair(c->kind); j++) {
-      int n = terminal(c, j);
+      int n = part_net(c, j);
       double x = px(a, i) + offset(c, j), y = py(a, i);
       if (offset(c, j) > 0)
         west[n] = fmax(west[n], x);
@@ -361,16 +614,40 @@ static void schematic(desktop *a, point *cur) {
       spine[n] = !isfinite(west[n])   ? east[n] - 30
                  : !isfinite(east[n]) ? west[n] + 30
                                       : (west[n] + east[n]) / 2;
-      wire(spine[n], low[n], spine[n], high[n], 2.8, net_color(a, n));
+      wire(spine[n], low[n], spine[n], high[n], 3, potential(a, cur, n));
+      // Flow down each trunk equals the net injection above that junction.
+      if (cur && high[n] > low[n]) {
+        double y = low[n], sum = 0;
+        while (y < high[n]) {
+          int owner = -1, side = 0;
+          double next = high[n];
+          for (int k = 0; k < a->board.count; k++) {
+            cs_part *c = &a->board.parts[k];
+            for (int j = 0; j <= pair(c->kind); j++)
+              if (part_net(c, j) == n) {
+                double other = py(a, k);
+                if (other == y) {
+                  sum += j ? cur->amps[k] : -cur->amps[k];
+                  owner = k;
+                  side = j;
+                }
+                if (other > y && other < next) next = other;
+              }
+          }
+          if (owner >= 0) markers(a, owner, 2 + side, spine[n], y, spine[n], next, sum);
+          y = next;
+        }
+      }
     }
   for (int i = 0; i < a->board.count; i++) {
     cs_part *c = &a->board.parts[i];
     for (int j = 0; j <= pair(c->kind); j++) {
-      int index = terminal(c, j);
+      int index = part_net(c, j);
       if (index < 2 || ends[index] < 2) continue;
       double x = px(a, i) + offset(c, j), y = py(a, i);
-      Color col = net_color(a, index);
-      wire(x, y, spine[index], y, 2.8, col);
+      Color col = potential(a, cur, index);
+      wire(x, y, spine[index], y, 3, col);
+      if (cur) markers(a, i, j, x, y, spine[index], y, j ? cur->amps[i] : -cur->amps[i]);
       if (ends[index] > 2 && low[index] != high[index]) dot(spine[index], y, 4, col);
     }
   }
@@ -383,6 +660,22 @@ static void schematic(desktop *a, point *cur) {
         : a->wire >= 0   ? "Select the destination terminal"
                          : a->status,
         14, ink);
+  if (cur && cur->tx >= 0) {
+    char binary[9] = {0}, serial[72];
+    for (int bit = 0; bit < 8; bit++)
+      binary[bit] = '0' + ((cur->tx >> (7 - bit)) & 1);
+    snprintf(serial, sizeof serial, "UART0 TX    0x%02X    %.4s %s", cur->tx, binary, binary + 4);
+    roundbox(board.x + board.width - 238, board.y + 8, 224, 28, 5, 0xe5eef6);
+    title(board.x + board.width - 126, board.y + 27, serial, 13, ink, 1, 1);
+  }
+  if (a->board.lesson.question) {
+    double y = board.y + board.height - 56;
+    roundbox(board.x + 10, y, board.width - 20, 49, 7, 0xe3f2f2);
+    clip((Box){board.x + 14, y, board.width - 29, 49});
+    title(board.x + 22, y + 20, a->board.lesson.question, 14, ink, 1, 0);
+    label(board.x + 22, y + 39, a->board.lesson.observe, 13, grey);
+    cairo_restore(cr);
+  }
   cairo_restore(cr);
 }
 
@@ -409,9 +702,10 @@ static void graph(desktop *a, point *cur) {
   char info[100];
   if (cur) {
     snprintf(info, sizeof info, "%s    %.4g ms   /   %d samples",
-             s->paused    ? "Paused"
-             : s->process ? "Running"
-                          : "Cursor",
+             (s->paused || a->freeze) ? "Paused"
+             : a->replay              ? "Replay"
+             : s->process             ? "Running"
+                                      : "Cursor",
              cur->cycle * 1e3 / s->hz, s->count);
     title(W - 24, scope.y + 31, info, 14, white, 0, 2);
   }
@@ -499,9 +793,13 @@ bool view_frame(desktop *a, const char *png) {
   cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
   cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
   point *cur = cursor_point(a);
-  chrome(a);
-  schematic(a, cur);
-  graph(a, cur);
+  chrome(a, cur);
+  if (a->console)
+    render_terminal(a);
+  else {
+    schematic(a, cur);
+    graph(a, cur);
+  }
   cairo_surface_flush(buf);
   bool ok = cairo_status(cr) == CAIRO_STATUS_SUCCESS &&
             SDL_ConvertPixels(W, H, SDL_PIXELFORMAT_XRGB8888, cairo_image_surface_get_data(buf),
@@ -535,12 +833,34 @@ static void close_request(desktop *a) {
 static void press(desktop *a, double x, double y) {
   if (a->editing) cancel(a);
   a->confirm = false;
+  if (hit(terminal_button(), x, y)) {
+    show_console(a);
+    return;
+  }
+  if (a->console && hit(connect_button(), x, y)) {
+    connect_console(a);
+    return;
+  }
   if (hit(bar, x, y)) {
     cancel(a);
     if (hit(tool(0), x, y)) session_start(a);
-    if (hit(tool(1), x, y) && a->run.process) a->run.paused = !a->run.paused;
+    if (hit(tool(1), x, y)) {
+      if (a->run.process)
+        a->run.paused = !a->run.paused;
+      else if (a->replay)
+        a->freeze = !a->freeze;
+    }
     if (hit(tool(2), x, y)) edit_undo(a);
     if (hit(tool(3), x, y)) edit_save(a);
+    if (a->console && a->live) SDL_StartTextInput(a->window);
+    return;
+  }
+  if (a->console) return;
+  if (hit((Box){panel.x + 15, panel.y + 411, 219, 32}, x, y) && a->run.count) {
+    if (a->hide_flow)
+      a->hide_flow = false;
+    else
+      a->electrons = !a->electrons;
     return;
   }
   for (int k = 0; k < 2; k++)
@@ -551,8 +871,10 @@ static void press(desktop *a, double x, double y) {
   if (hit(scope, x, y)) {
     if (x < 155 && y < scope.y + 48)
       a->logic = !a->logic;
-    else
-      a->cursor = -1;
+    else if (y >= scope.y + 50) {
+      a->cursor = fmin(1, fmax(0, (x - 62) / (W - 94.)));
+      a->freeze = a->replay;
+    }
     return;
   }
   if (hit(palette, x, y)) {
@@ -595,7 +917,7 @@ static void press(desktop *a, double x, double y) {
           a->wire = i;
           a->side = j;
         } else {
-          int n = terminal(&a->board.parts[a->wire], a->side);
+          int n = part_net(&a->board.parts[a->wire], a->side);
           a->selected = i;
           edit_set(a, j ? FIELD_B : FIELD_A, a->board.net[n]);
           a->wire = -1;
@@ -616,6 +938,21 @@ static void press(desktop *a, double x, double y) {
 
 void view_event(desktop *a, const SDL_Event *e) {
   a->needs_frame = true;
+  if (e->type == SDL_EVENT_KEY_DOWN && e->key.key == SDLK_F2) {
+    show_console(a);
+    return;
+  }
+  if (a->console) {
+    if (e->type == SDL_EVENT_TEXT_INPUT)
+      session_keys(a, e->text.text, strlen(e->text.text));
+    else if (e->type == SDL_EVENT_KEY_DOWN)
+      terminal_key(a, &e->key);
+    else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+      press(a, e->button.x, e->button.y);
+    else if (e->type == SDL_EVENT_QUIT)
+      close_request(a);
+    return;
+  }
   switch (e->type) {
   case SDL_EVENT_QUIT:
     close_request(a);
@@ -641,7 +978,7 @@ void view_event(desktop *a, const SDL_Event *e) {
     } else if (a->panning) {
       a->pan_x += e->motion.xrel;
       a->pan_y += e->motion.yrel;
-    } else if (e->motion.y > scope.y + 50)
+    } else if ((!a->replay || a->freeze) && e->motion.y > scope.y + 50)
       a->cursor = fmin(1, fmax(0, (e->motion.x - 62) / (W - 94.)));
     break;
   case SDL_EVENT_MOUSE_WHEEL:
@@ -680,9 +1017,19 @@ void view_event(desktop *a, const SDL_Event *e) {
       edit_undo(a);
     else if (e->key.key == SDLK_DELETE || e->key.key == SDLK_BACKSPACE)
       edit_remove(a);
+    else if (e->key.key == SDLK_E)
+      a->electrons = !a->electrons;
+    else if (e->key.key == SDLK_V)
+      a->hide_flow = !a->hide_flow;
+    else if (e->key.key == SDLK_MINUS)
+      a->speed = fmax(.125, a->speed * .5);
+    else if (e->key.key == SDLK_PLUS || e->key.key == SDLK_EQUALS)
+      a->speed = fmin(8, a->speed * 2);
     else if (e->key.key == SDLK_SPACE) {
       if (a->run.process)
         a->run.paused = !a->run.paused;
+      else if (a->replay)
+        a->freeze = !a->freeze;
       else
         session_start(a);
     } else if (e->key.key == SDLK_HOME) {

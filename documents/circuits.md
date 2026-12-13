@@ -91,6 +91,9 @@ distinct terminals and unique MCU bindings. The worker checks the target.
 | drain | MCU `pin` drives low or releases `a` and reads the resulting level. |
 | adc | Numbered `channel` reads `a` in rounded millivolts clamped to the rails. |
 | led | High-impedance logic indicator on `a`. |
+| lamp | Resistive load between `a` and `b`, `value` in ohms. The glow follows the magnitude of the voltage drop. |
+| clock | Square wave driving `a`, `value` in Hz. Use at least two ticks per period and preferably twenty or more. |
+| tx-bit | Drive `a` from bit `value` (0–7) of the last byte sent on UART0. The virtual latch starts at zero. |
 | switch | `value` 1 shorts `a` to `b`, 0 opens the switch. |
 | source | Fix `a` at `value` volts between ground and the supply. |
 | pullup, pulldown | Weak logic drive, modelled as 50 kΩ in passive networks. |
@@ -143,7 +146,7 @@ could propose a value change through this same interface. The example runs
 locally and needs no external service. JavaScript is optional on the host
 and never runs in the simulator.
 
-The trace is newline-delimited JSON. The first line contains `$trace`
+The default worker trace is newline-delimited JSON. The first line contains `$trace`
 version `0.1`, clock frequency `hz` and an ordered array `nets`.
 Subsequent lines are arrays with the cycle count followed by one voltage
 per net in header order. Divide the cycle count by `hz` for seconds.
@@ -190,7 +193,9 @@ Open an existing document without firmware to edit it. Provide firmware as
 the second argument to simulate. Use `--worker PATH` to select a different
 worker, or `-m` and `-f` for AVR chip and frequency. The default run is 16 ms.
 Choose a longer time window to operate switches. Run restarts the simulation.
-Space pauses and resumes between batches. After completion, Space reruns it.
+Space pauses and resumes between batches. After completion, an eight-second
+replay loops over the retained samples. Press Space to freeze or resume.
+Use + and − to change playback speed. Run starts a fresh simulation.
 
 - Click a component type, then click the canvas. Drag parts to reposition.
   Right-drag pans, the wheel zooms and Home restores the initial view.
@@ -203,7 +208,7 @@ Space pauses and resumes between batches. After completion, Space reruns it.
   on click in the inspector. It can change during a run. Other electrical
   edits restart a recorded run and reset simulated time.
 - Click either probe to cycle nets. Click Oscilloscope to show the logic
-  analyser at half the supply. Move the pointer across the traces to read
+  analyser at half the supply. Click the plot to freeze the cursor and move it to read
   the nearest preceding sample. The display retains 16,384 samples.
 - Delete removes a part. Ctrl+Z undoes up to 16 edits. Ctrl+S writes the
   open file via a sibling temporary file. On macOS, Command also works.
@@ -214,10 +219,56 @@ the desktop command. Both paths must be new. The trace covers the entire
 run even if the scope has wrapped. On hosts without a display set the
 environment variable `SDL_VIDEODRIVER=dummy` first.
 
+## See current and voltage
+
+Green is positive, red negative and slate grey near ground. A pale
+line indicates an undriven node. The scale follows the board voltage.
+Amber arrows follow conventional current. Press E to reverse the visual
+convention to electron motion. V hides the arrows. The measured sign always
+uses terminal A to B, or into the part at A for a single-ended component.
+A pin sourcing a load therefore has negative current. Marker speed grows
+logarithmically with absolute current and is capped to avoid apparent
+reversals. Below 1 nA no arrow is drawn. This is a visual scale, not a
+particle velocity. No markers cross the dielectric of a capacitor.
+Use `--no-flow` to start without markers and `--frame 0.25` with
+`--snapshot` for the first quarter of the captured time span.
+
+The desktop's new trace export and the worker's `--circuit-flow` switch use
+`$trace` version `0.2`. Each sample starts with the cycle and net voltages
+as before. Signed currents in amperes follow, in the order of component
+IDs in the header's `amps` array. The solver uses branch equations, then
+current conservation at each junction. An indeterminate split between
+ideal drivers is JSON null. Separate `{"$tx":[cycle,byte]}` records preserve
+the exact UART0 bytes. A TX bit indicator is a decoded byte monitor. It
+does not reproduce start, stop and data transitions on the physical pin.
+
+## Talk to firmware
+
+Press F2 to swap the schematic and the 80 by 24 terminal. A normal run
+shows recorded UART0 output. **Connect** (F3 in the terminal) restarts
+the firmware without the lesson's canned input or a time limit. Press
+F2 again to follow the live circuit. F3 disconnects in terminal view.
+Use Enter for CR, Shift+Enter for LF, the arrow keys to navigate, and
+Ctrl+Shift+V to paste up to 2 KiB. Only transmitted firmware bytes are
+displayed. A program that does not echo will not display keystrokes.
+
+```sh
+make -C examples
+bin/protosim-circuit examples/uart_echo/uart_echo.circuit.json examples/uart_echo/uart_echo.elf --live
+```
+
+With the AVR echo firmware, press a key to get Ready, then type a word.
+`--terminal` shows the recorded display instead. The built-in terminal
+implements UTF-8, cursor motion, erasing, scrolling regions and 16 ANSI
+colors. It ignores control strings such as OSC. It has no network client,
+terminal subprocess or file transfer support. Use `--uart0-out` on the
+worker for a complete raw transcript. Hardware and two-pin serial both
+use the simulator's receive pacing. The two-pin port is half duplex.
+
 ## Local worker protocol
 
 The editor passes the firmware path as a process argument and sends one
-compact JSON document on stdin with `--circuit - --circuit-trace -`.
+compact JSON document on stdin with `--circuit - --circuit-trace - --circuit-flow`.
 Only stdout lines starting with `@` belong to this protocol. Remove the
 prefix to read a trace header or sample. After 128 samples the worker
 sends `{"$sync":"0.1"}` and waits for one newline-terminated reply.
@@ -225,5 +276,9 @@ An empty object continues. `{"switch":"SW1","value":true}` closes SW1
 for the next batch. Send false to open it. Stalling at a barrier leaves
 the MCU clock still. No network service runs and the desktop never sends
 per-instruction events. Saved circuit files are independent of this
-transport. A future alternative solver can use the same named nets and
+transport. In `--circuit-console` mode the sync object also reports the
+remaining input queue space in `room`. Send `{"rx":[65,13]}` to enqueue
+two bytes. Limit each reply to 48 bytes and never exceed the advertised
+space. One reply can carry either a switch change or bytes.
+A future alternative solver can use the same named nets and
 cycle boundaries.

@@ -21,6 +21,7 @@ on:
       - examples/circuits/**
       - scripts/circuit-deps.py
       - tests/test_circuit.py
+      - tests/test_circuit_flow.py
       - tests/test_circuit_gui.*
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
@@ -60,7 +61,7 @@ jobs:
           export PATH="$RUNNER_TEMP/$arm/bin:$PATH"
           echo "$RUNNER_TEMP/$arm/bin" >> "$GITHUB_PATH"
           arm-none-eabi-gcc --version
-          make -C examples/demo
+          make -C examples
           mkdir -p build/circuit
           avr-gcc -mmcu=atmega328p -Os examples/circuits/feedback.c -o build/circuit/feedback.elf
           avr-gcc -mmcu=atmega328p -Os examples/circuits/bus.c -o build/circuit/bus.elf
@@ -83,6 +84,7 @@ jobs:
           done
           make -j4 CIRCUIT=1
           python3 tests/test_circuit.py
+          python3 tests/test_circuit_flow.py
           python3 tests/bench_circuit.py --repeat 3
       - name: Record Protoduino UART and bus model controls on Linux
         run: |
@@ -100,6 +102,7 @@ jobs:
           overwrite: true
           path: |
             examples/demo/demo.elf
+            examples/uart_echo/uart_echo.elf
             build/circuit/feedback.elf
             build/circuit/bus.elf
             examples/rp2/out/rp2040/*.elf
@@ -210,7 +213,8 @@ jobs:
         shell: cmd
         run: |
           mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 CIRCUIT=1 || exit /b 1
-          python -B tests\test_circuit.py
+          python -B tests\test_circuit.py || exit /b 1
+          python -B tests\test_circuit_flow.py
       - name: Verify native desktop events and simulation traces
         shell: cmd
         run: |
@@ -268,3 +272,4 @@ jobs:
           make -C libraries/simavr/simavr -j4 HOMEBREW_PREFIX= C_LIBELF=-DHAVE_LIBELF=1 LD_LIBELF=-lelf
           make -j4 GUI=1 test-circuit-gui
           python3 tests/test_circuit.py
+          python3 tests/test_circuit_flow.py

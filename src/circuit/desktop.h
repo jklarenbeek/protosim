@@ -1,6 +1,7 @@
 #ifndef PROTOSIM_DESKTOP_H
 #define PROTOSIM_DESKTOP_H
 #include "circuit.h"
+#include "terminal.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <math.h>
@@ -12,7 +13,9 @@
 #define CS_UNDO 16
 typedef struct {
   uint64_t cycle;
+  int tx;
   double v[CS_NETS];
+  float amps[CS_PARTS];
 } point;
 typedef struct {
   SDL_Process *process;
@@ -23,7 +26,11 @@ typedef struct {
   bool switches[CS_PARTS];
   point *points;
   int start, count;
-  unsigned hz;
+  unsigned hz, room;
+  int last_tx;
+  uint8_t keys[2048];
+  size_t pending;
+  terminal tty;
   FILE *capture;
 } session;
 
@@ -38,14 +45,22 @@ typedef struct {
   char *undo[CS_UNDO];
   int undo_count, selected, add_kind, wire, side, probes[2];
   bool dirty, confirm, dragging, panning, needs_frame, quit, logic;
+  bool console, live, replay, freeze, hide_flow, electrons;
+  uint64_t frame_time;
+  double phase[CS_PARTS][6], elapsed, speed, frame;
   double pan_x, pan_y, zoom, drag_x, drag_y, cursor;
 } desktop;
 
 static inline bool pair(cs_kind kind) { return kind == SWITCH || kind >= RESISTOR; }
-static inline bool valued(cs_kind kind) { return pair(kind) || kind == SOURCE; }
+static inline bool valued(cs_kind kind) {
+  return pair(kind) || kind == SOURCE || kind == CLOCK_SOURCE || kind == TX_BIT;
+}
 static inline point *at(session *s, int i) { return &s->points[(s->start + i) % CS_SAMPLES]; }
 void session_start(desktop *app);
+bool session_keys(desktop *app, const char *text, size_t count);
+void view_animate(desktop *app, uint64_t now);
 void session_stop(desktop *app);
+void session_disconnect(desktop *app);
 void session_poll(desktop *app);
 bool edit_set(desktop *app, field target, const char *text);
 bool edit_move(desktop *app, int x, int y);

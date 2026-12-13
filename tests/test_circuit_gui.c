@@ -24,7 +24,24 @@ static void pump(desktop *a, bool pause) {
   assert(!a->run.failed);
 }
 
+static void test_terminal(void) {
+  terminal t;
+  term_init(&t);
+  const char *test = "\033[2J\033[3;4H\033[1;32mA\xc2\xb0\xe6\xb8\xa9"
+                     "\033[0m\033]0;ignored\007Z\033[?25l";
+  for (; *test; ++test)
+    term_feed(&t, (uint8_t)*test);
+  assert(t.grid[2][3].cp == 'A' && t.grid[2][3].fg == 10);
+  assert(t.grid[2][4].cp == 0xb0 && t.grid[2][5].cp == 0x6e29);
+  assert(t.grid[2][7].cp == 'Z' && t.grid[2][7].fg == 7 && t.hide);
+  test = "\033[999;999H!\r\n\xff";
+  for (; *test; ++test)
+    term_feed(&t, (uint8_t)*test);
+  assert(t.grid[22][79].cp == '!' && t.grid[23][0].cp == 0xfffd);
+}
+
 int main(void) {
+  test_terminal();
   assert(SDL_Init(SDL_INIT_VIDEO));
   desktop a = {.path = "build/circuit/editor-test.json",
                .selected = -1,
@@ -44,7 +61,7 @@ int main(void) {
   assert(a.window);
   view_init();
   assert(view_frame(&a, NULL));
-  click(&a, 55, 247); /* LED in the palette */
+  click(&a, 55, 229); /* LED in the palette */
   click(&a, 778, 424);
   assert(a.board.count == 5 && a.selected == 4 && a.board.parts[4].kind == LED);
   click(&a, 339, 340); /* D2 on key */
@@ -71,6 +88,17 @@ int main(void) {
   assert(at(&a.run, 128)->v[2] == 0);
   click(&a, 80, 560);
   assert(a.logic && view_frame(&a, NULL));
+  assert(a.replay);
+  double cursor = a.cursor;
+  view_animate(&a, a.frame_time + 50);
+  assert(a.cursor > cursor);
+  click(&a, 1022, 27);
+  cursor = a.cursor;
+  view_animate(&a, a.frame_time + 50);
+  assert(a.freeze && a.cursor == cursor);
+  assert(!a.electrons);
+  click(&a, 1100, 492);
+  assert(a.electrons);
   session_stop(&a);
   /* The editor owns the layout and component fields. Edits must not erase
      a host's annotations or controller devices outside the palette. */
@@ -87,6 +115,27 @@ int main(void) {
   assert(a.board.device_count == 1 && a.board.devices[0].mask == 15);
   yyjson_val *meta = yyjson_obj_get(yyjson_doc_get_root(a.board.doc), "extensions");
   assert(yyjson_get_uint(yyjson_obj_get(yyjson_obj_get(meta, "host"), "revision")) == 17);
+  /* Type through SDL, wait for the real AVR to reply on its simulated
+     UART, then disconnect an unbounded worker at a batch boundary. */
+  a.firmware = "examples/uart_echo/uart_echo.elf";
+  click(&a, 800, 26);
+  assert(a.console);
+  click(&a, 1150, 93);
+  assert(a.live && a.run.process);
+  SDL_Event e = {0};
+  e.type = SDL_EVENT_TEXT_INPUT;
+  e.text.text = "!Hi";
+  view_event(&a, &e);
+  uint64_t deadline = SDL_GetTicks() + 12000;
+  while (a.run.tty.bytes < 9 && a.run.process && SDL_GetTicks() < deadline) {
+    session_poll(&a);
+    SDL_Delay(1);
+  }
+  assert(a.run.tty.grid[0][0].cp == 'R' && a.run.tty.grid[1][0].cp == 'H' && a.run.tty.grid[1][1].cp == 'i');
+  assert(view_frame(&a, NULL));
+  click(&a, 1150, 93);
+  assert(!a.run.process && !a.live);
+  printf("PASS UTF-8 terminal, live AVR keys, animated replay and pause\n");
   cs_free(&a.board);
   for (int i = 0; i < a.undo_count; i++)
     free(a.undo[i]);
