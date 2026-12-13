@@ -3,14 +3,14 @@ export const protoduino = 'https://github.com/jklarenbeek/protoduino';
 export const targets = {
   avr: { name: 'AVR', chip: 'ATmega328P', clock: '16 MHz', engine: 'simavr', file: '.elf / .hex', pin: 'PB5', note: 'ATmega & ATtiny · native on Linux, macOS and Windows' },
   rp2040: { name: 'RP2040', chip: 'RP2040', clock: '125 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'GP25', note: 'Arm Cortex-M0+ · two cores · Linux, macOS and Windows' },
-  rp2350: { name: 'RP2350', chip: 'RP2350', clock: '150 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'UART', note: 'Experimental Arm support · startup and UART · Linux, macOS and Windows' },
+  rp2350: { name: 'RP2350', chip: 'RP2350', clock: '150 MHz', engine: 'Bramble', file: '.elf / .uf2', pin: 'UART', note: 'Experimental Arm support · two cores · Linux, macOS and Windows' },
 };
 export const recipes = {
   profile: { label: 'Profile & cover', targets: ['avr'], description: 'Find hot functions, follow calls and inspect executed flash words. Use an ELF with symbols; the reports have documented limits around interrupts, resets and large flash.', flags: ['--profile', '--callgraph', '--coverage', '--profile-out report.txt'] },
   debug: { label: 'Inspect a function', targets: ['avr'], description: 'Log each visit to main and dump the AVR registers. The -b flag is an observation point; use -d with avr-gdb for interactive stopping and stepping.', flags: ['-b main', '--dump-regs'] },
   serial: { label: 'Capture serial', targets: ['avr', 'rp2040', 'rp2350'], description: 'Send a literal string to UART0 and save the firmware’s response. Configure your firmware to receive it; input is text, not a binary transfer.', flags: ['--uart0-in "hello"', '--uart0-out uart.txt'] },
   pins: { label: 'Watch a pin', targets: ['avr', 'rp2040'], description: 'Observe an output pin and its duty cycle over simulated time. Warp skips idle time. On RP2040, these observations cover SIO outputs; PWM and PIO do not reach the pins.', flags: [] },
-  multicore: { label: 'Explore two cores', targets: ['rp2040'], description: 'Give core 0 three steps for each step on core 1. Repeat with other ratios to explore interleavings. Deterministic stepping does not test simultaneous hardware races.', flags: ['--core-skew 3:1', '--warp', '--run-ms 1000', '--uart0-out uart.txt'] },
+  multicore: { label: 'Explore two cores', targets: ['rp2040', 'rp2350'], description: 'Give core 0 three steps for each step on core 1. Repeat with other ratios to explore interleavings. Simultaneous execution still needs a board test.', flags: ['--core-skew 3:1', '--warp', '--run-ms 1000', '--uart0-out uart.txt'] },
 };
 export const availableRecipes = target => Object.entries(recipes).filter(([, recipe]) => recipe.targets.includes(target));
 export function selectTarget(state, target) {
@@ -25,8 +25,8 @@ export function commandFor(target, recipe) {
   return [`bin/protosim firmware.elf --target ${target}`, ...flags, '--max-steps 1000000'].join(' \\\n  ');
 }
 export const setups = {
-  linux: { label: 'Linux', shell: 'BASH', note: 'Requires GCC, make, Git, libelf and zlib development headers. Add avr-gcc / avr-libc to compile AVR firmware. The onboarding guide covers Ubuntu and Fedora.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'onboarding.html' },
-  macos: { label: 'macOS', shell: 'SHELL', note: 'Install the C build tools, make, Git, libelf and AVR toolchain first. Bramble is included when its submodule is present; see the guide for the source build.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'guide.html' },
+  linux: { label: 'Linux', shell: 'BASH', note: 'Requires GCC, make, Git, Python 3 and the libelf and zlib development headers. Add avr-gcc and avr-libc to compile AVR firmware. The onboarding guide covers Ubuntu and Fedora.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'onboarding.html' },
+  macos: { label: 'macOS', shell: 'SHELL', note: 'Install the C build tools, make, Git, Python 3, libelf and the AVR toolchain. The build includes Bramble when its submodule is present.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'guide.html' },
   windows: { label: 'Windows', shell: 'POWERSHELL', note: 'Install Git and the MSYS2 UCRT64 tools in the Windows guide. Add the UCRT64 bin directory to PATH. The combined AVR and RP2 build has been tested under Wine.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble\n.\\scripts\\build-simavr-win.bat\nmingw32-make BRAMBLE=1\n.\\bin\\protosim.exe --help', guide: 'windows.html' },
 };
 export const initialState = { target: 'avr', recipe: 'profile', os: 'linux', example: 'profile', query: '', category: 'All', menu: false, paused: false, copied: '' };
@@ -41,7 +41,7 @@ export const flags = [
   ['--max-steps', 'n', 'Execution', 'Shared', 'Bound the run by loop steps. Give unattended runs a finite budget.'],
   ['--run-ms', 'ms', 'Execution', 'Shared', 'Stop after the requested simulated time.'],
   ['--warp', '', 'Execution', 'Shared', 'Skip idle simulated time; also removes simavr’s polled-UART host sleep.'],
-  ['--core-skew', 'n:m', 'Execution', 'RP', 'Give the two cores different shares of steps. Multicore behavior is exercised on RP2040.'],
+  ['--core-skew', 'n:m', 'Execution', 'RP', 'Give core 0 and core 1 different numbers of steps per turn on RP2040 or RP2350.'],
   ['-v', '', 'Execution', 'AVR', 'Show verbose simavr peripheral output.'],
   ['-b', 'symbol | 0xaddr', 'Debugging', 'AVR', 'Log each visit to a named function or address. Repeatable; supports wildcard symbol matching.'],
   ['-w', 'addr:size:name', 'Debugging', 'AVR', 'Read an SRAM watch at each observation point. Sizes: 1, 2 or 4 bytes.'],

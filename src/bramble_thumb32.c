@@ -1,12 +1,98 @@
-/* Keep the pinned source intact and reuse its private transfer routine.
+/* Keep the pinned source intact and reuse its private transfer routines.
    Dispatch here, inside cpu_step(), so interrupt entry, IT, instruction
    counting and timing all follow the normal Thumb-2 path. */
 #include "thumb32.h"
+#include "bramble_exclusive.h"
 #define thumb32_step bramble_thumb32_step
 #include "thumb32.c"
 #undef thumb32_step
 
+void sim_exclusive_clear(int core) {
+  exclusive_monitor[core].valid = 0;
+}
+
+/* Protosim steps one core at a time. Completing a store and revoking
+   conflicting reservations happen together before the next instruction.
+   Even a store of the original value breaks a reservation. */
+void sim_exclusive_write(uint32_t addr, unsigned width) {
+  for (int c = 0; c < NUM_CORES; ++c) {
+    if (exclusive_monitor[c].valid && exclusive_monitor[c].addr - addr < width)
+      sim_exclusive_clear(c);
+  }
+}
+
+/* The SDK uses LDAEXB/STREXB/STLB for its RP2350 spinlocks. Bramble's
+   byte handler forces some loads to zero and always reports success.
+   Match the complete byte encodings, including high status registers. */
+static int byte_transfer(uint16_t upper, uint16_t lower) {
+  unsigned rn = upper & 15u, rt = lower >> 12, op = lower & 0xfffu;
+  if (rn == 15 || rt == 13 || rt == 15) return 0;
+  uint32_t addr = cpu.r[rn];
+  exclusive_monitor_t *monitor = &exclusive_monitor[get_active_core()];
+  if (upper & 0x10u) {
+    if (op != 0xf4f && op != 0xfcf && op != 0xf8f) return 0;
+    cpu.r[rt] = mem_read8(addr);
+    if (op != 0xf8f) { /* LDREXB / LDAEXB reserve, LDAB only reads */
+      monitor->addr = sim_sram_address(addr);
+      monitor->valid = 1;
+    }
+  } else if (op == 0xf8f) { /* STLB */
+    mem_write8(addr, (uint8_t)cpu.r[rt]);
+  } else {
+    unsigned rd = lower & 15u;
+    if ((op & 0xff0u) != 0xf40 && (op & 0xff0u) != 0xfc0) return 0;
+    if (rd == 13 || rd == 15 || rd == rn || rd == rt) return 0;
+    /* STREXB and STLEXB consume the local reservation on either result.
+       Only a successful store reaches the bus and affects other cores. */
+    int success = monitor->valid && monitor->addr == sim_sram_address(addr);
+    monitor->valid = 0;
+    if (success) mem_write8(addr, (uint8_t)cpu.r[rt]);
+    cpu.r[rd] = success ? 0 : 1;
+  }
+  return 1;
+}
+
+/* The SDK alarm handler saves D8, then loads a 64-bit literal. S0..S31
+   and D0..D15 share storage. imm8 counts 32-bit words for both forms. */
+static int vfp_transfer(uint32_t pc, uint16_t upper, uint16_t lower) {
+  if ((lower & 0x0e00u) != 0x0a00u) return 0; /* CP10 or CP11 */
+  if ((upper & 0xff3fu) == 0xed1fu) { /* VLDR literal, either sign */
+    cpu.r[15] = (pc + 4) & ~3u;
+    thumb32_vfp_exec(pc, upper, lower);
+  } else {
+    unsigned op = upper & 0xffbfu; /* ignore D */
+    if (op != 0xed2d && op != 0xecbd) return 0; /* VPUSH / VPOP */
+    unsigned d = (upper >> 6) & 1u, vd = lower >> 12;
+    unsigned dbl = lower & 0x100u;
+    unsigned first = dbl ? 2 * (16 * d + vd) : 2 * vd + d;
+    unsigned words = lower & 0xffu;
+    if (!words || first + words > 32 || (dbl && (words & 1u))) return 0;
+    int pop = op == 0xecbd;
+    uint32_t base = pop ? cpu.r[13] : cpu.r[13] - 4 * words;
+    for (unsigned i = 0; i < words; i++) {
+      if (pop) vfp_regs.s[first + i] = mem_read32(base + 4 * i);
+      else mem_write32(base + 4 * i, vfp_regs.s[first + i]);
+    }
+    cpu.r[13] = pop ? base + 4 * words : base;
+  }
+  cpu.r[15] = pc + 4;
+  pc_updated = 1;
+  return 1;
+}
+
 int thumb32_step(uint32_t pc, uint16_t upper, uint16_t lower) {
+  if (membus_rp2350_mode && (upper & 0xfe00u) == 0xec00u && vfp_transfer(pc, upper, lower))
+    return 1;
+
+  if (membus_rp2350_mode && upper == 0xf3bf && lower == 0x8f2f)
+    sim_exclusive_clear(get_active_core()); /* CLREX, advance as a barrier below */
+
+  if (membus_rp2350_mode && (upper & 0xffe0u) == 0xe8c0u && byte_transfer(upper, lower)) {
+    cpu.r[15] = pc + 4;
+    pc_updated = 1;
+    return 1;
+  }
+
   /* LDRD/STRD T1: 1110 100P U1WL Rn. P or W must be set, leaving
      exclusive, acquire/release and table branch encodings to Bramble.
      Its register-list heuristic mistakes STRD Rt,Rt for STM, and its

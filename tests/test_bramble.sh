@@ -133,6 +133,37 @@ if [ -f "$R/uart_echo.elf" ]; then
     tail -5 "$TMP/pairs.log"
     cat "$TMP/pairs.uart"
   fi
+  run startup "$R/sdk_startup.elf" --warp --run-ms 25
+  printf 'UART 115200 baud test\r\nUART 115200 baud test\r\nsdk startup ok\r\n' > "$TMP/startup.expected"
+  if [ "$(cat "$TMP/startup.rc")" = 0 ] && [ "$(count startup '[RST]')" = 1 ] &&
+     cmp -s "$TMP/startup.expected" "$TMP/startup.uart"; then
+    pass "Pico 2 SDK clocks, UART timing, RAM vectors and alarm delivery across a watchdog reset"
+  else
+    fail "RP2350 SDK startup"
+    tail -8 "$TMP/startup.log"
+    cat "$TMP/startup.uart"
+  fi
+  run high "$R/high_irq.elf" --warp --run-ms 25
+  printf '%s%s%s\r\nhigh IRQ ok\r\n' '0123456789abcdef0123456789abcdef' \
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345' 'abcdefghijklmnopqrstuvwxyz6789' > "$TMP/high.expected"
+  if [ "$(cat "$TMP/high.rc")" = 0 ] && cmp -s "$TMP/high.expected" "$TMP/high.uart"; then
+    pass "Pico 2 high IRQ masking, nesting, priority, return and 96-byte UART burst"
+  else
+    fail "RP2350 high IRQ delivery"
+    tail -8 "$TMP/high.log"
+    cat "$TMP/high.uart"
+  fi
+  printf 'exclusive byte ok\r\n' > "$TMP/lock.expected"
+  for skew in 1:1 1:13 13:1; do
+    run lock "$R/exclusive_byte.elf" --warp --core-skew "$skew" --run-ms 10
+    if [ "$(cat "$TMP/lock.rc")" = 0 ] && cmp -s "$TMP/lock.expected" "$TMP/lock.uart"; then
+      pass "RP2350 byte reservations, competing stores and core reset ($skew)"
+    else
+      fail "RP2350 byte exclusives ($skew)"
+      tail -8 "$TMP/lock.log"
+      cat "$TMP/lock.uart"
+    fi
+  done
 fi
 
 printf '\n%d passed, %d failed\n' $PASS $FAIL

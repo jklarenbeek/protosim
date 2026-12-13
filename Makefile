@@ -6,6 +6,7 @@ CFLAGS = -Wall -O2 -I./include -I./libraries/simavr/simavr/sim -I./libraries/sim
 COMMON_SRCS = src/backend_avr.c src/stk500_uploader.c src/debug.c src/profiling.c src/ihex_loader.c src/reset.c src/stimulus.c src/uart_replay.c
 
 ifeq ($(OS),Windows_NT)
+    PYTHON ?= python
     SRCS = src/protosim.c src/uart_com.c $(COMMON_SRCS)
     # Windows build: inject win32_compat.h into every compile unit (-include)
     # and link against libsimavr.a built by build-simavr-win.bat
@@ -20,6 +21,7 @@ ifeq ($(OS),Windows_NT)
               -lelf
     TARGET = bin/protosim.exe
 else
+    PYTHON ?= python3
     SRCS = src/protosim.c src/uart_pty.c $(COMMON_SRCS)
     LDFLAGS = ./libraries/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a -lpthread -lelf
     TARGET = bin/protosim
@@ -47,7 +49,7 @@ ifeq ($(BRAMBLE),1)
     BRAMBLE_INC = -I$(BRAMBLE_DIR)/include -I$(BRAMBLE_DIR)/include/rp2350_rv -I$(BRAMBLE_DIR)/include/rp2350_arm
     BRAMBLE_CFLAGS = -O2 -std=gnu99 $(BRAMBLE_INC)
     CFLAGS += -DPROTOSIM_BRAMBLE
-    SRCS += src/backend_bramble.c
+    SRCS += src/backend_bramble.c src/bramble_peripherals.c
     LDFLAGS += -lm
 endif
 
@@ -80,10 +82,10 @@ endif
 src/protosim.o src/uart_replay.o: include/uart_replay.h
 
 # Keep the two sets of emulator headers separate.
-src/backend_bramble.o: src/backend_bramble.c include/sim.h include/pty_line.h
+src/backend_bramble.o: src/backend_bramble.c src/bramble_irqs.h include/sim.h include/pty_line.h
 	$(CC) -Wall -O2 -I./include $(BRAMBLE_INC) -DPROTOSIM_BRAMBLE -c $< -o $@
 
-src/bramble_win32.o: src/bramble_win32.c
+src/bramble_peripherals.o src/bramble_win32.o: src/%.o: src/%.c
 	$(CC) -Wall $(BRAMBLE_CFLAGS) -c $< -o $@
 
 ifeq ($(BRAMBLE),1)
@@ -106,17 +108,23 @@ endif
 build/bramble/uart.o: $(BRAMBLE_DIR)/src/uart.c
 	$(CC) $(BRAMBLE_CFLAGS) -Duart_write32=bramble_uart_write32_hw -Duart_read32=bramble_uart_read32_hw -c $< -o $@
 
-# a spinlock is released as on the chip, without an event (backend_bramble.c)
-build/bramble/cpu.o: $(BRAMBLE_DIR)/src/cpu.c
-	$(CC) $(BRAMBLE_CFLAGS) -Dspinlock_release=bramble_spinlock_release_hw -c $< -o $@
+# Adapt the interrupt banks and exclusive monitor in build copies only.
+# Keep the SIO spinlock redirection in backend_bramble.c.
+build/bramble/cpu.o: BRAMBLE_CFLAGS += -Dspinlock_release=bramble_spinlock_release_hw
+ADAPTED_OBJS = build/bramble/cpu.o build/bramble/instructions.o build/bramble/nvic.o build/bramble/membus.o
+$(ADAPTED_OBJS): build/bramble/%.o: $(BRAMBLE_DIR)/src/%.c scripts/prepare-bramble.py src/bramble_irqs.h src/bramble_exclusive.h
+	$(PYTHON) scripts/prepare-bramble.py $<
+	$(CC) $(BRAMBLE_CFLAGS) -I$(BRAMBLE_DIR)/src -Isrc -c $(@:.o=.c) -o $@
 
-# Keep the paired-transfer fix in the same translation unit as Bramble's decoder.
-build/bramble/thumb32.o: src/bramble_thumb32.c $(BRAMBLE_DIR)/src/thumb32.c
+# Keep the M33 transfers in the same translation unit as Bramble's decoder.
+build/bramble/thumb32.o: src/bramble_thumb32.c src/bramble_exclusive.h $(BRAMBLE_DIR)/src/thumb32.c
 	$(CC) $(BRAMBLE_CFLAGS) -I$(BRAMBLE_DIR)/src -c $< -o $@
 
-# the RP2350 TIMER0 reaches the RP2040 timer at its own offsets (backend_bramble.c)
-build/bramble/rp2350_rv/rp2350_periph.o: $(BRAMBLE_DIR)/src/rp2350_rv/rp2350_periph.c
-	$(CC) $(BRAMBLE_CFLAGS) -Dtimer_read32=rp2350_timer0_read32 -Dtimer_write32=rp2350_timer0_write32 -c $< -o $@
+# Route addresses before Bramble strips the atomic alias bits. Rebuild both
+# callers when upgrading from the old TIMER0 redirection in rp2350_periph.o.
+build/bramble/membus.o build/bramble/rp2350_rv/rp2350_periph.o: Makefile
+build/bramble/membus.o: BRAMBLE_CFLAGS += -Dclocks_read32=sim_clocks_read32 -Dclocks_write32=sim_clocks_write32 \
+    -Drp2350_periph_read32=sim_rp2350_read32 -Drp2350_periph_write32=sim_rp2350_write32
 
 build/bramble/%.o: $(BRAMBLE_DIR)/src/%.c
 	$(CC) $(BRAMBLE_CFLAGS) -c $< -o $@

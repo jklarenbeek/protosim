@@ -88,6 +88,18 @@ def main():
         check(b"thumb return 42" in uart, "RP2350 Thumb return")
         _, uart = run(pico2 / "paired_store.elf", "--exit-on-uart", "paired stores ok", "--run-ms", 100)
         check(b"paired stores ok" in uart, "RP2350 paired transfers, IT conditions and writeback")
+        log, uart = run(pico2 / "sdk_startup.elf", "--run-ms", 25)
+        check(log.count(b"[RST]") == 1 and
+              uart == b"UART 115200 baud test\r\n" * 2 + b"sdk startup ok\r\n",
+              "RP2350 SDK clocks, UART timing, RAM vectors and alarm delivery across a watchdog reset")
+        _, uart = run(pico2 / "high_irq.elf", "--run-ms", 25)
+        check(uart == (b"0123456789abcdef0123456789abcdefABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
+                       b"abcdefghijklmnopqrstuvwxyz6789\r\nhigh IRQ ok\r\n"),
+              "RP2350 high IRQ masking, nesting, priority, return and 96-byte UART burst")
+        for skew in ("1:1", "1:13", "13:1"):
+            _, uart = run(pico2 / "exclusive_byte.elf", "--core-skew", skew, "--run-ms", 10)
+            check(uart == b"exclusive byte ok\r\n",
+                  f"RP2350 byte reservations, competing stores and core reset ({skew})")
         log, uart = run(pico / "multicore.elf", "--pin-log", "GP15", "--run-ms", 50)
         check(log.count(b"[PIN] GP15=") == 5 and b"5 squared on core 1: 25" in uart,
               "multicore FIFO and GPIO")

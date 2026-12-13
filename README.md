@@ -27,6 +27,12 @@ Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github
 | **Linux / macOS** | `gcc`, `make`, `git`, `avr-gcc`, `avr-libc` |
 | **Windows 11** | MSYS2 UCRT64 — see [WINDOWS.md](WINDOWS.md) |
 
+Building the Bramble backend also requires Python 3. Set `PYTHON` for
+Make if the interpreter has a different name from `python3` on Unix or
+`python` on Windows. The [Bramble adapter](scripts/prepare-bramble.py)
+generates four C files in `build/bramble` and checks that the pinned
+source still matches. Prebuilt simulators need no Python runtime.
+
 Building AVR firmware requires `avr-gcc`. The RP2 examples use `arm-none-eabi-gcc`, CMake and the [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.x. Prebuilt firmware runs without either cross-compiler, including on Windows.
 
 ---
@@ -488,9 +494,9 @@ tests/test_bramble.sh
   A byte leaves when its frame is over, at
   the baud rate the firmware set (87 us at 115200).
 - The clock is 125 MHz on the RP2040 and 150 MHz on the RP2350 (`-f` changes it).
-- `--warp`: while every core sleeps (WFI, WFE), time jumps to the next alarm,
-  SysTick or stimulus. `sleep_ms(500)` costs no host time; without it a
-  sleeping RP2040 runs about ten times slower than real time.
+- On RP2040, `--warp` can skip to the next alarm, SysTick or stimulus
+  when both cores sleep. RP2350 still steps through sleep one cycle
+  at a time, so large `--core-skew` ratios can take longer.
 - Both cores: core 1 starts with `multicore_launch_core1()` and is stepped in
   turn with core 0, the same way every run. `--core-skew <n>:<m>` lets core 0
   take n steps, then core 1 m, so that what crosses between the cores is
@@ -510,12 +516,36 @@ The [paired-transfer test](examples/rp2/paired_store/paired_store.c) covers
 large offsets and storing the same register twice with `STRD`, as GCC
 does when clearing two adjacent fields.
 
-**The RP2350 is experimental.** Polled UART, UTF-8 scans and Protoduino
-pipe transfers pass on Linux and Windows under Wine. The RP2350 shell
-reaches its prompt but does not yet answer `ps`. See [orders 08b and
-08c](documents/optimization-campaign.md#rp2350-shell-follow-up)
-for SDK initialization and interrupt delivery. Timer alarms, GPIO outputs
-and core 1 remain open (BR16). The RISC-V cores are unsupported. PWM and
+The [Pico 2 startup test](examples/rp2/sdk_startup/sdk_startup.c) checks
+SDK 2.2 clocks, UART0 timing at 115200 baud, RAM vectors, TIMER0 and
+`sleep_ms()` before and after a watchdog reset. UART timing assumes the
+SDK's default peripheral clock of 150 MHz on RP2350 and 125 MHz on RP2040.
+
+The [high IRQ test](examples/rp2/high_irq/high_irq.c) checks UART0 IRQ 33
+in isolation, with interrupts masked, and alongside a timer IRQ. It
+also checks IRQ 51, nesting and a 96-byte transmission that requires
+multiple FIFO refills. On Linux and Windows under Wine the Protoduino
+dashboard now reaches `mcurses ready` with the same 1,219 bytes on
+RP2350 and RP2040. See the [replay and measurements](documents/optimization-campaign.md#rp2350-shell-follow-up).
+
+The [byte lock test](examples/rp2/exclusive_byte/exclusive_byte.c) starts
+both cores on Pico 2. When they reserve the same byte, only the first
+store succeeds. The losing core must retry after a fresh load. Run the
+test after building the RP2 examples. Look for `exclusive byte ok` in
+`locks.txt`.
+
+```sh
+bin/protosim examples/rp2/out/rp2350/exclusive_byte.elf --core-skew 1:13 --run-ms 10 --uart0-out locks.txt
+```
+
+The [reservation model](documents/optimization-campaign.md#08f-rp2350-exclusive-byte-stores)
+covers SDK byte locks in shared SRAM. The simulator alternates cores
+deterministically. Simultaneous execution still needs hardware testing.
+
+**The RP2350 is experimental.** [Halfword multiply](documents/optimization-campaign.md#08d-rp2350-halfword-multiply)
+and [layout traversal](documents/optimization-campaign.md#08e-rp2350-layout-traversal)
+remain open, as do GPIO outputs (BR16).
+The RISC-V cores are unsupported. PWM and
 PIO outputs do not reach the pins in Bramble, so `--pin-log` and
 `--pin-duty` see only pins driven by SIO (BR06).
 

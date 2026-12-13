@@ -26,6 +26,7 @@
 #include "uart.h"
 #include "adc.h"
 #include "nvic.h"
+#include "bramble_irqs.h"
 #include "clocks.h"
 #include "rom.h"
 #include "spi.h"
@@ -51,6 +52,7 @@ static const char *chip = NULL; /* rp2040 | rp2350; NULL: by the file */
 static int skew[2] = {1, 1};    /* steps of core 0 and of core 1 in turn */
 static uint32_t mhz = 0;        /* 0: 125 on the RP2040, 150 on the RP2350 */
 static int is_m33 = 0;
+uint8_t sim_basepri[NUM_CORES];
 static int headless = 1;
 
 static int bramble_probe(const char *path) {
@@ -279,11 +281,12 @@ static int pty_uart = -1;
 void bramble_uart_write32_hw(int uart_num, uint32_t offset, uint32_t val);
 uint32_t bramble_uart_read32_hw(int uart_num, uint32_t offset);
 
-/* a bit time at the programmed baud rate: the divisor is IBRD + FBRD/64 of
-   clk_peri/16 (125 MHz) */
+/* Use the SDK's default clk_peri for each chip. -f changes the number
+   of simulated core cycles per second, independently of the UART. */
 static sim_cycles_t uart_bit_cycles(const uart_state_t *u) {
   uint32_t div64 = (u->ibrd << 6) | (u->fbrd & 0x3F);
-  return div64 ? (sim_cycles_t)div64 * 16 / 64 * bramble_hz() / 125000000u : 13020;
+  uint32_t peri_hz = is_m33 ? 150000000u : 125000000u;
+  return div64 ? (sim_cycles_t)div64 * 16 / 64 * bramble_hz() / peri_hz : 13020;
 }
 
 /* The transmit FIFO of a PL011, 32 bytes, sent one frame (10 bits) after
@@ -381,27 +384,6 @@ void spinlock_release(uint32_t lock_num) {
   if (lock_num < SPINLOCK_SIZE) spinlocks[lock_num] = 0;
 }
 
-/* The TIMER0 of an RP2350 has LOCKED and SOURCE at 0x34 and 0x38, so its
-   INTR, INTE, INTF and INTS sit 8 bytes above those of the RP2040. Bramble
-   hands the RP2350 offsets to its RP2040 timer unchanged: the alarm
-   interrupt was never enabled, and sleep_ms() slept for good (BR15). */
-static uint32_t timer0_offset(uint32_t addr) {
-  uint32_t off = addr - TIMER_BASE;
-  if (off >= 0x3C && off <= 0x48) return addr - 8;
-  if (off == 0x34 || off == 0x38) return 0; /* LOCKED, SOURCE: not modelled */
-  return addr;
-}
-
-uint32_t rp2350_timer0_read32(uint32_t addr) {
-  uint32_t a = timer0_offset(addr);
-  return a ? timer_read32(a) : 0;
-}
-
-void rp2350_timer0_write32(uint32_t addr, uint32_t val) {
-  uint32_t a = timer0_offset(addr);
-  if (a) timer_write32(a, val);
-}
-
 static int bramble_uart_send(int uart, uint8_t byte) {
   if (uart < 0 || uart > 1) return 1;
   uart_state_t *u = &uart_state[uart];
@@ -471,6 +453,24 @@ static void poll_pty(void) {
    not make before multicore_launch_core1(): core 1 never started (BR8). */
 static void core1_in_bootrom(void) { sio_set_core1_reset(0); }
 
+static void reset_m33(void) {
+  m33_init_overlay();
+  rom_patch_rp2350_arm();
+  /* The pinned ROM's Thumb lookup at 0x700 loads the table pointer
+     from 0x720. Prepend SR in the gap before its first entry. The SDK
+     looks up ROM_FUNC_BOOTROM_STATE_RESET twice at startup. Bramble has no
+     corresponding state, so this void function simply returns (BX LR). */
+  if (rom_read32(0x720) != 0x740) {
+    fprintf(stderr, "Unexpected RP2350 boot ROM lookup table\n");
+    exit(1);
+  }
+  static const uint8_t sr[] = { 'S', 'R', 0, 0, 0x31, 0x07, 0, 0 };
+  rom_image[0x730] = 0x70;
+  rom_image[0x731] = 0x47;
+  memcpy(rom_image + 0x738, sr, sizeof(sr));
+  rom_image[0x720] = 0x38;
+}
+
 /* what Bramble's main() does before the first instruction; after a
    watchdog reset the watchdog keeps its reason and scratch registers, which
    clocks_init() clears (BR10): clocks_reset() keeps them */
@@ -478,6 +478,7 @@ static void reset_runtime_peripherals(int soft) {
   gpio_init();
   timer_init();
   nvic_init();
+  memset(sim_basepri, 0, sizeof(sim_basepri));
   rom_init();
   uart_init();
   spi_init();
@@ -522,9 +523,9 @@ static void bramble_start(const char *path) {
   core1_in_bootrom();
 
   if (is_m33) {
-    m33_init_overlay();
     membus_rp2350_mode = 1;
-    rom_patch_rp2350_arm();
+    clocks_reset(); /* RP2350 reset mask, PLL power and 16.16 dividers */
+    reset_m33();
     static uint8_t m33_sram[520 * 1024];
     memset(m33_sram, 0, sizeof(m33_sram));
     rp2350_sram_ptr = m33_sram;
@@ -817,6 +818,10 @@ static void reboot(void) {
   watchdog_reboot_pending = 0;
   clocks_state.wdog_ctrl &= ~(1u << 31);
   reset_runtime_peripherals(1);
+  if (is_m33) {
+    memset(it_cores, 0, sizeof(it_cores));
+    reset_m33();
+  }
   memset(tx_fifo, 0, sizeof(tx_fifo)); /* the UARTs are reset too */
   dual_core_init();
   cpu_reset_core(CORE0);
