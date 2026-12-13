@@ -162,6 +162,10 @@ renders the schematic and scope. No graphical dependencies are needed for
 The Linux release packages include the headless worker and the schema.
 Build the desktop executable from source. On Windows follow the
 [MSYS2 instructions](../WINDOWS.md#optional-circuit-editor).
+On Linux with only the SDL3 runtime installed, place compatible SDL3
+headers in `build/circuit/SDL3/` so `SDL.h` is directly inside it.
+If pkg-config cannot find SDL3, Make will use those headers and link
+`libSDL3.so.0`. Cairo development files are still required.
 
 ```sh
 make -j4 GUI=1

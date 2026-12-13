@@ -72,6 +72,21 @@ int main(void) {
   click(&a, 80, 560);
   assert(a.logic && view_frame(&a, NULL));
   session_stop(&a);
+  /* The editor owns the layout and component fields. Edits must not erase
+     a host's annotations or controller devices outside the palette. */
+  const char *json = "{\"$circuit\":\"0.1\",\"vcc\":5,\"components\":{},"
+                     "\"devices\":{\"peer\":{\"kind\":\"spi-loopback\",\"port\":0,\"xor\":15}},"
+                     "\"extensions\":{\"host\":{\"revision\":17}}}";
+  assert(cs_parse(&a.board, json, strlen(json), a.status));
+  a.selected = -1;
+  assert(edit_new(&a, CAPACITOR, 2, 4));
+  assert(edit_set(&a, FIELD_VALUE, "220e-9"));
+  edit_save(&a);
+  assert(!a.dirty && cs_load(&a.board, a.path, a.status));
+  assert(a.board.count == 1 && a.board.parts[0].value == 220e-9);
+  assert(a.board.device_count == 1 && a.board.devices[0].mask == 15);
+  yyjson_val *meta = yyjson_obj_get(yyjson_doc_get_root(a.board.doc), "extensions");
+  assert(yyjson_get_uint(yyjson_obj_get(yyjson_obj_get(meta, "host"), "revision")) == 17);
   cs_free(&a.board);
   for (int i = 0; i < a.undo_count; i++)
     free(a.undo[i]);

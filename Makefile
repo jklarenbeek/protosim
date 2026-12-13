@@ -91,6 +91,14 @@ ifeq ($(GUI),1)
 ifneq ($(CIRCUIT),1)
     $(error GUI=1 requires CIRCUIT=1)
 endif
+# Linux SDK fallback for hosts with an SDL3 runtime and unpacked headers.
+# Use the normal pkg-config package wherever it is available.
+ifneq ($(OS),Windows_NT)
+ifeq ($(shell test -f build/circuit/SDL3/SDL.h && ! pkg-config --exists sdl3 && uname -s),Linux)
+GUI_CFLAGS ?= $(shell pkg-config --cflags cairo)
+GUI_LIBS ?= -l:libSDL3.so.0 $(shell pkg-config --libs cairo)
+endif
+endif
 GUI_CFLAGS ?= $(shell pkg-config --cflags sdl3 cairo)
 GUI_LIBS ?= $(shell pkg-config --libs sdl3 cairo)
 GUI_COMPILE = $(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit $(JSON_CFLAGS) $(GUI_CFLAGS)

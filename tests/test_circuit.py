@@ -127,6 +127,11 @@ class Circuit(unittest.TestCase):
                 del data["devices"][device]
                 run(elf,"--circuit",self.write(data),"--run-ms",5,"--uart0-out",capture,"--exit-on-uart","USI","--warp",ok=False)
                 self.assertEqual(capture.read_bytes(),expected)
+        # An MCU reset leaves the external memory powered. On the second
+        # boot the probe sees 0x5a instead of the initial 0x22 at offset 1.
+        run("build/circuit/bus.elf","--circuit",source,"--run-ms",10,"--warp",
+            "--reset-at","5:pin","--uart0-out",capture)
+        self.assertEqual(capture.read_bytes(),b"USIUS")
         data=json.loads(source.read_bytes())
         self.assertIn(b"terminal: device unavailable",
                       run("build/circuit/bus.elf","-m","attiny85","--circuit",source,
