@@ -74,7 +74,9 @@ hydrates navigation and the searchable catalog. Search indexes Markdown body
 text as well as titles, paths and summaries; its URL preserves the query and
 filters. The report is indexed by title/summary. Relative Markdown and directory
 README links stay in the reader, including links across the two repositories;
-code links point to GitHub. Images are copied locally when present. Each article
+code links point to GitHub. Protoduino source links use the checked-out
+library commit so the code matches the guide. Source archives without
+Git metadata fall back to `main`. Images are copied locally when present. Each article
 offers its verbatim Markdown download and a link to the source repository.
 
 The technical report uses its four HTML source parts and offers the original

@@ -1,15 +1,24 @@
+import { execFile } from 'node:child_process';
 import { readdir, readFile, mkdir, writeFile, cp } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve, posix } from 'node:path';
+import { promisify } from 'node:util';
 import { h, renderToString } from '@jarenjs/view';
 import { parseMarkdown, walkAst } from '@jarenjs/md';
 import { createMdComponent } from '@jarenjs/md/component';
 import { highlightPlugin } from '@jarenjs/md/plugins';
 import { mermaidPlugin } from '@jarenjs/mermaid/plugin';
 
+// Source links must match the files rendered here, even when the library's
+// main branch is ahead of or behind the checked-out release.
+const libraryRoot = new URL('../libraries/protoduino/', import.meta.url);
+const libraryRef = existsSync(new URL('.git', libraryRoot))
+  ? (await promisify(execFile)('git', ['rev-parse', '--verify', 'HEAD'], { cwd: libraryRoot })).stdout.trim()
+  : 'main';
+
 export const repositories = {
-  Protosim: { directory: '', url: 'https://github.com/jklarenbeek/protosim' },
-  Protoduino: { directory: 'libraries/protoduino', url: 'https://github.com/jklarenbeek/protoduino' },
+  Protosim: { directory: '', url: 'https://github.com/jklarenbeek/protosim', ref: 'main' },
+  Protoduino: { directory: 'libraries/protoduino', url: 'https://github.com/jklarenbeek/protoduino', ref: libraryRef },
 };
 
 // Metadata supplies navigation, never a second copy of the documentation.
@@ -127,10 +136,11 @@ export function resolveDocumentLink(url, page, documents) {
   try { path = decodeURIComponent(rawPath); } catch { return { url }; }
   let target = posix.normalize(path.startsWith('/') ? path.slice(1) : posix.join(posix.dirname(source), path));
   if (project === 'Protosim' && target.startsWith('libraries/protoduino/')) { project = 'Protoduino'; target = target.slice('libraries/protoduino/'.length); }
-  if (target === '..' || target.startsWith('../')) return { url: `${repositories[project].url}/tree/main` };
+  const repo = repositories[project];
+  if (target === '..' || target.startsWith('../')) return { url: `${repo.url}/tree/${repo.ref}` };
   const match = documents.find(doc => doc.project === project && (doc.source === target || doc.source === posix.join(target, 'README.md')));
   if (match) return { url: `./${match.file}${query}${fragmentFor(project, match.source, fragment)}`, project, target };
-  return { url: `${repositories[project].url}/blob/main/${escapePath(target)}${query}${fragment}`, project, target };
+  return { url: `${repo.url}/blob/${repo.ref}/${escapePath(target)}${query}${fragment}`, project, target };
 }
 
 // C/C++ use the Markdown package's public grammar extension, not a second highlighter.

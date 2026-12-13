@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableRecipes, commandFor, filterFlags, flags, initialState, selectTarget, setups, targets } from '../src/model.mjs';
 import { verifyJarenSources } from '../build.mjs';
-import { collectDocuments, resolveDocumentLink, reportPage } from '../docs.mjs';
+import { collectDocuments, resolveDocumentLink, reportPage, repositories } from '../docs.mjs';
 import { filterDocuments, libraryState } from '../src/docs-library.mjs';
 
 const output = fileURLToPath(new URL('../../dist/site/', import.meta.url));
@@ -116,7 +116,8 @@ test('all repository Markdown is published verbatim with local reader navigation
   assert.equal(resolveDocumentLink('../examples/', scheduler, pages).url, './protoduino-examples.html');
   assert.equal(resolveDocumentLink('https://github.com/jklarenbeek/protosim/blob/main/README.md#usage', scheduler, pages).url, './guide.html#usage');
   assert.equal(resolveDocumentLink('https://example.org/doc.md', scheduler, pages).url, 'https://example.org/doc.md');
-  assert.equal(resolveDocumentLink('../src/sys/process.h', scheduler, pages).url, 'https://github.com/jklarenbeek/protoduino/blob/main/src/sys/process.h');
+  assert.equal(resolveDocumentLink('../src/sys/process.h', scheduler, pages).url,
+    `https://github.com/jklarenbeek/protoduino/blob/${repositories.Protoduino.ref}/src/sys/process.h`);
   const guide = documents.find(doc => doc.file === 'guide.html');
   assert.equal(resolveDocumentLink('libraries/protoduino/docs/power.md', guide, pages).url, './protoduino-power.html');
 });
@@ -153,6 +154,11 @@ test('board probes are discoverable from the simulator and library guides', asyn
   const documents = await collectDocuments(fileURLToPath(new URL('../../', import.meta.url)));
   const matches = filterDocuments(documents, { project: 'Protoduino', topic: 'Guides', query: 'board_trace.py' });
   assert.ok(matches.some(doc => doc.file === 'boards.html'));
+  const boardGuide = await readFile(resolve(output, 'boards.html'), 'utf8');
+  const pin = repositories.Protoduino.ref;
+  assert.ok(boardGuide.includes(`github.com/jklarenbeek/protoduino/blob/${pin}/docs/board-verification.md`));
+  const campaign = await readFile(resolve(output, 'protoduino-library-campaign.html'), 'utf8');
+  assert.ok(campaign.includes(`github.com/jklarenbeek/protoduino/blob/${pin}/tools/tests/board_bus.ino`));
   for (const file of ['guide.html', 'optimization.html', 'protoduino-i2c.html', 'protoduino-spi.html']) {
     const html = await readFile(resolve(output, file), 'utf8');
     assert.ok(html.includes('href="./boards.html'), file);

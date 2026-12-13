@@ -73,7 +73,8 @@ export async function buildSite() {
   await writeFile(resolve(output, 'docs.html'), shell(libraryPage, libraryLayout(catalog, versions), catalog));
   await writeFile(resolve(output, 'docs-manifest.json'), JSON.stringify(catalog.map(({ text, ...page }) => page), null, 2));
   for (const page of pages) {
-    page.sourceUrl = `${repositories[page.project].url}/blob/main/${page.source}`;
+    const repo = repositories[page.project];
+    page.sourceUrl = `${repo.url}/blob/${repo.ref}/${page.source}`;
     const rendered = page.file === 'report.html'
       ? { html: (await Promise.all([1, 2, 3, 4].map(n => readFile(resolve(root, `documents/report/part${n}.html`), 'utf8')))).join('\n').replace(/<(\/?)h1>/g, '<$1h2>'), headings: [] }
       : await renderDocument(page, pages, root, output);
