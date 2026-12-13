@@ -150,6 +150,8 @@ to the replay script from the Protosim root.
 python -Bu tests\test_board_kit.py path\to\verified-firmware\libraries\protoduino\tools\out
 ```
 
+The [Windows Server 2025 run](https://github.com/jklarenbeek/protosim/actions/runs/49147823211/job/151189161085)
+matched all eleven UART and twelve bus model recordings from Linux.
 The log records the OS build, compiler and source revisions.
 Select **Actions → Native Windows → Run workflow** to repeat the checks
 on demand. Pushes to `main` that touch the listed inputs also run them.

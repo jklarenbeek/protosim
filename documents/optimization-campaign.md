@@ -32,16 +32,19 @@ compared the same UART workloads on Linux and Windows under Wine.
 All eleven transcripts matched, including three baud rates on ATmega2560,
 RP2040 and RP2350 and two single-core controls. Board measurements remain
 open. [Order 09](#09-native-windows) passed on Windows Server 2025.
+[Order 09a](#09a-protoduino-replay) confirmed that all eleven UART and
+twelve bus model transcripts also matched on native Windows.
 The [board verification campaign](../libraries/protoduino/docs/board-verification.md)
 provides test images and digital trace checks for Protoduino optimization
 **10**, TUI **08** and library **03a** and **03c**. The next gate is a
 set of physical recordings with the board and instrument settings.
 
-Protosim v1.0.12 pins Protoduino v0.0.14 at `9cbfd8a`. The library
-version is the only change since the v0.0.14-rc.1 probes used by
-Protosim v1.0.11. The Pages tests check the source links in every
-guide against that checkout, including the two sketches moved into
-`examples/7-text-ui`.
+Protosim v1.0.13 pins Protoduino v0.0.15 at `62e18ef` for the
+[AVR compiler and replay checks](#09a-protoduino-replay). The Pages
+tests check every guide's Protoduino source links against this checkout,
+including the two sketches moved into `examples/7-text-ui`. Protosim
+v1.0.12 used v0.0.14 at `9cbfd8a`, which changed only the version
+relative to the v0.0.14-rc.1 probes in Protosim v1.0.11.
 
 The UART2 probe identifies the chip and clock and counts core 1 passes
 during the foreground UTF-8 scans. With Protosim v1.0.10 the eleven ELF
@@ -82,9 +85,9 @@ and captures. The first Windows Server run in **09** predates these workloads.
 | 08j | 08, Protoduino 03b | Verified under Wine and Linux | Check PL022 internal loopback and per-controller reset. Retain external device behavior and compare the AVR and RP2 firmware transcripts on both hosts. |
 | 08k | 08b | Verified under Wine and Linux | [Load the RP2350 stack](#08k-shared-rp2-sram) in a fortified build. Check the last bank of each chip, preserve adjacent bytes and run the same ELF files on each host. |
 | 09 | 03, 08k | Verified on Windows Server 2025 | Repeat the [Windows suite](#09-native-windows) in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
-| 09a | 09, Protoduino 10 simulator controls | Linux and Wine passed, native run pending | Compare [eleven UART and twelve bus workloads](#09a-protoduino-replay) byte for byte with the same ELFs on native Windows. |
+| 09a | 09, Protoduino 10 simulator controls | Verified on Linux, Wine and Windows Server 2025 | Compare [eleven UART and twelve bus workloads](#09a-protoduino-replay) byte for byte with the same ELFs on native Windows. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
-| 10a | 10 | Release check pending | [Build on Fedora and Ubuntu](#10a-release-revisions) and verify that the tag, manifests, compiled binary and both backend revisions agree before publishing packages. |
+| 10a | 10 | Verified on Fedora and Ubuntu | [Build on Fedora and Ubuntu](#10a-release-revisions) and verify that the tag, manifests, compiled binary and both backend revisions agree before publishing packages. |
 
 PS11 and the reset and PTY fixes already present in the checkout have
 regression coverage. Keep the existing reset tests. The Bramble UART FIFO
@@ -380,6 +383,14 @@ linker and the library check looked in `obj-x86_64-linux-gnu`.
 Both now use the compiler target reported by `-dumpmachine`. The
 AVR-only build and the switch to both backends passed without cleaning.
 The SRAM, PWM and SPI tests passed on this host.
+
+For v1.0.13, the [Ubuntu package build](https://github.com/jklarenbeek/protosim/actions/runs/49147823092)
+and local Fedora build passed. On Fedora the extracted DEB, RPM and
+Arch launchers each matched the CLI, including RP2040 and RP2350 cases.
+The regression suites passed 94 AVR image runs, 12 profiles, UART
+replay and 53 RP2 checks. The release check rejected tracked edits,
+a stale executable, a version mismatch and a tag on a different commit.
+Run `python3 tests/test_release.py v1.0.13` on a clean build of this tag.
 
 ## 08a evidence from Protoduino 05–06
 
@@ -683,6 +694,20 @@ at `62e18ef` keeps the standard compiler on Ubuntu. All 23 simulated
 transcripts matched v0.0.14 with AVR GCC 15.3 and Arm GNU 14.2.
 The eleven new HEX and UF2 UART images also passed on Linux and
 under Wine 11.23.
+
+The [Ubuntu 24.04 job](https://github.com/jklarenbeek/protosim/actions/runs/49147823211/job/151187527899)
+built the 23 simulator controls with AVR GCC 7.3, Arm GNU 14.2 and
+Pico SDK 2.2.0. Every flash image and UART reference matched a local
+build with the same tools. We compared flash bytes with `objcopy -O binary`
+because the RP2 ELF files include build-specific data. The downloaded
+artifact passed all 23 replays on Linux and under isolated Wine 11.23.
+
+The [native Windows job](https://github.com/jklarenbeek/protosim/actions/runs/49147823211/job/151189161085)
+ran Protosim `468d69d` on Windows Server 2025 Datacenter build
+`10.0.26100` with UCRT64 GCC 16.2.0 Rev7, GNU Make 4.4.1 and
+Python 3.14.11. The AVR demo, all 30 RP2 checks and the 23 additional
+Protoduino replays passed. The UART bytes matched Linux exactly.
+Windows 11 and physical instruments remain separate checks.
 
 ## 08k Shared RP2 SRAM
 
