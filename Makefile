@@ -53,14 +53,22 @@ ifeq ($(BRAMBLE),1)
     LDFLAGS += -lm
 endif
 
-OBJS = $(SRCS:.c=.o)
+OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o
 
 all: $(TARGET)
 
 $(OBJS) $(BRAMBLE_OBJS): Makefile
 # BRAMBLE can change between invocations without touching the Makefile.
-src/protosim.o: FORCE
+src/protosim.o: src/protosim.c include/sim.h scripts/build-info.py package.json FORCE
+	$(PYTHON) scripts/build-info.py
+	$(CC) $(CFLAGS) -I./build -c $< -o $@
 FORCE:
+
+# Resolve simavr's debugger symbols before libsimavr.a. The pinned listener
+# otherwise binds all interfaces and announces readiness before its caller.
+build/sim_gdb_local.o: libraries/simavr/simavr/sim/sim_gdb.c scripts/prepare-gdb.py include/win32_compat.h
+	$(PYTHON) scripts/prepare-gdb.py $< build/sim_gdb_local.c
+	$(CC) $(CFLAGS) -DSIM_GDB_COMPILE -c build/sim_gdb_local.c -o $@
 
 $(TARGET): $(OBJS) $(BRAMBLE_OBJS) check_lib
 ifeq ($(OS),Windows_NT)
@@ -81,6 +89,7 @@ endif
 
 src/protosim.o src/uart_replay.o: include/uart_replay.h
 src/backend_avr.o src/profiling.o: include/profiling.h include/protosim_core.h
+src/backend_avr.o: include/sim.h
 
 # Keep the two sets of emulator headers separate.
 src/backend_bramble.o: src/backend_bramble.c src/bramble_irqs.h include/sim.h include/pty_line.h
@@ -156,11 +165,11 @@ endif
 
 clean:
 ifeq ($(OS),Windows_NT)
-	-del /Q src\*.o bin\protosim.exe 2>nul
+	-del /Q src\*.o bin\protosim.exe build\sim_gdb_local.* build\version.h 2>nul
 	@if exist build\bramble rmdir /S /Q build\bramble
 	@echo Cleanup complete.
 else
-	rm -f src/*.o $(TARGET)
+	rm -f src/*.o $(TARGET) build/sim_gdb_local.* build/version.h
 	rm -rf build/bramble
 	rm -rf *.elf *.hex
 	@echo "Cleanup complete."

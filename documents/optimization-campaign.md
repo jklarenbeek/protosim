@@ -14,11 +14,13 @@ working, retain the pinned backend revisions and test the same ELF on
 each supported host. Check the [Windows guide](../WINDOWS.md) for the
 UCRT64 build and the [CLI guide](../README.md) for option semantics.
 
-Protoduino library **03b** passed with a simulated SPI controller and
-GPIO traces. [Order 06](#06-avr-interrupt-attribution) now checks AVR
-interrupts, coverage and register reports on Linux and Windows under
-Wine. Take Protoduino library **04** next for bounded UTF-8 records,
-then return here for CLI diagnostics in **07**.
+Protoduino library **04** verified bounded UTF-8 records. [Order 07](#07-cli-and-mcp-diagnostics)
+verified startup, stop reasons and caller behavior. Protoduino library
+**05** then replayed interrupted EEPROM writes on both hosts.
+[Order 10](#10-mcp-and-linux-packages) verified all three Linux packages
+and compared the CLI and MCP results on Linux and under Wine. Take
+Protoduino library **07** next for fixed-point control. Keep **09** for
+native Windows.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -28,7 +30,7 @@ then return here for CLI diagnostics in **07**.
 | 04 | 01 | Verified | Remove the 32 KiB coverage/profile limit (PS03). Exercise a sparse ATmega2560 image at `0x20000`, aliases, resets and totals. |
 | 05 | 01, 04 | Verified under Wine and Linux | Recheck PS05, PS08 and the HEX findings PS09/10/14. Validate data and flash extents before copying. Use fixtures for discontiguous sections, checksums, address overflow, final flash byte, overlays and malformed ranges. Require diagnostics and unchanged app bytes outside the overlay. |
 | 06 | 04 | Verified under Wine and Linux | [Reproduce PS04 and PS06](#06-avr-interrupt-attribution) with an interrupted foreground call, nested calls and known SREG values. Check RETI attribution and reset boundaries. Separate symbol coverage from instruction coverage and expose table truncation. |
-| 07 | 01 | Ready | Finish PS01 and PS12 diagnostics. Help works before firmware selection. Add version and backend provenance, distinguish every stop reason and verify caller behavior in CLI and MCP tests. Check PS07 startup error handling. |
+| 07 | 01 | Verified under Wine and Linux | Finish [PS01 and PS12 diagnostics](#07-cli-and-mcp-diagnostics). Help works before firmware selection. Add version and backend provenance, distinguish every stop reason and verify caller behavior in CLI and MCP tests. Check PS07 startup error handling. |
 | 08a | 02–03 | Verified in simulation | Resolve paired stores on the Cortex-M33. Run the register probe and Protoduino pipe test below on Linux and Windows under Wine. Cover conditional execution, offsets, writeback and adjacent memory. Recheck shell startup separately. |
 | 08b | 08a | Verified under Wine and Linux | Restore [Pico SDK 2.2 startup](#rp2350-shell-follow-up) on RP2350. Trace ROM lookup and clock setup. Require a working RAM vector table, a nonzero UART divisor, one alarm interrupt and the existing paired-transfer and UTF-8 results on both hosts. Recheck simulated time after clock setup. |
 | 08c | 08b | Verified under Wine and Linux | Exercise [IRQ 33](#08c-high-interrupt-delivery) alone, masked and alongside a lower IRQ. Verify entry, acknowledgement and return. Preserve the full `ps` response, drain more than 32 bytes of uninterrupted dashboard TX and retain the RP2040 control. |
@@ -40,7 +42,7 @@ then return here for CLI diagnostics in **07**.
 | 08i | 08 | Verified under Wine and Linux | Model [PWM slice timing and output](#08i-pwm-on-gp10-and-gp11) on RP2040 and RP2350. Check wrap IRQs, both duty cycles, output selection, reset and warp parity. Keep PIO separate. |
 | 08g | 08, 08f | Verified under Wine and Linux | Accelerate [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
 | 09 | 03 | Needs native Windows | Repeat the Windows suite in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
-| 10 | 05–08 | Open | Recheck the report's MCP and packaging findings against current source. Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
+| 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 
 PS11 and the reset and PTY fixes already present in the checkout have
 regression coverage. Keep the existing reset tests. The Bramble UART FIFO
@@ -208,6 +210,98 @@ the 12 report comparisons again. Protoduino's SPI suite passed all 21
 host and AVR checks. The ATmega328P and ATmega2560 loopback and timing
 sketches gave identical UART bytes on both simulator hosts. Native
 Windows and physical AVR timing remain unverified.
+
+## 07 CLI and MCP diagnostics
+
+On 13 December 2026 at `c025f7d`, `--help` alone and the AVR crash status
+already worked. The driver tried to load `--version` as firmware and
+ignored an unknown AVR option. With TCP port 1234 occupied, `-d` still
+announced a listener and returned 0 at the step limit. A missing UART
+marker returned 1 in the CLI and an ordinary success response in MCP.
+
+The [CLI result](../README.md#reading-the-result) separates the stop
+reason from the assertion and file errors. A failed assertion keeps
+its reports. The [GDB adapter](../scripts/prepare-gdb.py) requires a
+single match for each modification to the pinned source. A busy port
+now fails before the capture file opens. Two simultaneous sessions on
+`--gdb-port 0` reported distinct, reachable loopback ports on both hosts.
+The [build metadata](../scripts/build-info.py) records the package version
+and each checkout. The archive builds used Protosim `c025f7d-dirty`,
+simavr `a6fc4cc` and Bramble `b4380de`.
+
+The [diagnostics test](../tests/test_diagnostics.py) passed with AVR-only
+and dual builds on Linux and UCRT64 under isolated Wine 11.23. It checks
+startup errors, completion, crash, budgets, UART markers and report
+failures, plus Linux signals and capture errors. Both Arm targets reject
+AVR profiling. The host MCP stdio tests passed against the TypeScript
+build and release bundle. A 50,000-step trace previously stopped when
+Node exhausted its output buffer. Streaming counted over 49,000 hits
+and retained coverage and the final record with the truncation flag.
+The pinned Bramble integration leaves semihosting disabled. Its two
+reserved exit reasons remain unexercised. Native Windows remains open.
+
+```sh
+npm --prefix mcp-server run build
+python3 tests/test_diagnostics.py bin/protosim --images examples/rp2/out \
+    --wine bin/protosim.exe --mcp mcp-server/build/index.js
+```
+
+Use the isolated Wine prefix from order 03. Omit `--wine` for Linux
+alone. Both hosts passed 94 AVR image invocations and 12 profile
+comparisons each. Linux also passed six UART replay groups, high-flash
+profiling, 30 reset checks and 53 RP2 checks. The Windows executable
+passed all 30 RP2 checks after rebuilding the missing sleep timer ELF.
+The dual binaries grew by 3,752 bytes on Linux and 4,008 bytes on
+Windows in the sum of text, data and BSS reported by GNU size.
+Firmware, target RAM and the emulator revisions stayed unchanged.
+The documentation site built 42 pages with the local Protoduino
+guides. All 12 site tests passed.
+
+## 10 MCP and Linux packages
+
+On 13 December 2026 the local order 07 server already propagated CLI
+failures, counted breakpoints and retained bounded logs. In a separate
+checkout of those inputs, `npm run package:ubuntu` succeeded with a
+deliberately invalid TypeScript file that failed `tsc`. Both servers
+advertised version 1.0.0 for Protosim 1.0.5. An initialization request
+replaced a Mega configuration with an Uno and overwrote the sketch.
+Missing input and an unknown tool returned literal template placeholders.
+
+| Report ID | Check and outcome |
+|---|---|
+| MC01, MC04 | PlatformIO now receives separate arguments and an explicit working directory. Checked a directory containing spaces, an independent Mega board and environment, missing files, existing UTF-8 content and explicit overwrite. A local stand-in checked the PlatformIO command, missing output, compiler failure and timeout. No PlatformIO toolchain download was needed. |
+| MC02, MC03, MC05 | Compared the final JSON result, status, stdout, stderr and UART bytes against direct runs. A matching marker produced one `main` hit, coverage and a hot path. The default UART bridge completed a bounded run. Missing markers, crashes, missing input, missing executables, invalid bounds and unsupported requests surfaced as errors. Interactive debugger and TCP waits direct callers to the CLI. |
+| MC06 | The existing local bundle reproduced byte for byte from the order 07 source before retiring generated files. TypeScript now compiles once and esbuild consumes that output. The handshake uses the root package version. All three extracted launchers matched the fresh tool schemas and the simulator beside each launcher. |
+| MC07 | The compiler and simulator have finite wall-clock limits and bounded log tails. The 50,000-step trace retained its hit count and terminal record. The timeout check returned an error with `timed_out` and the next request completed. |
+
+With Node 24.22.1, avr-gcc 15.3 and nFPM 2.35.3,
+[`npm run package`](../scripts/package.sh) passed for DEB, RPM and
+Arch. The same compiler error now blocked the single-format DEB
+command. Substituting an older MCP bundle in a scratch RPM failed the
+extracted-file comparison and left the output directory empty.
+The [package test](../tests/test_mcp.py) unpacks into temporary directories
+without installing packages. The release workflow uses the same checks.
+
+```sh
+npm --prefix mcp-server ci --ignore-scripts
+npm run package
+python3 tests/test_mcp.py --images examples/rp2/out --wine bin/protosim.exe
+```
+
+See the [build requirements](../README.md#package-checks) and use the
+isolated Wine prefix from order 03 for the last command. With both
+`uart_echo.elf` images, the nine comparisons per server included
+successful step limits and refused AVR profiling on both RP2 chips.
+The Linux Node server drove the Windows executable under Wine 11.23.
+Only text line endings were normalized. UART bytes were compared directly.
+The same nine cases passed through each extracted Linux launcher.
+The simulator binaries and firmware sources were unchanged. All 12
+website checks passed against the 42-page local documentation build.
+
+Native Windows, an actual PlatformIO build and distribution installs
+remain untested. Breakpoint, coverage and hot-path summaries still
+depend on the human trace format. A versioned metrics record and
+seekable long traces remain possible follow-ups.
 
 ## 08a evidence from Protoduino 05–06
 

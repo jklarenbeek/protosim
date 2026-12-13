@@ -4,8 +4,9 @@
   "description": "",
   "main": "build/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run bundle && python3 ../tests/test_diagnostics.py --mcp build/index.js && python3 ../tests/test_mcp.py",
     "build": "tsc",
+    "bundle": "npm run build && esbuild build/index.js --bundle --platform=node --format=esm --outfile=build/protosim-mcp.mjs",
     "start": "node build/index.js"
   },
   "keywords": [],

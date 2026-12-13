@@ -18,8 +18,10 @@ revision `6fadc6f`.
 | `drive.mjs` | A minimal MCP client over stdio: initialize, list tools, call them, with a timeout per call. |
 
 Needs `bin/protosim` built, `avr-gcc`, `avr-gdb` (Ubuntu: `gdb-avr`), `node`, `python3`
-and `gcc`. The MCP check uses `mcp-server/build/index.js` when it exists and the
-committed bundle `mcp-server/dist/index.js` otherwise.
+and `gcc`. From the repository root run `npm --prefix mcp-server ci`
+and `npm --prefix mcp-server run build` first. The historical check uses
+`mcp-server/build/index.js`. For the current pass/fail checks, use
+`npm --prefix mcp-server test` and the [package checks](../../README.md#mcp-and-linux-packages).
 
 The checks for Protoduino (scheduler, serial path, build) and for simavr's flash and
 UART model are in the Protoduino repository:

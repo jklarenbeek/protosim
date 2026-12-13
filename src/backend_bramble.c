@@ -16,6 +16,7 @@
  */
 
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -880,7 +881,7 @@ static void reboot(void) {
   if (watched_mask) check_watches();
 }
 
-static int bramble_step(long steps, sim_cycles_t *asleep) {
+static int bramble_step(uint64_t steps, sim_cycles_t *asleep) {
   /* Keep the same UART sampling phase as ordinary stepping. The public
      step limit still counts calls to the backend. */
   static uint32_t skipped;
@@ -920,8 +921,12 @@ static int bramble_step(long steps, sim_cycles_t *asleep) {
 
   if (watchdog_reboot_pending) reboot();
 
-  if (!any_core_running() || semihost_exit_requested) {
-    printf("[DBG] CPU DONE at PC=0x%08x after %ld steps\n", cores[CORE0].r[15], steps);
+  if (semihost_exit_requested) {
+    printf("[DBG] semihost exit %d\n", semihost_exit_code);
+    return semihost_exit_code ? SIM_SEMIHOST_ERROR : SIM_SEMIHOST_EXIT;
+  }
+  if (!any_core_running()) {
+    printf("[DBG] CPU DONE at PC=0x%08x after %" PRIu64 " steps\n", cores[CORE0].r[15], steps + 1);
     return SIM_DONE;
   }
   return sleeping ? SIM_SLEEPING : SIM_RUNNING;
@@ -935,13 +940,14 @@ static void bramble_at_max_steps(void) {
            cores[c].is_halted ? "halted" : cores[c].is_wfi ? "asleep" : "running");
 }
 
-static void bramble_report(void) {
+static int bramble_report(void) {
   /* Only functions routed to the shared GPIO levels are observable. */
   for (int i = 0; i < n_watches; i++) {
     uint32_t func = gpio_state.pins[watches[i].bit].ctrl & 0x1F;
     if (func != GPIO_FUNC_SIO && func != GPIO_FUNC_PWM && func != GPIO_FUNC_NULL)
       printf("[PIN] GP%d is driven by function %u: Bramble does not put it on the pin, only SIO and PWM are seen\n", watches[i].bit, func);
   }
+  return 0;
 }
 
 static void bramble_stop(int hl) {

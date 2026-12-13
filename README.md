@@ -17,6 +17,7 @@ Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github
 5. [Worked Examples](#worked-examples)
 6. [UART / Serial Output](#uart--serial-output)
 7. [Troubleshooting](#troubleshooting)
+8. [MCP and Linux packages](#mcp-and-linux-packages)
 
 ---
 
@@ -27,11 +28,13 @@ Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github
 | **Linux / macOS** | `gcc`, `make`, `git`, `avr-gcc`, `avr-libc` |
 | **Windows 11** | MSYS2 UCRT64 — see [WINDOWS.md](WINDOWS.md) |
 
-Building the Bramble backend also requires Python 3. Set `PYTHON` for
+All simulator builds require Python 3. Set `PYTHON` for
 Make if the interpreter has a different name from `python3` on Unix or
-`python` on Windows. The [Bramble adapter](scripts/prepare-bramble.py)
-generates four C files in `build/bramble` and checks that the pinned
-source still matches. Prebuilt simulators need no Python runtime.
+`python` on Windows. Make records the build revisions and generates a
+[loopback GDB listener](scripts/prepare-gdb.py) from the pinned simavr
+source. Dual-backend builds also run the [Bramble adapter](scripts/prepare-bramble.py).
+Both adapters check their inputs and leave the submodules untouched.
+Prebuilt simulators need no Python runtime.
 
 Building AVR firmware requires `avr-gcc`. The RP2 examples use `arm-none-eabi-gcc`, CMake and the [Pico SDK](https://github.com/raspberrypi/pico-sdk) 2.x. Prebuilt firmware runs without either cross-compiler, including on Windows.
 
@@ -68,8 +71,17 @@ mingw32-make
 
 ```
 bin/protosim --help          # Linux
+bin/protosim --version
 bin\protosim.exe --help      # Windows
+bin\protosim.exe --version
 ```
+
+Use `-h`, `--help` or `--version` as the first argument without firmware.
+The version includes the package version and the Protosim, simavr and
+Bramble revisions. A tracked change adds `-dirty`. A missing backend
+shows `disabled`. A source tree without Git metadata shows `unknown`.
+When building from verified archives, supply `PROTOSIM_REVISION`,
+`SIMAVR_REVISION` and `BRAMBLE_REVISION` in the build environment.
 
 ---
 
@@ -148,7 +160,8 @@ protosim <firmware.elf|.hex|.ihex|.uf2> [options]
 |------|----------|--------|
 | `-m` | `<mcu>` | MCU name (default: `atmega328p`) |
 | `-f` | `<hz>` | CPU frequency (default: `16000000`) |
-| `-d` | — | Start GDB server on port 1234 |
+| `-d` | — | Start the AVR GDB server on `127.0.0.1:1234`. |
+| `--gdb-port` | `<0..65535>` | Start the loopback AVR debugger. Use 0 for an available port. Connect to the printed address. A busy port fails startup. |
 | `-v` | — | Verbose simavr peripheral log |
 | `--bootloader` | `<file>` | Overlay an AVR ELF or Intel HEX bootloader and start there. |
 
@@ -156,7 +169,7 @@ protosim <firmware.elf|.hex|.ihex|.uf2> [options]
 
 | Flag | Argument | Effect |
 |------|----------|--------|
-| `--max-steps` | `<n>` | Exit after N `avr_run()` calls. **Always use this** to prevent hanging. |
+| `--max-steps` | `<n>` | Stop after a positive number of backend steps. Use a step or time budget in unattended runs. |
 | `-b` | `<symbol\|0xaddr>` | Breakpoint — fires every time `avr->pc` equals the address. Supports `*` wildcard substring matching for symbols (e.g., `*do_event*`). Repeatable. |
 | `-w` | `<addr:sz:name>` | Watch 1 to 4 bytes in AVR data memory at each breakpoint. |
 | `--dump-regs` | — | Dump all 32 registers + SP + SREG at every breakpoint hit. |
@@ -194,6 +207,43 @@ With `--soft-uart`, headless I/O uses the simulated pins and the line's own
 frame spacing also applies. Use separate input and output files. An AVR
 crash, a failed capture, or a missing marker returns nonzero. A time or step
 limit alone is a normal stop. Profiling reports are written before the verdict.
+
+### Reading the result
+
+The last line on stdout for a firmware run starts with `[RESULT] ` followed
+by JSON. Check the process exit code and read `reason` and `assertion`
+separately. For example, reaching the step limit with a missing marker
+produces a failed assertion even though the simulator ran its whole budget.
+
+```text
+[RESULT] {"backend":"simavr","reason":"max_steps","steps":8,"cycles":13,"assertion":"failed","uart_error":false,"report_error":false,"exit_code":1}
+```
+
+| Stop reason | Meaning |
+|---|---|
+| `max_steps`, `run_ms` | The requested budget expired. |
+| `uart_match` | UART0 transmitted the requested marker. |
+| `cpu_done`, `semihost_exit` | The backend reported normal completion. |
+| `sigterm`, `sigint` | Termination requests finish the reports. An interrupt returns failure. |
+| `startup_error`, `runtime_error` | Initialization failed or the backend exited during execution. |
+| `cpu_crashed`, `semihost_error`, `uart_error` | CPU, semihosting or UART failure. |
+
+`steps` counts backend calls. `cycles` measures simulated cycles.
+`assertion` is `not_run` before execution, then `not_requested`, `passed`
+or `failed`. A failed assertion, UART capture error or report error sets
+the exit code to 1 even on a normal stop. The semihosting codes are
+reserved for a backend that enables those requests. Help and version
+print no result.
+
+The MCP tool `run_simulation` returns the parsed `result`, process
+`exit_code`, `signal`, output and diagnostics. A failed process or a
+missing or inconsistent result sets `isError`. Supply `max_steps` once,
+as an integer from 1 through 2147483647. Pass each flag and value as
+separate strings, keeping spaces inside a filename or marker. For long
+traces, `output_truncated` flags a shortened log. The server counts
+breakpoints across the whole run and keeps the last 1,048,576 characters
+of stdout and 65,536 of stderr. Set `PROTOSIM` to select a specific binary.
+See [MCP and Linux packages](#mcp-and-linux-packages) for timeouts and setup.
 
 ### Reset and reset cause
 
@@ -243,7 +293,7 @@ ms; a pin is a port letter and a bit, `B3`.
 | `--adc` | `<channel\|temp>:<mV>[@<ms>]` | Voltage at an ADC input or at the temperature sensor, from the start or from a time. Repeatable. |
 | `--vcc` | `<mV>[@<ms>]` | Supply voltage, as the ADC sees it. |
 | `--warp` | | A sleeping part costs no real time: hours of a part that sleeps run in seconds. Also switches off simavr's short sleep on every read of a UART status register, which makes firmware that sends with polled writes run about 80 times slower than real time. |
-| `--run-ms` | `<ms>` | Stop after this much simulated time. |
+| `--run-ms` | `<ms>` | Stop after a positive, finite duration in simulated milliseconds. |
 | `--dump-eeprom` | `<addr>:<len>` | Print that part of EEPROM when the run ends. |
 
 When the run ends and the part has slept, the share is printed:
@@ -623,6 +673,54 @@ The bridge starts automatically when protosim launches. Your firmware's `uart_tx
 | Simulation never stops | No `--max-steps` | Always pass `--max-steps <n>` |
 | `[DBG] CPU CRASHED` | Stack overflow or illegal opcode | Add `--dump-sram 0x0800:64` and `--dump-regs` at the last known good breakpoint |
 | UART output garbled | Wrong baud | Match `BAUD` in firmware to consumer — baud is virtual, but rates must match |
+
+## MCP and Linux packages
+
+Use Node.js 24 and a built simulator. In a checkout, build the stdio
+server from [its TypeScript source](mcp-server/src/index.ts).
+
+```sh
+npm --prefix mcp-server ci --ignore-scripts
+npm --prefix mcp-server run build
+node mcp-server/build/index.js
+```
+
+In an MCP client, use `node` as the command and the absolute path to
+`mcp-server/build/index.js` as its argument. From an installed Linux
+package, use `protosim-mcp` directly. It runs the packaged server with
+the simulator beside the launcher. Set `PROTOSIM` to override that choice.
+The MCP handshake reports the Protosim package version.
+
+| Tool | Behavior |
+|---|---|
+| `init_arduino_project` | Create missing files under `project_path`. Select `uno` or `megaatmega2560` with `board`. The independent `env_name` labels the PlatformIO environment. Both default to `uno`. Only `overwrite: true` replaces existing `platformio.ini` and `src/main.cpp`. |
+| `compile_firmware` | Run `pio run -e <env_name>` in the project directory. Install PlatformIO on PATH to use this tool. Success requires a zero exit and an ELF file at the expected location. |
+| `run_simulation` | Pass `elf_path`, `max_steps` and optional argument arrays. Inspect the [result](#reading-the-result). Use the CLI for interactive `-d`, `--gdb-port` and `--wait-tcp`. |
+
+The optional integer `timeout_ms` limits elapsed time to 1 through
+600,000 ms. Defaults are 30 seconds for the simulator and 120 seconds
+for compilation. A simulator timeout returns `isError` and `timed_out`
+even when the process stopped before writing a result. The simulated
+time budget `--run-ms` remains independent.
+
+### Package checks
+
+For Linux x86-64, install Python 3, avr-gcc, avr-libc, bsdtar and
+nFPM 2.35.3. The tests use local loopback sockets. With the simulator
+and MCP dependencies in place, run the following from the repository root.
+
+```sh
+npm --prefix mcp-server test
+npm run package
+```
+
+The [packaging script](scripts/package.sh) repeats the tests, bundles
+the compiled JavaScript, and stages the DEB, RPM and Arch archives.
+It extracts each in a temporary directory, starts its actual launcher
+and compares the tool list, CLI verdicts, output and UART bytes before
+moving any new archives into `dist/`. The single-format commands
+`npm run package:ubuntu`, `npm run package:fedora` and `npm run package:arch`
+run the same checks. No system installation is needed for the tests.
 
 ## GitHub Pages website
 

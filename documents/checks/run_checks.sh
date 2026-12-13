@@ -4,11 +4,15 @@
 # Writes results.txt beside this script. Nothing in the repository is modified.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."; SIM="$ROOT/bin/protosim"
+SERVER="$ROOT/mcp-server/build/index.js"
+if [ ! -f "$SERVER" ]; then
+    echo "Build the MCP server with npm --prefix mcp-server run build first" >&2
+    exit 1
+fi
 T="$(mktemp -d)"; trap 'rm -rf "$T"; pkill -x protosim 2>/dev/null' EXIT
 cd "$HERE"
 for m in atmega328p atmega2560; do avr-gcc -Os -g -mmcu=$m -DF_CPU=16000000UL -o "$T/fw-$m.elf" firmware.c || exit 1; done
 FW="$T/fw-atmega328p.elf"
-SERVER="$ROOT/mcp-server/build/index.js"; [ -f "$SERVER" ] || SERVER="$ROOT/mcp-server/dist/index.js"
 {
 echo "protosim $(git -C "$ROOT" rev-parse --short HEAD) | $(avr-gcc --version | head -n 1) | $(avr-gdb --version | head -n 1) | node $(node --version)"
 echo; echo "== 1. how a run ends (PS01, PS11, PS12) =="
@@ -37,13 +41,13 @@ echo; echo "== 7. the MCP server over stdio: $(basename "$(dirname "$SERVER")")/
 mkdir -p "$T/dir with space" "$T/proj/src"; cp "$FW" "$T/dir with space/fw.elf"
 printf '[env:mega]\nplatform = atmelavr\nboard = megaatmega2560\nframework = arduino\n' > "$T/proj/platformio.ini"; printf '// my sketch\n' > "$T/proj/src/main.cpp"
 CALLS='[
- {"label":"A. headless, ends on a UART match (protosim exits 0)","name":"run_simulation","arguments":{"elf_path":"'"$FW"'","max_steps":3000000,"breakpoints":["main"],"flags":["--coverage","--callgraph","--profile","--exit-on-uart end"]}},
+ {"label":"A. headless, ends on a UART match (protosim exits 0)","name":"run_simulation","arguments":{"elf_path":"'"$FW"'","max_steps":3000000,"breakpoints":["main"],"flags":["--coverage","--callgraph","--profile","--exit-on-uart","end"]}},
  {"label":"B. step limit, default UART bridge (the documented use)","name":"run_simulation","arguments":{"elf_path":"'"$FW"'","max_steps":20000,"breakpoints":["main"]}},
- {"label":"C. firmware path with a space","name":"run_simulation","arguments":{"elf_path":"'"$T"'/dir with space/fw.elf","max_steps":1000,"flags":["--uart0-out /dev/null"]}},
+ {"label":"C. firmware path with a space","name":"run_simulation","arguments":{"elf_path":"'"$T"'/dir with space/fw.elf","max_steps":1000,"flags":["--uart0-out","/dev/null"]}},
  {"label":"D. init_arduino_project on an existing Mega project","name":"init_arduino_project","arguments":{"project_path":"'"$T"'/proj","env_name":"mega"}},
- {"label":"E. max_steps 0 on firmware that never ends","name":"run_simulation","arguments":{"elf_path":"'"$FW"'","max_steps":0,"flags":["--uart0-out /dev/null"]}}
+ {"label":"E. max_steps 0 on firmware that never ends","name":"run_simulation","arguments":{"elf_path":"'"$FW"'","max_steps":0,"flags":["--uart0-out","/dev/null"]}}
 ]'
-RPC_TIMEOUT=10 node drive.mjs "$SERVER" "$CALLS" 2>&1 | grep -E "^server|^tools|^---|breakpoints_hit|NO ANSWER|Execution completed|Cannot load|Initialized" | sed "s|$T|<tmp>|g" | cut -c1-230
+RPC_TIMEOUT=10 node drive.mjs "$SERVER" "$CALLS" 2>&1 | grep -E "^server|^tools|^---|breakpoints_hit|NO ANSWER|Error executing|preserved|PlatformIO project" | sed "s|$T|<tmp>|g" | cut -c1-230
 echo "D left: platformio.ini = $(tr '\n' ' ' < "$T/proj/platformio.ini")| src/main.cpp starts with: $(head -n 1 "$T/proj/src/main.cpp")"
 } > results.txt 2>&1
 echo "wrote $HERE/results.txt"

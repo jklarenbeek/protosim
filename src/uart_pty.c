@@ -172,7 +172,7 @@ static const char *irq_names[IRQ_UART_PTY_COUNT] = {
     [IRQ_UART_PTY_BYTE_OUT] = "8>uart_pty.out",
 };
 
-void uart_pty_init(struct avr_t *avr, uart_pty_t *p) {
+int uart_pty_init(struct avr_t *avr, uart_pty_t *p) {
   memset(p, 0, sizeof(*p));
 
   p->avr = avr;
@@ -188,9 +188,9 @@ void uart_pty_init(struct avr_t *avr, uart_pty_t *p) {
     int m, s;
 
     if (openpty(&m, &s, p->port[ti].slavename, NULL, NULL) < 0) {
-      fprintf(stderr, "%s: Can't create pty: %s", __FUNCTION__,
+      fprintf(stderr, "%s: Can't create pty: %s\n", __FUNCTION__,
               strerror(errno));
-      return;
+      return -1;
     }
     struct termios tio;
     tcgetattr(m, &tio);
@@ -205,7 +205,9 @@ void uart_pty_init(struct avr_t *avr, uart_pty_t *p) {
            p->port[ti].slavename);
   }
 
-  pthread_create(&p->thread, NULL, uart_pty_thread, p);
+  int error = pthread_create(&p->thread, NULL, uart_pty_thread, p);
+  if (error) fprintf(stderr, "Cannot start UART thread: %s\n", strerror(error));
+  return error;
 }
 
 void uart_pty_stop(uart_pty_t *p) {

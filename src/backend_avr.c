@@ -51,6 +51,7 @@ long opt_trace_every = 0;
 static char *mmcu = "atmega328p";
 static uint32_t freq = 16000000;
 static int debug_gdb = 0;
+static int gdb_port = 1234;
 static const char *opt_bootloader = NULL;
 static int opt_reset_cause = RESET_POWER_ON; /* what the first start reports */
 static const char *opt_reset_vector = NULL;
@@ -85,12 +86,35 @@ static int avr_arg(int *ip, int argc, char **argv) {
   int i = *ip;
   const char *a = argv[i];
   int has = i + 1 < argc;
+  if (!has && (!strcmp(a, "-m") || !strcmp(a, "-f") || !strcmp(a, "-b") ||
+               !strcmp(a, "-t") || !strcmp(a, "--profile-out") || !strcmp(a, "--gdb-port") ||
+               !strcmp(a, "--reset-cause") || !strcmp(a, "--reset-at"))) {
+    fprintf(stderr, "ERROR: %s requires a value\n", a);
+    return -1;
+  }
   if (!strcmp(a, "-m")) {
     if (has) mmcu = argv[++i];
   } else if (!strcmp(a, "-f")) {
-    if (has) freq = (uint32_t)atoi(argv[++i]);
+    char *end;
+    const char *arg = argv[++i];
+    unsigned long long value = strtoull(arg, &end, 10);
+    if (*arg < '0' || *arg > '9' || *end || !value || value > UINT32_MAX) {
+      fprintf(stderr, "ERROR: -f requires a positive frequency in Hz\n");
+      return -1;
+    }
+    freq = (uint32_t)value;
   } else if (!strcmp(a, "-d")) {
-    debug_gdb++;
+    debug_gdb = 1;
+  } else if (!strcmp(a, "--gdb-port")) {
+    char *end;
+    const char *arg = argv[++i];
+    unsigned long port = strtoul(arg, &end, 10);
+    if (*arg < '0' || *arg > '9' || *end || port > 65535) {
+      fprintf(stderr, "ERROR: --gdb-port requires a port from 0 to 65535\n");
+      return -1;
+    }
+    debug_gdb = 1;
+    gdb_port = (int)port;
   } else if (!strcmp(a, "-b")) {
     if (has) add_breakpoint_arg(argv[++i]);
   } else if (!strcmp(a, "-w") || !strcmp(a, "--dump-sram") || !strcmp(a, "--dump-eeprom")) {
@@ -316,7 +340,10 @@ static void avr_start(const char *filename) {
     fprintf(stderr, "Cannot create AVR core for %s\n", mmcu);
     exit(1);
   }
-  avr_init(avr);
+  if (avr_init(avr) != 0) {
+    fprintf(stderr, "ERROR: Cannot initialize AVR core for %s\n", mmcu);
+    exit(1);
+  }
   avr->frequency = freq;
   fix_interrupt_flags(avr);
 
@@ -369,10 +396,13 @@ static void sleep_at_once(avr_t *a, avr_cycle_count_t how_long) {}
 
 static void avr_prepare(void) {
   if (debug_gdb) {
-    avr->gdb_port = 1234;
+    avr->gdb_port = gdb_port;
+    if (avr_gdb_init(avr) != 0) {
+      fprintf(stderr, "ERROR: Cannot start GDB server on 127.0.0.1:%d\n", gdb_port);
+      exit(1);
+    }
     avr->state = cpu_Stopped;
-    avr_gdb_init(avr);
-    printf("GDB server listening on port 1234\n");
+    printf("GDB server listening on port %d (127.0.0.1:%d)\n", avr->gdb_port, avr->gdb_port);
   } else if (opt_warp) {
     /* a sleeping part moves straight to its next event */
     avr->sleep = sleep_at_once;
@@ -410,7 +440,7 @@ static void su_to_part(struct avr_irq_t *irq, uint32_t value, void *param) { sti
 
 static void avr_bridge(void) {
 #ifdef _WIN32
-  uart_com_init(avr, &uart_com);
+  if (uart_com_init(avr, &uart_com)) exit(1);
   uart_com_connect(&uart_com, '0');
   if (opt_wait_tcp) {
     printf("[TCP] Waiting for client to connect to port %d...\n", uart_com.port.port);
@@ -420,7 +450,7 @@ static void avr_bridge(void) {
     printf("[TCP] Client connected. Starting simulation.\n");
   }
 #else
-  uart_pty_init(avr, &uart_pty);
+  if (uart_pty_init(avr, &uart_pty)) exit(1);
   if (stimulus_has_soft_uart()) {
     /* the same bridge, on the line of two pins */
     static const stimulus_bridge_t bridge = {su_from_part, su_xon, su_xoff};
@@ -457,7 +487,7 @@ static void avr_launch(void) {
    The run
    ═══════════════════════════════════════════════════════════════ */
 
-static int avr_step(long steps, sim_cycles_t *asleep) {
+static int avr_step(uint64_t steps, sim_cycles_t *asleep) {
   uint32_t pre_pc = avr->pc;
   uint64_t pre_cycle = avr->cycle;
   int was_sleeping = avr->state == cpu_Sleeping;
@@ -474,7 +504,7 @@ static int avr_step(long steps, sim_cycles_t *asleep) {
   }
 
   if (state == cpu_Done || state == cpu_Crashed) {
-    printf("[DBG] CPU %s at PC=0x%04x after %ld steps\n", state == cpu_Done ? "DONE" : "CRASHED", avr->pc, steps);
+    printf("[DBG] CPU %s at PC=0x%04x after %" PRIu64 " steps\n", state == cpu_Done ? "DONE" : "CRASHED", avr->pc, steps + 1);
     return state == cpu_Done ? SIM_DONE : SIM_CRASHED;
   }
 
@@ -508,7 +538,8 @@ static void avr_at_max_steps(void) {
   dump_watches(avr);
 }
 
-static void avr_report(void) {
+static int avr_report(void) {
+  int failed = 0;
   /* ── Profiling reports ───────────────────────────────────── */
   if (opt_coverage || opt_profile || opt_callgraph) {
     uint64_t total = reset_total_cycles(avr);
@@ -516,20 +547,29 @@ static void avr_report(void) {
     FILE *pout = stdout;
     if (opt_profile_out && !(pout = fopen(opt_profile_out, "w"))) {
       perror(opt_profile_out);
-      exit(1);
+      failed = 1;
     }
 
-    if (opt_coverage) report_coverage(pout, total, freq);
-    if (opt_profile) report_profile(pout, total, freq);
-    if (opt_callgraph) report_callgraph(pout, total, freq);
-
-    if (pout && pout != stdout) fclose(pout);
+    if (pout) {
+      if (opt_coverage) report_coverage(pout, total, freq);
+      if (opt_profile) report_profile(pout, total, freq);
+      if (opt_callgraph) report_callgraph(pout, total, freq);
+      if (pout != stdout) {
+        int error = ferror(pout);
+        if (fclose(pout) || error) {
+          fprintf(stderr, "ERROR: Cannot write profile %s\n", opt_profile_out);
+          failed = 1;
+        }
+      }
+    }
   }
 
   dump_eeprom(avr);
+  return failed;
 }
 
 static void avr_stop(int headless) {
+  if (debug_gdb) avr_deinit_gdb(avr);
   /* Clean up sockets/PTY if used */
   if (!headless) {
 #ifdef _WIN32

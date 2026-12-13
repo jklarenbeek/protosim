@@ -183,7 +183,10 @@ image sets to include these regression tests.
 - `rp2350/layout_ops.elf` checks the display tree walk, byte order within
   halfwords, register shifts and the condition flags.
 
-Keep UCRT64 Python on PATH for `mingw32-make`. The
+Keep UCRT64 Python on PATH for `mingw32-make`, including AVR-only
+builds. Make generates the version information and builds the
+[local GDB listener](scripts/prepare-gdb.py) before linking the
+simavr archive. The
 [Bramble adapter](scripts/prepare-bramble.py) checks the pinned sources
 and writes the adjusted CPU, instruction, NVIC, GPIO, PWM and memory bus files to `build/bramble`.
 The resulting executable runs without Python.
@@ -198,7 +201,8 @@ the [same limitations](README.md#rp2040-and-rp2350) as on Unix. The
 
 ## How the Windows compatibility works
 
-simavr is written for Linux and uses several POSIX APIs that do not exist — or behave differently — on Windows. Rather than patching simavr's source, protosim injects a single compatibility header into every simavr compile unit via `gcc -include`:
+simavr uses several POSIX APIs with different behavior on Windows.
+Protosim injects a compatibility header into each simavr compile unit.
 
 ```
 gcc -include include/win32_compat.h -c simavr/sim/sim_avr.c ...
@@ -225,6 +229,13 @@ The build script compiles `sim_gdb.c` separately with `-DSIM_GDB_COMPILE`:
 ```bat
 gcc %CFLAGS% -DSIM_GDB_COMPILE -c sim_gdb.c -o sim_gdb.o
 ```
+
+The final link resolves these functions from `build/sim_gdb_local.o`
+ahead of `libsimavr.a`. It uses the same socket compatibility flag,
+binds to loopback with exclusive address use and reports the port only
+after a successful listen. Use `--gdb-port 0` for concurrent sessions.
+Check the executable with `bin\protosim.exe --version`. See the
+[CLI result format](README.md#reading-the-result) for automation.
 
 The shim activates the `close()` → `closesocket()` remap only when that macro is defined, leaving all other files unaffected.
 

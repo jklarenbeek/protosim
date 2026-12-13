@@ -163,7 +163,7 @@ static const char *irq_names[IRQ_UART_COM_COUNT] = {
     [IRQ_UART_COM_BYTE_OUT] = "8>uart_com.out",
 };
 
-void uart_com_init(struct avr_t *avr, uart_com_t *p) {
+int uart_com_init(struct avr_t *avr, uart_com_t *p) {
   WSADATA wsaData;
   int iResult;
 
@@ -173,7 +173,7 @@ void uart_com_init(struct avr_t *avr, uart_com_t *p) {
   iResult = WSAStartup(MAKEWORD(2, 2), &wsaData);
   if (iResult != 0) {
     fprintf(stderr, "WSAStartup failed: %d\n", iResult);
-    return;
+    return -1;
   }
 
   p->avr = avr;
@@ -187,8 +187,8 @@ void uart_com_init(struct avr_t *avr, uart_com_t *p) {
   struct sockaddr_in server_addr;
   p->port.listen_s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (p->port.listen_s == INVALID_SOCKET) {
-    fprintf(stderr, "socket failed with error: %ld\n", WSAGetLastError());
-    return;
+    fprintf(stderr, "socket failed with error: %d\n", WSAGetLastError());
+    return -1;
   }
 
   server_addr.sin_family = AF_INET;
@@ -211,23 +211,27 @@ void uart_com_init(struct avr_t *avr, uart_com_t *p) {
   }
 
   if (bnd_res == -1) {
-    fprintf(stderr, "bind failed with error: %ld\n", WSAGetLastError());
+    fprintf(stderr, "bind failed with error: %d\n", WSAGetLastError());
     closesocket(p->port.listen_s);
     p->port.listen_s = INVALID_SOCKET;
-    return;
+    return -1;
   }
 
   if (listen(p->port.listen_s, SOMAXCONN) == SOCKET_ERROR) {
-    fprintf(stderr, "listen failed with error: %ld\n", WSAGetLastError());
+    fprintf(stderr, "listen failed with error: %d\n", WSAGetLastError());
     closesocket(p->port.listen_s);
     p->port.listen_s = INVALID_SOCKET;
-    return;
+    return -1;
   }
 
-  printf("uart_com_init listening on TCP 127.0.0.1:%d\n", p->port.port);
-
-  p->stop_thread = 0;
   p->thread = CreateThread(NULL, 0, uart_com_thread, p, 0, &p->thread_id);
+  if (!p->thread) {
+    fprintf(stderr, "Cannot start UART thread: %lu\n", GetLastError());
+    closesocket(p->port.listen_s);
+    return -1;
+  }
+  printf("uart_com_init listening on TCP 127.0.0.1:%d\n", p->port.port);
+  return 0;
 }
 
 void uart_com_stop(uart_com_t *p) {

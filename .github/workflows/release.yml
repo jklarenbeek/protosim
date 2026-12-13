@@ -28,7 +28,7 @@ jobs:
         node-version: '24'
 
     - name: Install build dependencies (C)
-      run: sudo apt-get update && sudo apt-get install -y gcc make libelf-dev pkg-config
+      run: sudo apt-get update && sudo apt-get install -y gcc make libelf-dev pkg-config gcc-avr avr-libc python3 libarchive-tools
 
     - name: Make scripts executable
       run: chmod +x scripts/*.sh
@@ -49,27 +49,20 @@ jobs:
 
     - name: Setup and Build protosim
       run: |
-        npm install
+        npm ci --ignore-scripts
         npm run setup
         npm run build
 
-    - name: Build MCP server
-      run: |
-        cd mcp-server
-        npm install
-        npx esbuild src/index.ts --bundle --platform=node --format=esm --external:child_process --external:util --external:fs --external:path --external:url --outfile=dist/index.js
+    - name: Install MCP build dependencies
+      run: npm --prefix mcp-server ci --ignore-scripts
 
-    - name: Package with nFPM
+    - name: Build MCP, check CLI parity and verify each package
       run: |
         echo "Installing nFPM..."
-        curl -sfL https://github.com/goreleaser/nfpm/releases/download/v2.35.3/nfpm_2.35.3_Linux_x86_64.tar.gz | tar -xz -C /tmp
-        sudo mv /tmp/nfpm /usr/local/bin/
-
-        echo "Packaging..."
-        mkdir -p dist
-        nfpm package -f packaging/nfpm.yaml --packager deb --target ./dist/protosim_${{ env.VERSION }}_amd64.deb
-        nfpm package -f packaging/nfpm.yaml --packager rpm --target ./dist/protosim-${{ env.VERSION }}.x86_64.rpm
-        nfpm package -f packaging/nfpm.yaml --packager archlinux --target ./dist/protosim-${{ env.VERSION }}-x86_64.pkg.tar.zst
+        curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.35.3/nfpm_2.35.3_Linux_x86_64.tar.gz -o "$RUNNER_TEMP/nfpm.tar.gz"
+        echo "188de11e1e852baf0644e32ecd0d6664428e467d9c9b5ffecad99ab9c58f3cf0  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum --check
+        tar -xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP" nfpm
+        PATH="$RUNNER_TEMP:$PATH" npm run package
 
     - name: Upload Artifacts
       uses: actions/upload-artifact@v4

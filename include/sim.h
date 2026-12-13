@@ -31,7 +31,7 @@ typedef struct {
 } sim_pin_t;
 
 /* the state a step leaves the chip in */
-enum { SIM_RUNNING = 0, SIM_SLEEPING, SIM_DONE, SIM_CRASHED };
+enum { SIM_RUNNING = 0, SIM_SLEEPING, SIM_DONE, SIM_CRASHED, SIM_SEMIHOST_EXIT, SIM_SEMIHOST_ERROR };
 
 /* analog channels besides the numbered inputs */
 #define SIM_ANALOG_SUPPLY (-1)
@@ -58,13 +58,13 @@ typedef struct sim_backend {
   /* the last thing before the first step: uploads */
   void (*launch)(void);
   /* one step of the chip; *asleep: cycles of it spent asleep */
-  int (*step)(long steps, sim_cycles_t *asleep);
+  int (*step)(uint64_t steps, sim_cycles_t *asleep);
   /* after the driver's checks of a step: traces, breakpoints */
   void (*inspect)(void);
   /* when --max-steps ends the run */
   void (*at_max_steps)(void);
   /* reports at the end, before the shared ones; then the cleanup */
-  void (*report)(void);
+  int (*report)(void);
   void (*stop)(int headless);
 
   /* primitives for the shared options */

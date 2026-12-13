@@ -5,13 +5,13 @@ version: "${VERSION}"
 section: "default"
 priority: "extra"
 maintainer: "Joham <jklarenbeek@gmail.com>"
-description: "The No-Hardware AVR Emulator for Protoduino with Cycle-Exact Profiling and LLM-Native Debugging"
+description: "Protosim firmware simulator and MCP server for AVR, RP2040 and RP2350"
 vendor: "Joham"
 license: "MIT"
 contents:
   - src: ./bin/protosim
     dst: /usr/bin/protosim
-  - src: ./mcp-server/dist/index.js
-    dst: /usr/lib/protosim/mcp/index.js
+  - src: ./mcp-server/build/protosim-mcp.mjs
+    dst: /usr/lib/protosim/mcp/index.mjs
   - src: ./scripts/protosim-mcp.sh
     dst: /usr/bin/protosim-mcp

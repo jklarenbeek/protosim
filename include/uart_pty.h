@@ -63,7 +63,7 @@ typedef struct uart_pty_t {
 	};
 } uart_pty_t;
 
-void
+int
 uart_pty_init(
 		struct avr_t * avr,
 		uart_pty_t * b);
