@@ -53,7 +53,13 @@ npm run setup      # builds libsimavr.a
 npm run build      # compiles protosim → bin/protosim, with Bramble when it is checked out
 ```
 
-`make BRAMBLE=0` builds without Bramble; without the submodule it is left out by itself.
+On Linux, install the libelf development headers (`elfutils-libelf-devel`
+on Fedora or `libelf-dev` on Ubuntu). Use the same compiler for setup
+and build. Both look for simavr in `obj-$(cc -dumpmachine)` under
+`libraries/simavr/simavr`. If you built it elsewhere, pass
+`SIMAVR_LIB=/path/to/libsimavr.a` to Make.
+
+`make BRAMBLE=0` builds without Bramble. Without the submodule it is left out by itself.
 
 ### Windows
 
@@ -670,6 +676,10 @@ For a repeatable comparison with physical UART0, use the
 The kit pairs each UART image with a simulator reference. Run
 `python3 tests/test_board_kit.py path/to/board-kit.zip` to check all
 eleven HEX and UF2 images against their stored bytes without a board.
+After building the [full set of simulation controls](documents/optimization-campaign.md#09a-protoduino-replay),
+pass its output directory in place of the ZIP to check the eleven UART
+and twelve bus model ELFs. The replay writes into a temporary directory
+and leaves all reference files intact.
 
 The simulated UART0 is bridged to your host:
 
@@ -740,6 +750,13 @@ and compares the tool list, CLI verdicts, output and UART bytes before
 moving any new archives into `dist/`. The single-format commands
 `npm run package:ubuntu`, `npm run package:fedora` and `npm run package:arch`
 run the same checks. No system installation is needed for the tests.
+
+Before tagging, run `python3 tests/test_release.py vX.Y.Z` from a
+clean checkout with both backends built. Replace `vX.Y.Z` with the
+intended tag. The [release workflow](.github/workflows/release.yml)
+checks both manifests and lockfiles, the compiled version and all
+three source revisions. Branch builds keep their separate
+`0.0.0-<commit>` snapshot versions.
 
 ## GitHub Pages website
 

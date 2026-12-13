@@ -15,9 +15,11 @@ on:
       - include/**
       - libraries/bramble
       - libraries/simavr
+      - libraries/protoduino
       - examples/demo/**
       - examples/rp2/**
       - tests/test_bramble.sh
+      - tests/test_board_kit.py
       - tests/test_windows_rp2.py
       - tests/test_sleep.py
       - tests/test_pwm*
@@ -30,7 +32,7 @@ permissions:
 jobs:
   firmware:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -50,18 +52,27 @@ jobs:
           echo "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823  $arm.tar.xz" | sha256sum --check
           tar -xf "$arm.tar.xz" -C "$RUNNER_TEMP"
           export PATH="$RUNNER_TEMP/$arm/bin:$PATH"
+          echo "$RUNNER_TEMP/$arm/bin" >> "$GITHUB_PATH"
           arm-none-eabi-gcc --version
           make -C examples/demo
           PICO_SDK_PATH="$PWD/pico-sdk" bash examples/rp2/build.sh
       - name: Verify the firmware on Linux
         run: |
-          git submodule update --init --depth 1 libraries/simavr libraries/bramble
+          git submodule update --init --depth 1 libraries/simavr libraries/bramble libraries/protoduino
           make -C libraries/simavr/simavr -j4
           make -j4 BRAMBLE=1
           bin/protosim --version
           bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
           make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
           bash tests/test_bramble.sh
+      - name: Record Protoduino UART and bus model controls on Linux
+        run: |
+          export PICO_SDK_PATH="$PWD/pico-sdk" PROTOSIM="$PWD/bin/protosim"
+          git submodule status libraries/protoduino
+          bash libraries/protoduino/tools/test_board_uart.sh avr rp2
+          BOARD_PEER=0 BOARD_RATES=115200 bash libraries/protoduino/tools/test_board_uart.sh rp2
+          bash libraries/protoduino/tools/test_board_bus.sh avr rp2
+          python3 -Bu tests/test_board_kit.py libraries/protoduino/tools/out
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: verified-firmware
@@ -72,6 +83,10 @@ jobs:
             examples/demo/demo.elf
             examples/rp2/out/rp2040/*.elf
             examples/rp2/out/rp2350/*.elf
+            libraries/protoduino/tools/out/board_uart-*.elf
+            libraries/protoduino/tools/out/board_uart-*.bin
+            libraries/protoduino/tools/out/board_bus-*-model.elf
+            libraries/protoduino/tools/out/board_bus-*-model.bin
 
   windows:
     needs: firmware
@@ -81,10 +96,6 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: verified-firmware
-          path: examples
       - name: Install fresh UCRT64 tools
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
@@ -102,11 +113,14 @@ jobs:
         shell: pwsh
         run: |
           Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,BuildNumber
-          git submodule update --init --depth 1 libraries/simavr libraries/bramble
+          git submodule update --init --depth 1 libraries/simavr libraries/bramble libraries/protoduino
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git submodule status libraries/simavr libraries/bramble
+          git submodule status libraries/simavr libraries/bramble libraries/protoduino
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           'C:\Tools\msys64\ucrt64\bin' >> $env:GITHUB_PATH
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: verified-firmware
       - name: Build AVR only and check the demo
         shell: cmd
         run: |
@@ -126,3 +140,5 @@ jobs:
           mingw32-make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
       - name: Test RP2040 and RP2350 with native TCP listeners
         run: python -u tests/test_windows_rp2.py
+      - name: Compare all 23 Protoduino controls with Linux
+        run: python -Bu tests/test_board_kit.py libraries/protoduino/tools/out

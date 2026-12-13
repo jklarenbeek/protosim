@@ -139,8 +139,18 @@ builds the AVR demo and RP2 firmware once and verifies them on Linux.
 A fresh Windows Server 2025 runner downloads the same ELF files and
 installs MSYS2 UCRT64. It builds AVR alone, enables Bramble without
 cleaning, then checks the demo, ELF stack reservations, PWM and SPI
-registers and both RP2 targets. The log records the OS build, compiler
-and backend revisions.
+registers and both RP2 targets. It also compares the
+[Protoduino simulation controls](documents/optimization-campaign.md#09a-protoduino-replay)
+against the exact UART bytes recorded on Linux. To repeat that step with
+the downloaded `verified-firmware` artifact, initialize the pinned
+`libraries/protoduino` submodule and pass the extracted controls directory
+to the replay script from the Protosim root.
+
+```bat
+python -Bu tests\test_board_kit.py path\to\verified-firmware\libraries\protoduino\tools\out
+```
+
+The log records the OS build, compiler and source revisions.
 Select **Actions → Native Windows → Run workflow** to repeat the checks
 on demand. Pushes to `main` that touch the listed inputs also run them.
 

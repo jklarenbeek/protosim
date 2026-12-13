@@ -27,7 +27,9 @@ ifeq ($(OS),Windows_NT)
 else
     PYTHON ?= python3
     SRCS = src/protosim.c src/uart_pty.c $(COMMON_SRCS)
-    LDFLAGS = ./libraries/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a -lpthread -lelf
+    # Match the object directory selected by simavr/Makefile.common.
+    SIMAVR_LIB := ./libraries/simavr/simavr/obj-$(shell $(CC) -dumpmachine)/libsimavr.a
+    LDFLAGS = $(SIMAVR_LIB) -lpthread -lelf
     TARGET = bin/protosim
 endif
 
@@ -180,8 +182,8 @@ ifeq ($(OS),Windows_NT)
 		echo Error: libsimavr.a not found. Run: scripts\build-simavr-win.bat & \
 		exit 1 )
 else
-	@if [ ! -f ./libraries/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a ]; then \
-		echo "Error: libsimavr.a not found. Run setup script first."; \
+	@if [ ! -f "$(SIMAVR_LIB)" ]; then \
+		echo "Error: $(SIMAVR_LIB) not found. Run npm run setup with the same compiler."; \
 		exit 1; \
 	fi
 endif

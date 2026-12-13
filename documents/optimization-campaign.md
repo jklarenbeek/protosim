@@ -56,9 +56,9 @@ python3 tests/test_board_kit.py path/to/board-kit.zip --wine
 ```
 
 The [replay](../tests/test_board_kit.py) selects the UART workloads
-only. In a separate comparison the twelve bus model images agreed on
-both hosts. The pin images require wiring and captures. The Windows
-Server run in order **09** predates these workloads.
+from the ZIP. [Order 09a](#09a-protoduino-replay) compares both UART
+and bus models from a build directory. The pin images require wiring
+and captures. The first Windows Server run in **09** predates these workloads.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -82,7 +82,9 @@ Server run in order **09** predates these workloads.
 | 08j | 08, Protoduino 03b | Verified under Wine and Linux | Check PL022 internal loopback and per-controller reset. Retain external device behavior and compare the AVR and RP2 firmware transcripts on both hosts. |
 | 08k | 08b | Verified under Wine and Linux | [Load the RP2350 stack](#08k-shared-rp2-sram) in a fortified build. Check the last bank of each chip, preserve adjacent bytes and run the same ELF files on each host. |
 | 09 | 03, 08k | Verified on Windows Server 2025 | Repeat the [Windows suite](#09-native-windows) in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
+| 09a | 09, Protoduino 10 simulator controls | Linux and Wine passed, native run pending | Compare [eleven UART and twelve bus workloads](#09a-protoduino-replay) byte for byte with the same ELFs on native Windows. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
+| 10a | 10 | Release check pending | [Build on Fedora and Ubuntu](#10a-release-revisions) and verify that the tag, manifests, compiled binary and both backend revisions agree before publishing packages. |
 
 PS11 and the reset and PTY fixes already present in the checkout have
 regression coverage. Keep the existing reset tests. The Bramble UART FIFO
@@ -364,6 +366,21 @@ ATmega2560. The documentation build generated 44 pages and passed
 13 tests. Chromium opened both guides from the homepage and search
 results at 390, 768 and 1440 pixels without horizontal page overflow.
 
+## 10a Release revisions
+
+The v1.0.12 Linux executables reported the tagged commit with a
+`-dirty` suffix. Repeating the workflow's permission change on the
+tagged scripts changed `generate_compdb.sh` from 0644 to 0755. The
+build already has executable setup scripts. The tag job now leaves
+tracked files alone and runs [the release check](../tests/test_release.py)
+before packaging. The branch job still sets snapshot versions.
+
+Fedora's GCC built simavr under `obj-x86_64-redhat-linux`, while the
+linker and the library check looked in `obj-x86_64-linux-gnu`.
+Both now use the compiler target reported by `-dumpmachine`. The
+AVR-only build and the switch to both backends passed without cleaning.
+The SRAM, PWM and SPI tests passed on this host.
+
 ## 08a evidence from Protoduino 05–06
 
 The scheduler benchmark worked on all three targets. In the separate
@@ -631,6 +648,33 @@ command. The Makefile now selects `cmd.exe` on Windows. The
 passed both AVR checks, then `cmd.exe` tried to execute `build` when
 given `build/bramble/test_rp2_sram.exe`. The three test commands now
 use native path separators.
+
+## 09a Protoduino replay
+
+Rebuild from the pinned Protoduino checkout with the toolchains from
+**09** and Node.js. Use a fresh output directory or preserve previous
+builds before regenerating them. Run from the Protosim root with
+`PICO_SDK_PATH` set.
+
+```sh
+git submodule update --init libraries/protoduino
+export PROTOSIM="$PWD/bin/protosim"
+bash libraries/protoduino/tools/test_board_uart.sh avr rp2
+BOARD_PEER=0 BOARD_RATES=115200 bash libraries/protoduino/tools/test_board_uart.sh rp2
+bash libraries/protoduino/tools/test_board_bus.sh avr rp2
+python3 -Bu tests/test_board_kit.py libraries/protoduino/tools/out
+```
+
+The [Windows workflow](../.github/workflows/native-windows.yml) transfers
+only the eleven UART and twelve bus model pairs from these builds. Run
+the same Python command on Windows, or add `--wine` on Linux. The
+replay checks the chip, speed and peer activity on UART, the model
+label and response on each bus, then compares every byte including
+timings. Physical pin probes stay out of this comparison.
+
+The v0.0.14 controls passed on Linux and under isolated Wine 11.23.
+Negative checks rejected a mismatched chip, a pin report, a changed
+SPI reply, a missing model ELF and a one-byte difference.
 
 ## 08k Shared RP2 SRAM
 

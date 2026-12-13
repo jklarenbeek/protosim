@@ -11,7 +11,7 @@ echo "1. Updating system package lists..."
 sudo dnf update -y
 
 echo "2. Installing essential build tools and AVR toolchain..."
-sudo dnf install -y git gcc gcc-c++ make libelf-dev avr-gcc avr-binutils avr-libc avr-gdb avrdude simavr picocom python3 python3-pip curl
+sudo dnf install -y git gcc gcc-c++ make elfutils-libelf-devel avr-gcc avr-binutils avr-libc avr-gdb avrdude simavr picocom python3 python3-pip curl
 
 echo "3. Installing NVM and Node.js..."
 if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then

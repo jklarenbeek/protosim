@@ -30,28 +30,22 @@ jobs:
     - name: Install build dependencies (C)
       run: sudo apt-get update && sudo apt-get install -y gcc make libelf-dev pkg-config gcc-avr avr-libc python3 libarchive-tools
 
-    - name: Make scripts executable
-      run: chmod +x scripts/*.sh
-
-    - name: Set Version
-      id: set_version
+    - name: Set snapshot versions for branch artifacts only
+      if: github.ref_type == 'branch'
       run: |
-        if [[ $GITHUB_REF == refs/tags/v* ]]; then
-          echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
-        else
-          echo "VERSION=0.0.0-$(git rev-parse --short HEAD)" >> $GITHUB_ENV
-        fi
-
-    - name: Bump package versions
-      run: |
-        npm version ${{ env.VERSION }} --no-git-tag-version --allow-same-version
-        cd mcp-server && npm version ${{ env.VERSION }} --no-git-tag-version --allow-same-version
+        version="0.0.0-$(git rev-parse --short HEAD)"
+        npm version "$version" --no-git-tag-version --allow-same-version
+        cd mcp-server && npm version "$version" --no-git-tag-version --allow-same-version
 
     - name: Setup and Build protosim
       run: |
         npm ci --ignore-scripts
         npm run setup
         npm run build
+
+    - name: Verify the tagged source and compiled revisions
+      if: github.ref_type == 'tag'
+      run: python3 tests/test_release.py "$GITHUB_REF_NAME"
 
     - name: Install MCP build dependencies
       run: npm --prefix mcp-server ci --ignore-scripts
