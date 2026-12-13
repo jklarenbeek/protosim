@@ -2,7 +2,7 @@
  * Single-ended parts return to ground, except pull-ups which return to VCC.
  * A driver delivering power therefore has a negative signed branch current. */
 #include "worker.h"
-#include <math.h>
+#include "models.h"
 
 void cs_currents(cs_state *s) {
   cs_board *b = &s->board;
@@ -12,6 +12,16 @@ void cs_currents(cs_state *s) {
     cs_part *c = b->parts + i;
     int a = c->a, z = c->kind == PULLUP ? CS_VCC : c->b;
     double v = s->voltage[a] - s->voltage[z];
+#ifdef CS_ANALOG
+    if (c->kind >= NTC) {
+      double leads[5] = {0};
+      cs_leads(c, s->voltage, leads);
+      s->current[i] = leads[0];
+      for (int j = 0; j < cs_pins(c->kind); j++)
+        leaving[cs_net(c, j)] += leads[j];
+      continue;
+    }
+#endif
     double amps = 0;
     switch (c->kind) {
     case CAPACITOR:

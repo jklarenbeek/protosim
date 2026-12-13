@@ -85,7 +85,7 @@ def recordings(directory, sketches):
         "35": ("porch",), "40": ("blink",), "60": ("beat",)
     } if sketches else {
         "circuits-feedback": ("drive",), "deep_callstack": ("eight", "two"),
-        "struct_watch": ("alive", "trail"), "rp2-pwm_probe": ("moona", "moonb"),
+        "struct_watch": ("alive", "trail"), "pixels": ("data","rgbw"), "rp2-pwm_probe": ("moona", "moonb"),
         "rp2-multicore": ("dancer",)
     })
     paths = list(directory.glob("*.bin"))

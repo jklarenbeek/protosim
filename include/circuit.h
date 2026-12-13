@@ -24,10 +24,22 @@ typedef enum {
   SOURCE,
   TX_BIT,
   CLOCK_SOURCE,
+  WS2812B,
+  SK6812,
   RESISTOR,
   CAPACITOR,
   INDUCTOR,
   LAMP,
+  NTC,
+  DIODE,
+  SCHOTTKY,
+  ZENER,
+  NPN,
+  PNP,
+  NMOS,
+  PMOS,
+  RGB_LED,
+  RGBW_LED,
   CS_KINDS
 } cs_kind;
 
@@ -36,13 +48,57 @@ typedef struct {
   cs_kind kind;
   int a, b, channel, x, y;
   double value;
+  int control, die[4], pixel;
+  bool anode, grbw;
 } cs_part;
 
-typedef enum { CS_UART_ECHO, CS_SPI_LOOP, CS_I2C_MEMORY } cs_bus_kind;
+#define CS_PIXELS 16
+#define CS_OLED_BYTES 1024
+static inline bool cs_rgb(cs_kind k) { return k == RGB_LED || k == RGBW_LED; }
+static inline bool cs_pixel(cs_kind k) { return k == WS2812B || k == SK6812; }
+static inline bool cs_three(cs_kind k) { return k >= NPN && k <= PMOS; }
+static inline int cs_pins(cs_kind k) {
+  return cs_rgb(k) ? (k == RGB_LED ? 4 : 5) : cs_three(k) ? 3 : (k == SWITCH || k >= RESISTOR) ? 2 : 1;
+}
+static inline int cs_net(const cs_part *c, int j) {
+  if (!j) return c->a;
+  if (cs_rgb(c->kind)) return c->die[j - 1];
+  return j == 1 ? c->b : c->control;
+}
+static inline const char *cs_key(cs_kind k, int j) {
+  static const char *const keys[] = {"a", "red", "green", "blue", "white"};
+  return cs_rgb(k) ? keys[j] : !j ? "a" : j == 1 ? "b" : "control";
+}
+static inline double cs_default(cs_kind k) {
+  switch (k) {
+  case DIODE:
+    return .62;
+  case SCHOTTKY:
+    return .25;
+  case ZENER:
+    return 3.3;
+  case NPN:
+  case PNP:
+    return 100;
+  case NMOS:
+    return 1.75;
+  case PMOS:
+    return .7;
+  case RGB_LED:
+  case RGBW_LED:
+    return 220;
+  case NTC:
+    return 25;
+  default:
+    return 0;
+  }
+}
+typedef enum { CS_UART_ECHO, CS_SPI_LOOP, CS_I2C_MEMORY, CS_SSD1306, CS_TMP102 } cs_bus_kind;
 typedef struct {
   char id[CS_NAME];
   cs_bus_kind kind;
   uint8_t port, address, mask, data[256];
+  double temperature;
 } cs_device;
 
 typedef struct {
@@ -57,7 +113,7 @@ typedef struct {
   cs_lesson lesson;
   cs_part parts[CS_PARTS];
   cs_device devices[CS_DEVICES];
-  int device_count;
+  int device_count, pixels;
   char net[CS_NETS][CS_NAME];
   int count, nets;
   double vcc;

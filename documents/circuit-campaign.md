@@ -31,6 +31,15 @@ Physical board measurements stay in the
 | CS14 | CS13 | Provide a matching interactive circuit for each example in both repositories. | Verified on Linux |
 | CS15 | CS14 | Compile and run the examples, verify trace physics, document host checks and publish. | Verified on Linux |
 
+## Component expansion
+
+| Order | Depends on | Acceptance gate | Status |
+| --- | --- | --- | --- |
+| CS16 | CS15 | Check forward and reverse conduction, gain, saturation, gate polarity, temperature and branch balance. | Verified on Linux |
+| CS17 | CS16 | Verify independent LED dies and decode timed RGB and RGBW GPIO transmissions. | Verified on Linux |
+| CS18 | CS17 | Run firmware against an I²C temperature sensor and OLED on AVR and RP2. | Active |
+| CS19 | CS18 | Wire components in the editor, replay pixels, verify lean builds and publish the component guide. | Ready after CS18 |
+
 ## CS01 · JSON document
 
 Use `make CIRCUIT=1`, then `python3 tests/test_circuit.py`. The two

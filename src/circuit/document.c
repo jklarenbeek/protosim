@@ -18,9 +18,10 @@
     snprintf(error, CS_ERROR, __VA_ARGS__);                                                                  \
     return false;                                                                                            \
   } while (0)
-const char *const cs_kinds[] = {"output", "input",    "drain",     "adc",      "led",
-                                "switch", "pullup",   "pulldown",  "source",   "tx-bit",
-                                "clock",  "resistor", "capacitor", "inductor", "lamp"};
+const char *const cs_kinds[] = {
+    "output", "input",    "drain",   "adc",         "led",      "switch",    "pullup",   "pulldown", "source",
+    "tx-bit", "clock",    "ws2812b", "sk6812-rgbw", "resistor", "capacitor", "inductor", "lamp",     "ntc",
+    "diode",  "schottky", "zener",   "npn",         "pnp",      "nmos",      "pmos",     "rgb",      "rgbw"};
 
 static bool valid_tree(yyjson_val *item, unsigned depth) {
   if (depth > 32) return false;
@@ -179,7 +180,7 @@ static bool compile(cs_board *b, char *error) {
     const char *id = yyjson_get_str(k);
     if (!identifier(id)) FAIL("invalid component id");
     strcpy(c->id, id);
-    if (!members(v, " kind a b pin channel value x y extensions ", error)) return false;
+
     yyjson_val *kind = yyjson_obj_get(v, "kind");
     while (c->kind < CS_KINDS && !yyjson_equals_str(kind, cs_kinds[c->kind]))
       c->kind++;
@@ -187,15 +188,45 @@ static bool compile(cs_board *b, char *error) {
     yyjson_val *second = yyjson_obj_get(v, "b"), *pin = yyjson_obj_get(v, "pin"),
                *channel = yyjson_obj_get(v, "channel");
     yyjson_val *x = yyjson_obj_get(v, "x"), *y = yyjson_obj_get(v, "y"), *value = yyjson_obj_get(v, "value");
-    bool pair = c->kind == SWITCH || c->kind >= RESISTOR;
-    bool valued = pair || c->kind == SOURCE || c->kind == TX_BIT || c->kind == CLOCK_SOURCE;
+    cs_kind type = c->kind;
+    bool rgb = cs_rgb(type);
+    const char *fields = type == RGBW_LED ? " kind a red green blue white anode value x y extensions "
+                         : rgb            ? " kind a red green blue anode value x y extensions "
+                         : type == SK6812 ? " kind a value order x y extensions "
+                         : cs_three(type) ? " kind a b control value x y extensions "
+                                          : " kind a b pin channel value x y extensions ";
+    if (!members(v, fields, error)) return false;
+    bool pair = !rgb && (type == SWITCH || type >= RESISTOR);
+    bool valued = (pair && type < NTC) || c->kind == SOURCE || c->kind == TX_BIT || c->kind == CLOCK_SOURCE;
     if ((second != NULL) != pair || (pin != NULL) != (c->kind <= DRAIN) ||
-        (channel != NULL) != (c->kind == ADC_PIN) || (value != NULL) != valued)
+        (channel != NULL) != (c->kind == ADC_PIN) ||
+        ((value != NULL) != valued && type < NTC && !cs_pixel(type)))
       FAIL("%s: wrong fields for %s", id, cs_kinds[c->kind]);
     c->a = net(b, yyjson_get_str(yyjson_obj_get(v, "a")));
     c->b = second ? net(b, yyjson_get_str(second)) : CS_GND;
     if (c->a < 0 || c->b < 0 || (pair && c->a == c->b))
       FAIL("%s: invalid or identical terminals or too many nets", id);
+    for (int j = rgb ? 1 : 2; j < cs_pins(type); ++j) {
+      const char *key = cs_key(type, j);
+      int t = net(b, yyjson_get_str(yyjson_obj_get(v, key)));
+      if (t < 0) FAIL("%s: invalid or missing %s terminal", id, key);
+      if (rgb)
+        c->die[j - 1] = t;
+      else
+        c->control = t;
+    }
+    yyjson_val *anode = yyjson_obj_get(v, "anode");
+    if (anode && !yyjson_is_bool(anode)) FAIL("%s: invalid LED polarity", id);
+    c->anode = yyjson_get_bool(anode);
+    yyjson_val *order = yyjson_obj_get(v, "order");
+    if (order && !yyjson_equals_str(order, "rgbw") && !yyjson_equals_str(order, "grbw"))
+      FAIL("%s: invalid pixel order", id);
+    c->grbw = yyjson_equals_str(order, "grbw");
+    if (cs_pixel(type)) {
+      if (b->pixels == CS_PIXELS) FAIL("%s: too many addressable pixel probes", id);
+      c->pixel = b->pixels++;
+    }
+    c->value = cs_default(type);
     if (pin) {
       if (!identifier(yyjson_get_str(pin))) FAIL("%s: invalid pin", id);
       strcpy(c->pin, yyjson_get_str(pin));
@@ -205,11 +236,16 @@ static bool compile(cs_board *b, char *error) {
       c->channel = (int)yyjson_get_num(channel);
     }
     if (value) {
-      bool ok = c->kind == SWITCH         ? number(value, 0, 1, true)
-                : c->kind == SOURCE       ? number(value, 0, b->vcc, false)
-                : c->kind == TX_BIT       ? number(value, 0, 7, true)
-                : c->kind == CLOCK_SOURCE ? number(value, 0.001, 500000, false)
-                                          : number(value, 1e-12, 1e12, false);
+      bool ok = cs_pixel(type)               ? number(value, 0, 1023, true)
+                : type == NTC                ? number(value, -40, 125, false)
+                : type == NPN || type == PNP ? number(value, 1, 1000, false)
+                : rgb                        ? number(value, 0, 1e9, false)
+                : type >= DIODE              ? number(value, 0.01, 100, false)
+                : c->kind == SWITCH          ? number(value, 0, 1, true)
+                : c->kind == SOURCE          ? number(value, 0, b->vcc, false)
+                : c->kind == TX_BIT          ? number(value, 0, 7, true)
+                : c->kind == CLOCK_SOURCE    ? number(value, 0.001, 500000, false)
+                                             : number(value, 1e-12, 1e12, false);
       if (!ok || (c->kind == CLOCK_SOURCE && yyjson_get_num(value) * b->tick_us > 500000))
         FAIL("%s: invalid value or clock faster than sample rate", id);
       c->value = yyjson_get_num(value);

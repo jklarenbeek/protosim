@@ -64,12 +64,17 @@ GUI ?= 0
 CIRCUIT ?= $(GUI)
 ANALOG ?= 1
 BUS ?= 1
+PIXELS ?= 1
 # Circuits use strict JSON and whole documents. Preserve UTF-8 validation
 # and fast decimal conversions for the live trace reader.
 JSON_CFLAGS = -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1
 ifeq ($(CIRCUIT),1)
     CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit $(JSON_CFLAGS)
     CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o src/circuit/current.o src/circuit/avr_pwm.o
+    ifeq ($(PIXELS),1)
+        CFLAGS += -DCS_PIXEL_DECODER
+        CS_OBJS += src/circuit/pixels.o
+    endif
     ifeq ($(ANALOG),1)
         CFLAGS += -DCS_ANALOG
         CS_OBJS += src/circuit/analog.o
@@ -124,7 +129,8 @@ build/circuit/yyjson.o: build/circuit/yyjson.c build/circuit/yyjson.h
 	$(CC) -O2 $(JSON_CFLAGS) -c $< -o $@
 ifeq ($(CIRCUIT),1)
 src/protosim.o $(filter src/circuit/%,$(CS_OBJS)): include/circuit.h build/circuit/yyjson.h src/circuit/worker.h include/sim.h
-src/circuit/worker.o src/circuit/digital.o src/circuit/bus.o: FORCE
+src/circuit/analog.o src/circuit/current.o: src/circuit/models.h
+src/circuit/worker.o src/circuit/digital.o src/circuit/current.o src/circuit/bus.o: FORCE
 src/circuit/worker.o src/circuit/bus.o src/circuit/bus_avr.o src/circuit/bus_rp.o: src/circuit/bus.h
 src/circuit/bus_rp.o: src/circuit/bus_rp.c build/bramble/include/emulator.h
 	$(CC) -O2 -Wall -Iinclude -Ibuild/circuit $(BRAMBLE_INC) $(JSON_CFLAGS) -c src/circuit/bus_rp.c -o $@

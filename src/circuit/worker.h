@@ -8,7 +8,8 @@ typedef struct {
   sim_pin_t pin[CS_PARTS];
   int level[CS_PARTS], applied[CS_PARTS], root[CS_NETS];
   double voltage[CS_NETS], history[CS_PARTS], current[CS_PARTS];
-  bool analog;
+  bool analog, nonlinear;
+  double estimate[CS_NETS];
   char error[CS_ERROR];
 } cs_state;
 
@@ -17,6 +18,7 @@ bool cs_digital(cs_state *s, double seconds);
 bool cs_analog(cs_state *s, double seconds);
 extern bool cs_pending;
 void cs_currents(cs_state *s);
+void cs_pixels(cs_state *s, uint64_t now, unsigned hz, FILE *record, bool interactive);
 void cs_avr_pwm_init(void);
 int cs_avr_oc1b(int gpio);
 const cs_lesson *cs_attached_lesson(void);

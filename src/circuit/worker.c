@@ -181,6 +181,9 @@ bool cs_update(void) {
     }
   }
 emit:
+#ifdef CS_PIXEL_DECODER
+  if (b->pixels) cs_pixels(s, now, sim->hz(), with_flow ? record : NULL, interactive);
+#endif
   if (sample(now)) return true;
   snprintf(s->error, CS_ERROR, "trace write or batch acknowledgement failed");
 failed:
@@ -220,6 +223,7 @@ bool cs_attach(const char *file, const char *trace, bool flow) {
     s->level[i] = -1;
     if (c->kind == TX_BIT) latch = true;
     if (c->kind >= RESISTOR) s->analog = true;
+    if (c->kind >= NTC) s->nonlinear = true;
     if (c->kind > DRAIN) continue;
     const char *end;
     char id[CS_NAME], pin[CS_NAME];
@@ -237,6 +241,12 @@ bool cs_attach(const char *file, const char *trace, bool flow) {
     }
     if (c->kind != INPUT_PIN) sim->watch(s->pin[i], edge, NULL);
   }
+#ifndef CS_PIXEL_DECODER
+  if (b->pixels) {
+    snprintf(s->error, CS_ERROR, "addressable LEDs require PIXELS=1");
+    goto failed;
+  }
+#endif
 #ifndef CS_ANALOG
   if (s->analog) {
     snprintf(s->error, CS_ERROR, "passive components require ANALOG=1");
