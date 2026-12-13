@@ -133,6 +133,15 @@ protosim running examples\demo\demo.elf on atmega328p at 16000000 Hz
 
 ## RP2040 and RP2350 on Windows
 
+The [Native Windows workflow](.github/workflows/native-windows.yml)
+builds the AVR demo and RP2 firmware once and verifies them on Linux.
+A fresh Windows Server 2025 runner downloads the same ELF files and
+installs MSYS2 UCRT64. It builds AVR alone, enables Bramble without
+cleaning, then checks the demo, PWM and SPI registers and both RP2
+targets. The log records the OS build, compiler and backend revisions.
+Select **Actions → Native Windows → Run workflow** to repeat the checks
+on demand. Pushes to `main` that touch the listed inputs also run them.
+
 The same `bin\protosim.exe` runs AVR, RP2040 and RP2350 Arm images. Make
 enables Bramble when its submodule is present. Use `mingw32-make BRAMBLE=0`
 for AVR alone or `mingw32-make BRAMBLE=1` to require both backends.

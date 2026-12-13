@@ -1,0 +1,127 @@
+name: Native Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/native-windows.yml
+      - Makefile
+      - scripts/build-info.py
+      - scripts/build-simavr-win.bat
+      - scripts/generate_core_decl.py
+      - scripts/prepare-*.py
+      - src/**
+      - include/**
+      - libraries/bramble
+      - libraries/simavr
+      - examples/demo/**
+      - examples/rp2/**
+      - tests/test_bramble.sh
+      - tests/test_windows_rp2.py
+      - tests/test_sleep.py
+      - tests/test_pwm*
+      - tests/test_spi_loopback.c
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: raspberrypi/pico-sdk
+          ref: a1438dff1d38bd9c65dbd693f0e5db4b9ae91779 # 2.2.0
+          path: pico-sdk
+          persist-credentials: false
+      - name: Build the AVR and RP2 firmware once
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libelf-dev gcc-avr avr-libc
+          arm=arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi
+          curl -fsSL --retry 3 "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/$arm.tar.xz" -o "$arm.tar.xz"
+          echo "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823  $arm.tar.xz" | sha256sum --check
+          tar -xf "$arm.tar.xz" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/$arm/bin:$PATH"
+          arm-none-eabi-gcc --version
+          make -C examples/demo
+          PICO_SDK_PATH="$PWD/pico-sdk" bash examples/rp2/build.sh
+      - name: Verify the firmware on Linux
+        run: |
+          git submodule update --init --depth 1 libraries/simavr libraries/bramble
+          make -C libraries/simavr/simavr -j4
+          make -j4 BRAMBLE=1
+          bin/protosim --version
+          bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
+          make BRAMBLE=1 test-pwm-clock test-spi-loopback
+          bash tests/test_bramble.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: verified-firmware
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+          path: |
+            examples/demo/demo.elf
+            examples/rp2/out/rp2040/*.elf
+            examples/rp2/out/rp2350/*.elf
+
+  windows:
+    needs: firmware
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: verified-firmware
+          path: examples
+      - name: Install fresh UCRT64 tools
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          location: C:\Tools
+          release: true
+          update: true
+          cache: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-libelf
+            mingw-w64-ucrt-x86_64-python
+      - name: Record Windows and backend revisions
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,BuildNumber
+          git submodule update --init --depth 1 libraries/simavr libraries/bramble
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git submodule status libraries/simavr libraries/bramble
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          'C:\Tools\msys64\ucrt64\bin' >> $env:GITHUB_PATH
+      - name: Build AVR only and check the demo
+        shell: cmd
+        run: |
+          gcc --version || exit /b 1
+          mingw32-make --version || exit /b 1
+          python --version || exit /b 1
+          call scripts\build-simavr-win.bat || exit /b 1
+          mingw32-make -j4 BRAMBLE=0 || exit /b 1
+          bin\protosim.exe --version || exit /b 1
+          bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
+      - name: Enable Bramble without cleaning and repeat the AVR check
+        shell: cmd
+        run: |
+          mingw32-make -j4 BRAMBLE=1 || exit /b 1
+          bin\protosim.exe --version || exit /b 1
+          bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready" || exit /b 1
+          mingw32-make BRAMBLE=1 test-pwm-clock test-spi-loopback
+      - name: Test RP2040 and RP2350 with native TCP listeners
+        run: python -u tests/test_windows_rp2.py
