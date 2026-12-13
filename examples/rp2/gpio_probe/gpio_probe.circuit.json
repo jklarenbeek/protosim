@@ -1,0 +1,23 @@
+{
+  "$circuit": "0.1",
+  "title": "Two banks of fireflies",
+  "vcc": 3.3,
+  "tickUs": 1,
+  "lesson": {
+    "target": "rp2350",
+    "ms": 8,
+    "baud": 115200,
+    "question": "Can GP47 change without lighting GP15?",
+    "observe": "GP39 must be high. The firmware checks edges faster than a sample. See F2."
+  },
+  "components": {
+    "GP15": {"kind": "output", "a": "low", "pin": "GP15", "x": 1, "y": 2},
+    "GP47": {"kind": "output", "a": "high", "pin": "GP47", "x": 1, "y": 3},
+    "GP39": {"kind": "input", "a": "sky", "pin": "GP39", "x": 1, "y": 1},
+    "Bias": {"kind": "pullup", "a": "sky", "x": 4, "y": 1},
+    "R2": {"kind": "resistor", "a": "low", "b": "lowOut", "value": 330, "x": 4, "y": 2},
+    "Low": {"kind": "lamp", "a": "lowOut", "b": "GND", "value": 680, "x": 7, "y": 2},
+    "R3": {"kind": "resistor", "a": "high", "b": "highOut", "value": 330, "x": 4, "y": 3},
+    "High": {"kind": "lamp", "a": "highOut", "b": "GND", "value": 680, "x": 7, "y": 3}
+  }
+}

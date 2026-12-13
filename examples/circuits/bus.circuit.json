@@ -2,11 +2,29 @@
   "$circuit": "0.1",
   "title": "Peripheral loopback",
   "vcc": 3.3,
-  "tickUs": 10,
-  "components": {},
+  "tickUs": 5,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 5,
+    "baud": 115200,
+    "question": "Can three different buses spell USI?",
+    "observe": "U starts the echo. S follows inverted SPI. I confirms the memory write."
+  },
+  "components": {
+    "TX2": {"kind": "tx-bit", "a": "echo", "value": 2, "x": 1, "y": 1},
+    "Bias2": {"kind": "pulldown", "a": "echo", "x": 1, "y": 2},
+    "Echo": {"kind": "led", "a": "echo", "x": 1, "y": 3},
+    "TX1": {"kind": "tx-bit", "a": "invert", "value": 1, "x": 4, "y": 1},
+    "Bias1": {"kind": "pulldown", "a": "invert", "x": 4, "y": 2},
+    "Invert": {"kind": "led", "a": "invert", "x": 4, "y": 3},
+    "TX3": {"kind": "tx-bit", "a": "memory", "value": 3, "x": 7, "y": 1},
+    "Bias3": {"kind": "pulldown", "a": "memory", "x": 7, "y": 2},
+    "Memory": {"kind": "led", "a": "memory", "x": 7, "y": 3}
+  },
   "devices": {
-    "terminal": { "kind": "uart-echo", "port": 0 },
-    "mirror": { "kind": "spi-loopback", "port": 0, "xor": 255 },
-    "sensor": { "kind": "i2c-memory", "port": 0, "address": 80, "initial": [17, 34, 51] }
+    "terminal": {"kind": "uart-echo", "port": 0},
+    "mirror": {"kind": "spi-loopback", "port": 0, "xor": 255},
+    "sensor": {"kind": "i2c-memory", "port": 0, "address": 80, "initial": [17, 34, 51]}
   }
 }

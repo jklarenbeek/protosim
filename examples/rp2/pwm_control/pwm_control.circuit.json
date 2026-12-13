@@ -1,0 +1,24 @@
+{
+  "$circuit": "0.1",
+  "title": "The reluctant metronome",
+  "vcc": 3.3,
+  "tickUs": 5,
+  "lesson": {
+    "target": "rp2040",
+    "ms": 25,
+    "baud": 115200,
+    "question": "Can a stopped PWM slice leave a pin high?",
+    "observe": "Compare the twins GP10 and GP26. GP11 stays high when the counter stops."
+  },
+  "components": {
+    "GP10": {"kind": "output", "a": "beat", "pin": "GP10", "x": 1, "y": 1},
+    "GP26": {"kind": "output", "a": "mirror", "pin": "GP26", "x": 1, "y": 2},
+    "GP11": {"kind": "output", "a": "pause", "pin": "GP11", "x": 1, "y": 3},
+    "R1": {"kind": "resistor", "a": "beat", "b": "beatOut", "value": 330, "x": 4, "y": 1},
+    "Beat": {"kind": "lamp", "a": "beatOut", "b": "GND", "value": 680, "x": 7, "y": 1},
+    "R2": {"kind": "resistor", "a": "mirror", "b": "mirrorOut", "value": 330, "x": 4, "y": 2},
+    "Mirror": {"kind": "lamp", "a": "mirrorOut", "b": "GND", "value": 680, "x": 7, "y": 2},
+    "R3": {"kind": "resistor", "a": "pause", "b": "pauseOut", "value": 330, "x": 4, "y": 3},
+    "Pause": {"kind": "lamp", "a": "pauseOut", "b": "GND", "value": 680, "x": 7, "y": 3}
+  }
+}

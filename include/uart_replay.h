@@ -12,6 +12,7 @@ extern int uart_replay_failed;
 int uart_replay_finish(void);
 #ifdef PROTOSIM_CIRCUIT
 extern int uart_replay_interactive;
+extern unsigned uart_replay_delay_ms;
 unsigned uart_replay_room(void);
 void uart_replay_queue(const uint8_t *bytes, unsigned count);
 #endif

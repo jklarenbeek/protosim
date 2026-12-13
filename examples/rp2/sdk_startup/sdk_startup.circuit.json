@@ -1,0 +1,21 @@
+{
+  "$circuit": "0.1",
+  "title": "First light at 115200",
+  "vcc": 3.3,
+  "tickUs": 5,
+  "lesson": {
+    "target": "rp2350",
+    "ms": 35,
+    "baud": 115200,
+    "question": "How long do 23 UART frames take?",
+    "observe": "Measure the first burst. F2 confirms the clock and alarm tests."
+  },
+  "components": {
+    "TX5": {"kind": "tx-bit", "a": "flash", "value": 5, "x": 1, "y": 1},
+    "TX6": {"kind": "tx-bit", "a": "tail", "value": 6, "x": 1, "y": 3},
+    "R1": {"kind": "resistor", "a": "flash", "b": "flashOut", "value": 330, "x": 4, "y": 1},
+    "Flash": {"kind": "lamp", "a": "flashOut", "b": "GND", "value": 680, "x": 7, "y": 1},
+    "R3": {"kind": "resistor", "a": "tail", "b": "tailOut", "value": 1000, "x": 4, "y": 3},
+    "Tail": {"kind": "capacitor", "a": "tailOut", "b": "GND", "value": 1.1e-07, "x": 7, "y": 3}
+  }
+}

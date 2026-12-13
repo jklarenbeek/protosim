@@ -27,7 +27,7 @@
 #include "circuit.h"
 #include "worker.h"
 static const char *opt_circuit, *opt_trace;
-static bool opt_flow, opt_console;
+static bool opt_flow, opt_console, opt_replay;
 #endif
 
 /* ═══════════════════════════════════════════════════════════════
@@ -90,6 +90,7 @@ static void version(void) {
 
 static void usage(FILE *out, const char *self) {
 #ifdef PROTOSIM_CIRCUIT
+  fprintf(out, "  --circuit-replay      Send the UTF-8 lesson input on UART0 at the lesson baud rate\n");
   fprintf(out, "  --circuit-console     Accept paced UART0 input from the local circuit editor\n");
   fprintf(out, "  --circuit-flow        Include signed branch amperes and UART0 events in the trace\n");
   fprintf(out, "Circuit: %s --circuit-check FILE [--save FILE]\n", self);
@@ -225,6 +226,8 @@ static void parse_options(int argc, char *argv[]) {
 #ifdef PROTOSIM_CIRCUIT
     } else if (!strcmp(argv[i], "--circuit")) {
       opt_circuit = option_arg(&i, argc, argv);
+    } else if (!strcmp(argv[i], "--circuit-replay")) {
+      opt_replay = true;
     } else if (!strcmp(argv[i], "--circuit-console")) {
       opt_console = true;
     } else if (!strcmp(argv[i], "--circuit-flow")) {
@@ -349,6 +352,10 @@ int main(int argc, char *argv[]) {
   sim = choose_backend(argc, argv);
   parse_options(argc, argv);
 #ifdef PROTOSIM_CIRCUIT
+  if (opt_replay && (!opt_circuit || opt_console || opt_uart0_in || opt_uart0_file || opt_uart0_baud)) {
+    fprintf(stderr, "ERROR: --circuit-replay needs --circuit and exclusive use of UART0 input\n");
+    return 1;
+  }
   if (opt_console) {
     if (!opt_trace || strcmp(opt_trace, "-") || opt_uart0_in || opt_uart0_file) {
       fprintf(stderr, "ERROR: --circuit-console requires interactive trace and no input replay\n");
@@ -382,8 +389,20 @@ int main(int argc, char *argv[]) {
   signal(SIGTERM, on_stop_signal);
   signal(SIGINT, on_stop_signal);
   stimulus_setup();
+  const char *replay = opt_uart0_in;
 #ifdef PROTOSIM_CIRCUIT
   if (opt_circuit && !cs_attach(opt_circuit, opt_trace, opt_flow)) return 1;
+  if (opt_replay) {
+    /* Keep UTF-8, control bytes and line endings out of the system argv encoding. */
+    const cs_lesson *lesson = cs_attached_lesson();
+    if (!lesson->send || !*lesson->send) {
+      fprintf(stderr, "ERROR: --circuit-replay needs nonempty lesson.send\n");
+      return 1;
+    }
+    replay = lesson->send;
+    opt_uart0_baud = lesson->baud;
+    uart_replay_delay_ms = lesson->delay_ms;
+  }
 #endif
   sim->prepare();
 
@@ -391,7 +410,7 @@ int main(int argc, char *argv[]) {
   int headless_uart = sim_uart_headless();
   if (headless_uart) {
     printf("[UART] Headless mode enabled. Bypassing TCP/PTY.\n");
-    if (uart_replay_start(opt_uart0_in, opt_uart0_file, opt_uart0_baud, opt_uart0_out, opt_exit_on_uart)) {
+    if (uart_replay_start(replay, opt_uart0_file, opt_uart0_baud, opt_uart0_out, opt_exit_on_uart)) {
       uart_replay_finish();
       sim->stop(headless_uart);
       return 1;

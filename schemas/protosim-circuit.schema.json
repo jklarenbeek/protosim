@@ -19,6 +19,7 @@
         "hz": { "type": "integer", "minimum": 1, "maximum": 500000000 },
         "baud": { "type": "integer", "minimum": 1, "maximum": 4000000, "default": 9600 },
         "soft": { "type": "boolean" },
+        "sendAfterMs": { "type": "integer", "minimum": 0, "maximum": 59999 },
         "send": { "type": "string", "maxLength": 512 },
         "question": { "type": "string", "minLength": 1 },
         "observe": { "type": "string", "minLength": 1 }

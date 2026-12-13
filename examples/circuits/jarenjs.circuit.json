@@ -1,0 +1,20 @@
+{
+  "$circuit": "0.1",
+  "title": "The JSON time machine",
+  "vcc": 5,
+  "tickUs": 10,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 12,
+    "baud": 9600,
+    "question": "Does a larger C1 change the switching thresholds?",
+    "observe": "Compare the 220 nF edit with feedback at 100 nF using the same ELF."
+  },
+  "components": {
+    "PB1": {"kind": "output", "pin": "B1", "a": "drive", "x": 1, "y": 2},
+    "R1": {"kind": "resistor", "a": "drive", "b": "sense", "value": 10000, "x": 4, "y": 2},
+    "C1": {"kind": "capacitor", "a": "sense", "b": "GND", "value": 2.2e-07, "x": 7, "y": 4},
+    "ADC0": {"kind": "adc", "channel": 0, "a": "sense", "x": 1, "y": 4}
+  }
+}

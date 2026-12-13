@@ -92,16 +92,12 @@ void session_start(desktop *a) {
     args[pos++] = "--soft-uart";
     args[pos++] = soft;
   }
-  if (a->live || (lesson->send && *lesson->send)) {
+  if (a->live) {
     args[pos++] = "--uart0-baud";
     args[pos++] = baud;
-    if (a->live)
-      args[pos++] = "--circuit-console";
-    else {
-      args[pos++] = "--uart0-in";
-      args[pos++] = lesson->send;
-    }
-  }
+    args[pos++] = "--circuit-console";
+  } else if (lesson->send && *lesson->send)
+    args[pos++] = "--circuit-replay";
   SDL_PropertiesID props = SDL_CreateProperties();
   SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
   SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);

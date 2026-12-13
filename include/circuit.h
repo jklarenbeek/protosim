@@ -48,7 +48,7 @@ typedef struct {
 typedef struct {
   /* All strings belong to the immutable JSON document. */
   const char *target, *question, *observe, *send;
-  unsigned ms, hz, baud;
+  unsigned ms, hz, baud, delay_ms;
   bool soft;
 } cs_lesson;
 

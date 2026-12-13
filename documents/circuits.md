@@ -2,7 +2,8 @@
 
 Build the optional circuit worker to load a schematic alongside a firmware
 image. Each simulation owns an MCU clock and a circuit. No board is needed.
-The [campaign](circuit-campaign.md) tracks availability by module and host.
+Start with [79 circuit lessons](circuit-lessons.md) to choose an experiment,
+or follow the [campaign](circuit-campaign.md) for measurements and host coverage.
 
 ## Run the feedback oscillator
 
@@ -191,7 +192,7 @@ bin/protosim-circuit build/new.json --new
 
 Open an existing document without firmware to edit it. Provide firmware as
 the second argument to simulate. Use `--worker PATH` to select a different
-worker, or `-m` and `-f` for AVR chip and frequency. The default run is 16 ms.
+worker, or `-m` and `-f` for AVR chip and frequency. The editor uses the lesson duration or 16 ms if no lesson is present.
 Choose a longer time window to operate switches. Run restarts the simulation.
 Space pauses and resumes between batches. After completion, an eight-second
 replay loops over the retained samples. Press Space to freeze or resume.
@@ -228,8 +229,7 @@ convention to electron motion. V hides the arrows. The measured sign always
 uses terminal A to B, or into the part at A for a single-ended component.
 A pin sourcing a load therefore has negative current. Marker speed grows
 logarithmically with absolute current and is capped to avoid apparent
-reversals. Below 1 nA no arrow is drawn. This is a visual scale, not a
-particle velocity. No markers cross the dielectric of a capacitor.
+reversals. Below 1 nA no arrow is drawn. Use the inspector for quantitative current. No markers cross the dielectric of a capacitor.
 Use `--no-flow` to start without markers and `--frame 0.25` with
 `--snapshot` for the first quarter of the captured time span.
 
@@ -243,6 +243,8 @@ the exact UART0 bytes. A TX bit indicator is a decoded byte monitor. It
 does not reproduce start, stop and data transitions on the physical pin.
 
 ## Talk to firmware
+
+![A simulated Mega sends one temperature to two subscribers](circuit-terminal.png)
 
 Press F2 to swap the schematic and the 80 by 24 terminal. A normal run
 shows recorded UART0 output. **Connect** (F3 in the terminal) restarts
@@ -264,6 +266,26 @@ colors. It ignores control strings such as OSC. It has no network client,
 terminal subprocess or file transfer support. Use `--uart0-out` on the
 worker for a complete raw transcript. Hardware and two-pin serial both
 use the simulator's receive pacing. The two-pin port is half duplex.
+
+## Lesson controls
+
+An optional `lesson` object records the target, run length in milliseconds
+(`ms`), a question and an observation. For AVR, set `hz` as well. In the
+desktop, explicit `-m`, `-f` and `--ms` override the defaults. With
+`soft: true`, the simulator receives on PB0 and sends on PB1. Set
+`baud` for the port. The default is 9600.
+
+If `send` is present the editor starts the worker with `--circuit-replay`.
+This reads up to 512 UTF-8 bytes directly from the document, preserving
+CR, LF and Unicode even on hosts with a different command-line encoding.
+`sendAfterMs` optionally leaves startup time for half-duplex replies. The
+first byte is scheduled one frame after that time. The delay must be
+shorter than the lesson. Explicit UART input, replay and live input are
+mutually exclusive. For raw data containing NUL, use `--uart0-in-file`.
+
+When invoking the worker directly, supply board, time and soft UART flags
+as usual. The [lesson runner](../scripts/circuit-examples.py) does this for you.
+Replay changes only the UART input. No document can start a program.
 
 ## Local worker protocol
 

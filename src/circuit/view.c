@@ -609,13 +609,32 @@ static void schematic(desktop *a, point *cur) {
     }
   }
   double spine[CS_NETS];
+  bool horizontal[CS_NETS] = {false};
   for (int n = 2; n < a->board.nets; n++)
     if (ends[n] > 1) {
       spine[n] = !isfinite(west[n])   ? east[n] - 30
                  : !isfinite(east[n]) ? west[n] + 30
                                       : (west[n] + east[n]) / 2;
-      wire(spine[n], low[n], spine[n], high[n], 3, potential(a, cur, n));
-      // Flow down each trunk equals the net injection above that junction.
+      // Same-facing terminals on a single row would otherwise route the
+      // wire through the components. Put their junctions between grid rows.
+      horizontal[n] = low[n] == high[n] && (!isfinite(east[n]) || !isfinite(west[n]) || west[n] > east[n]);
+      if (horizontal[n]) {
+        spine[n] = low[n] - GRID / 2;
+        low[n] = INFINITY;
+        high[n] = -INFINITY;
+        for (int k = 0; k < a->board.count; k++) {
+          cs_part *c = &a->board.parts[k];
+          for (int j = 0; j <= pair(c->kind); j++)
+            if (part_net(c, j) == n) {
+              double x = px(a, k) + offset(c, j);
+              low[n] = fmin(low[n], x);
+              high[n] = fmax(high[n], x);
+            }
+        }
+        wire(low[n], spine[n], high[n], spine[n], 3, potential(a, cur, n));
+      } else
+        wire(spine[n], low[n], spine[n], high[n], 3, potential(a, cur, n));
+      // Flow along each trunk equals net injection up to that junction.
       if (cur && high[n] > low[n]) {
         double y = low[n], sum = 0;
         while (y < high[n]) {
@@ -625,7 +644,7 @@ static void schematic(desktop *a, point *cur) {
             cs_part *c = &a->board.parts[k];
             for (int j = 0; j <= pair(c->kind); j++)
               if (part_net(c, j) == n) {
-                double other = py(a, k);
+                double other = horizontal[n] ? px(a, k) + offset(c, j) : py(a, k);
                 if (other == y) {
                   sum += j ? cur->amps[k] : -cur->amps[k];
                   owner = k;
@@ -634,7 +653,12 @@ static void schematic(desktop *a, point *cur) {
                 if (other > y && other < next) next = other;
               }
           }
-          if (owner >= 0) markers(a, owner, 2 + side, spine[n], y, spine[n], next, sum);
+          if (owner >= 0) {
+            if (horizontal[n])
+              markers(a, owner, 2 + side, y, spine[n], next, spine[n], sum);
+            else
+              markers(a, owner, 2 + side, spine[n], y, spine[n], next, sum);
+          }
           y = next;
         }
       }
@@ -646,9 +670,10 @@ static void schematic(desktop *a, point *cur) {
       if (index < 2 || ends[index] < 2) continue;
       double x = px(a, i) + offset(c, j), y = py(a, i);
       Color col = potential(a, cur, index);
-      wire(x, y, spine[index], y, 3, col);
-      if (cur) markers(a, i, j, x, y, spine[index], y, j ? cur->amps[i] : -cur->amps[i]);
-      if (ends[index] > 2 && low[index] != high[index]) dot(spine[index], y, 4, col);
+      double tx = horizontal[index] ? x : spine[index], ty = horizontal[index] ? spine[index] : y;
+      wire(x, y, tx, ty, 3, col);
+      if (cur) markers(a, i, j, x, y, tx, ty, j ? cur->amps[i] : -cur->amps[i]);
+      if (ends[index] > 2 && low[index] != high[index]) dot(tx, ty, 4, col);
     }
   }
   for (int i = 0; i < a->board.count; i++)

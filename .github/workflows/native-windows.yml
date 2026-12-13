@@ -16,9 +16,9 @@ on:
       - libraries/bramble
       - libraries/simavr
       - libraries/protoduino
-      - examples/demo/**
-      - examples/rp2/**
-      - examples/circuits/**
+      - examples/**
+      - scripts/circuit-examples.py
+      - tests/test_circuit_lessons.py
       - scripts/circuit-deps.py
       - tests/test_circuit.py
       - tests/test_circuit_flow.py
@@ -86,6 +86,16 @@ jobs:
           python3 tests/test_circuit.py
           python3 tests/test_circuit_flow.py
           python3 tests/bench_circuit.py --repeat 3
+      - name: Run the example circuits and prepare the ATtiny85 keyboard and PWM probes
+        run: |
+          python3 scripts/circuit-examples.py --run --record "$RUNNER_TEMP/lessons"
+          python3 scripts/circuit-examples.py --protoduino libraries/protoduino --check
+          python3 libraries/protoduino/tools/circuit_examples.py --build 41-shell-tiny85 53-regulator
+          cp libraries/protoduino/examples/5-systems/41-shell-tiny85/*.circuit.json build/circuit/shell.json
+          cp libraries/protoduino/examples/6-attiny/53-regulator/*.circuit.json build/circuit/regulator.json
+          cp libraries/protoduino/tools/out/41-*.elf build/circuit/shell.elf
+          cp libraries/protoduino/tools/out/53-*.elf build/circuit/regulator.elf
+          python3 -B tests/test_circuit_lessons.py --examples "$RUNNER_TEMP/lessons" --interactive
       - name: Record Protoduino UART and bus model controls on Linux
         run: |
           export PICO_SDK_PATH="$PWD/pico-sdk" PROTOSIM="$PWD/bin/protosim"
@@ -105,6 +115,10 @@ jobs:
             examples/uart_echo/uart_echo.elf
             build/circuit/feedback.elf
             build/circuit/bus.elf
+            build/circuit/shell.elf
+            build/circuit/shell.json
+            build/circuit/regulator.elf
+            build/circuit/regulator.json
             examples/rp2/out/rp2040/*.elf
             examples/rp2/out/rp2350/*.elf
             libraries/protoduino/tools/out/board_uart-*.elf
@@ -214,7 +228,8 @@ jobs:
         run: |
           mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 CIRCUIT=1 || exit /b 1
           python -B tests\test_circuit.py || exit /b 1
-          python -B tests\test_circuit_flow.py
+          python -B tests\test_circuit_flow.py || exit /b 1
+          python -B tests\test_circuit_lessons.py --interactive
       - name: Verify native desktop events and simulation traces
         shell: cmd
         run: |
@@ -271,5 +286,6 @@ jobs:
         run: |
           make -C libraries/simavr/simavr -j4 HOMEBREW_PREFIX= C_LIBELF=-DHAVE_LIBELF=1 LD_LIBELF=-lelf
           make -j4 GUI=1 test-circuit-gui
+          python3 -B tests/test_circuit_lessons.py --interactive
           python3 tests/test_circuit.py
           python3 tests/test_circuit_flow.py

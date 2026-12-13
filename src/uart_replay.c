@@ -69,6 +69,7 @@ static sim_cycles_t next_interval(void) {
 /* Typed bytes use the existing 8N1 pacing, XON and software UART path.
    Never wake the processor just to poll an empty input queue. */
 int uart_replay_interactive;
+unsigned uart_replay_delay_ms;
 static uint8_t keys[512];
 static unsigned head, queued;
 static int transmitting;
@@ -130,7 +131,18 @@ static void rearm(void) {
   transmitting = 1;
 #endif
   fraction = 0;
-  sim->timer(next_interval(), transmit, NULL);
+  sim_cycles_t wait = next_interval();
+#ifdef PROTOSIM_CIRCUIT
+  /* A half-duplex sketch may still be sending its startup prompt.
+     Hold literal replay until the requested simulation time, even
+     across a reset. Live keys and explicit input files are unaffected. */
+  if (text && uart_replay_delay_ms) {
+    sim_cycles_t start = (sim_cycles_t)sim->hz() * uart_replay_delay_ms / 1000;
+    sim_cycles_t now = sim->now();
+    if (start > now) wait += start - now;
+  }
+#endif
+  sim->timer(wait, transmit, NULL);
 }
 
 static int same_file(const char *path, const char *capture) {

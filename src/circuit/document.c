@@ -132,19 +132,22 @@ static bool devices(cs_board *b, yyjson_val *items, char *error) {
 
 static bool lesson(cs_lesson *l, yyjson_val *obj, char *error) {
   if (!obj) return true;
-  if (!members(obj, " target ms hz baud soft send question observe ", error)) return false;
+  if (!members(obj, " target ms hz baud soft send sendAfterMs question observe ", error)) return false;
   l->target = yyjson_get_str(yyjson_obj_get(obj, "target"));
   l->question = yyjson_get_str(yyjson_obj_get(obj, "question"));
   l->observe = yyjson_get_str(yyjson_obj_get(obj, "observe"));
   l->send = yyjson_get_str(yyjson_obj_get(obj, "send"));
+  yyjson_val *delay = yyjson_obj_get(obj, "sendAfterMs");
   yyjson_val *ms = yyjson_obj_get(obj, "ms"), *baud = yyjson_obj_get(obj, "baud"),
              *hz = yyjson_obj_get(obj, "hz"), *soft = yyjson_obj_get(obj, "soft");
   if (!identifier(l->target) || !l->question || !*l->question || !l->observe || !*l->observe ||
       !number(ms, 1, 60000, true) || (baud && !number(baud, 1, 4000000, true)) ||
       (hz && !number(hz, 1, 500000000, true)) || (soft && !yyjson_is_bool(soft)) ||
+      (delay && (!l->send || !*l->send || !number(delay, 0, yyjson_get_num(ms) - 1, true))) ||
       (yyjson_obj_get(obj, "send") && (!l->send || strlen(l->send) > 512)))
     FAIL("invalid lesson metadata");
   l->ms = yyjson_get_num(ms);
+  l->delay_ms = yyjson_get_num(delay);
   l->hz = yyjson_get_num(hz);
   l->baud = baud ? yyjson_get_num(baud) : 9600;
   l->soft = yyjson_get_bool(soft);

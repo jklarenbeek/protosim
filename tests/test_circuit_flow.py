@@ -1,5 +1,6 @@
 """CS12. Check branch signs, Kirchhoff sums and the live UART path."""
 import json
+from pathlib import Path
 import subprocess
 import test_circuit as worker
 from test_circuit import BIN, ELF, run
@@ -56,6 +57,21 @@ class Flow(unittest.TestCase):
     def test_parallel_sources(self):
         rows = self.trace({id:{"kind":"source","a":"tie","value":2} for id in ("a","b")})
         self.assertEqual(rows[-1][-2:], [None, None])
+
+    def test_lesson_replay(self):
+        doc = json.loads(Path("examples/uart_echo/uart_echo.circuit.json").read_bytes())
+        doc["lesson"].update(send="!λ🌍\r\n", sendAfterMs=10)
+        elf = "examples/uart_echo/uart_echo.elf"
+        path = self.write(doc)
+        out = self.tmp / "reply.bin"
+        cmd = [elf, "--circuit", path, "--warp", "--circuit-replay", "--uart0-out", out]
+        run(*cmd, "--run-ms", 9)
+        self.assertEqual(out.read_bytes(), b"")
+        run(*cmd, "--run-ms", 40)
+        self.assertEqual(out.read_bytes(), "Ready\r\nλ🌍\r\n".encode())
+        run(*cmd, "--uart0-in", "unused", ok=False)
+        doc["lesson"]["sendAfterMs"] = 40
+        run("--circuit-check", self.write(doc), ok=False)
 
     def test_keyboard(self):
         doc = {"$circuit":"0.1","vcc":5,"tickUs":50,

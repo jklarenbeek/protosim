@@ -1,0 +1,22 @@
+{
+  "$circuit": "0.1",
+  "title": "The 16-byte boomerang",
+  "vcc": 3.3,
+  "tickUs": 16,
+  "lesson": {
+    "target": "rp2040",
+    "ms": 135,
+    "baud": 9600,
+    "send": "ABCDEFGHIJKLMNOP",
+    "question": "How many copies return from the FIFO?",
+    "observe": "F2 shows the seed, then three copies of your 16 bytes and a verdict."
+  },
+  "components": {
+    "TX5": {"kind": "tx-bit", "a": "letter", "value": 5, "x": 1, "y": 1},
+    "TX0": {"kind": "tx-bit", "a": "spin", "value": 0, "x": 1, "y": 3},
+    "R1": {"kind": "resistor", "a": "letter", "b": "letterOut", "value": 330, "x": 4, "y": 1},
+    "Letter": {"kind": "lamp", "a": "letterOut", "b": "GND", "value": 680, "x": 7, "y": 1},
+    "R3": {"kind": "resistor", "a": "spin", "b": "spinOut", "value": 1000, "x": 4, "y": 3},
+    "Spin": {"kind": "capacitor", "a": "spinOut", "b": "GND", "value": 8e-07, "x": 7, "y": 3}
+  }
+}

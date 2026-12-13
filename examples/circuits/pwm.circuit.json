@@ -3,10 +3,17 @@
   "title": "Pico and Pico 2 PWM filter",
   "vcc": 3.3,
   "tickUs": 10,
+  "lesson": {
+    "target": "rp2040",
+    "ms": 14,
+    "baud": 115200,
+    "question": "Can two voltages make a third?",
+    "observe": "Run pwm_probe. Compare the square wave with the voltage on C1."
+  },
   "components": {
-    "GP10": { "kind": "output", "pin": "GP10", "a": "pwm", "x": 1, "y": 2 },
-    "R1": { "kind": "resistor", "a": "pwm", "b": "sense", "value": 10000, "x": 4, "y": 2 },
-    "C1": { "kind": "capacitor", "a": "sense", "b": "GND", "value": 1e-7, "x": 7, "y": 4 },
-    "ADC0": { "kind": "adc", "channel": 0, "a": "sense", "x": 1, "y": 4 }
+    "GP10": {"kind": "output", "pin": "GP10", "a": "pwm", "x": 1, "y": 2},
+    "R1": {"kind": "resistor", "a": "pwm", "b": "sense", "value": 10000, "x": 4, "y": 2},
+    "C1": {"kind": "capacitor", "a": "sense", "b": "GND", "value": 1e-07, "x": 7, "y": 4},
+    "ADC0": {"kind": "adc", "channel": 0, "a": "sense", "x": 1, "y": 4}
   }
 }

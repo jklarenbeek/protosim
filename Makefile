@@ -69,7 +69,7 @@ BUS ?= 1
 JSON_CFLAGS = -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1
 ifeq ($(CIRCUIT),1)
     CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit $(JSON_CFLAGS)
-    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o src/circuit/current.o
+    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o src/circuit/current.o src/circuit/avr_pwm.o
     ifeq ($(ANALOG),1)
         CFLAGS += -DCS_ANALOG
         CS_OBJS += src/circuit/analog.o

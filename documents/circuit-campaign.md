@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 passed. The teaching examples follow CS12–CS15. CS11 remains
+CS01–CS10 and CS12–CS15 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -26,10 +26,10 @@ Physical board measurements stay in the
 | CS09 | CS08 | Exercise headless regression tests, timing and build profiles. | Verified on Linux |
 | CS10 | CS09 | Verify native Windows, Linux and macOS builds. | Verified |
 | CS11 | CS10 | Future SPICE adapter, subject to a separate decision. | Deferred |
-| CS12 | CS10 | Measure signed branch currents and UART events. Preserve the voltage trace format. | Verified on Linux |
-| CS13 | CS12 | Replay voltage and current with a scrubber and an interactive serial terminal. | Verified on Linux |
-| CS14 | CS13 | Provide a matching interactive circuit for each example in both repositories. | Pending |
-| CS15 | CS14 | Compile and run the examples, verify trace physics, document host checks and publish. | Pending |
+| CS12 | CS10 | Measure signed branch currents and UART events. Preserve the voltage trace format. | Verified |
+| CS13 | CS12 | Replay voltage and current with a scrubber and an interactive serial terminal. | Verified |
+| CS14 | CS13 | Provide a matching interactive circuit for each example in both repositories. | Verified on Linux |
+| CS15 | CS14 | Compile and run the examples, verify trace physics, document host checks and publish. | Verified on Linux |
 
 ## CS01 · JSON document
 
@@ -190,3 +190,60 @@ The [wire calculation](https://github.com/pfalstad/circuitjs1/blob/602b43ac2c3b1
 sums branch injections. The [capacitor](https://github.com/pfalstad/circuitjs1/blob/602b43ac2c3b17ca7afcd6a2649ead84bec6054f/ts/CapacitorElm.ts#L137-L160)
 animates the two leads separately. Protosim uses its own C implementation,
 layout, trace replay and bounded marker displacement.
+
+## CS14 · Matching example circuits
+
+The [catalog](circuit-lessons.md) links all 26 C examples and all 53
+sketches at Protoduino v0.0.16. Three additional documents cover the
+JarenJS edit, a switch and the single PWM filter. JarenJS and the worker
+accepted all 82 documents. The scripts match each source to a document
+by name, never by position in a list.
+
+The first run revealed three problems. The Uno core expected a 32-bit
+argument to `delay` in the C debug printer. Including the Arduino header
+fixed the startup wait. With the Arduino AVR toolchain the buffer example
+grew from 2,334 to 2,338 flash bytes. Static RAM remained at 205 bytes.
+The tiny shell lost the first byte during its prompt. The example now
+leaves 40 ms before UART replay. Finally the ATtiny85 compare register
+reached 255 while its plain GPIO latch stayed low. The read-only Timer1
+adapter now observes this OC1B mode. ADC3 at 1, 2.5 and 4.5 V gave
+sampled duty of 0%, 59.45% and 100% in the final 2,000 samples.
+
+## CS15 · Classroom verification
+
+The standalone AVR builder, Arduino CLI and the Pico SDK produced all
+53 sketches twice with identical images. The 79 Linux runs yielded
+590,070 samples and 15,709 UART bytes. Each recorded byte matched
+the raw output. All 79 [outcome checks](../tests/test_circuit_lessons.py)
+passed, including the dual message delivery, timer expiration, two
+listener pins, 3,000 cross-core messages and the Pico divider at 1,650 mV.
+Follow [the reproduction commands](circuit-lessons.md#headless-course-checks).
+
+The seven worker and six flow tests passed. The latter include UTF-8
+input with CRLF and delayed replay. The X11 editor test ran on an isolated
+Xvfb display. Its keyboard test drove the real AVR echo program. The
+interactive worker test typed `ps` on the ATtiny85 and sent a line to
+both Pico UARTs. The default worker, AVR digital only, analog only,
+bus only and full builds were exercised. The serial, SPI and I²C
+loopback example completed without the analog solver.
+
+Median host time in milliseconds from
+`python3 tests/bench_circuit.py --repeat 7` for 100 simulated ms,
+including startup, on this Linux host.
+
+| Target | Firmware | Circuit | Voltage trace | Voltage, current and UART trace |
+| --- | ---: | ---: | ---: | ---: |
+| ATmega328P | 27.26 | 27.54 | 34.48 | 40.90 |
+| RP2040 | 19.15 | 21.41 | 25.47 | 30.68 |
+| RP2350 | 21.76 | 24.49 | 28.11 | 33.91 |
+
+[Run 49165530167](https://github.com/jklarenbeek/protosim/actions/runs/49165530167)
+verified the CS12–13 release on Windows 11 Arm64, Windows Server 2025 x64,
+Ubuntu and macOS 15. The same Windows x64 worker passed seven worker and
+five flow tests under Wine. The [native workflow](../.github/workflows/native-windows.yml)
+also exercises the lesson replay, live keyboard and sampled PWM controls
+on the CS14–15 release. View the run for the exact revision in Actions.
+
+The next independent order is CS11, only if a separate solver is requested.
+Physical UART and bus measurements belong to the board campaign. None
+of these simulations qualifies as a hardware capture.

@@ -13,7 +13,8 @@ def measure(directory, elf, schematic, duration, repeats):
            str(duration), "--uart0-out", directory / "uart.bin"]
     circuit = ["--circuit", f"examples/circuits/{schematic}.circuit.json"]
     trace = directory / "trace.jsonl"
-    modes = [[], circuit, circuit + ["--circuit-trace", trace]]
+    recorded = circuit + ["--circuit-trace", trace]
+    modes = [[], circuit, recorded, recorded + ["--circuit-flow"]]
     elapsed = [[] for _ in modes]
     for i in range(repeats + 1):
         for j in range(len(modes)):
@@ -24,7 +25,7 @@ def measure(directory, elf, schematic, duration, repeats):
             wall = (time.perf_counter_ns() - start) / 1e6
             if result.returncode or b'"reason":"run_ms"' not in result.stdout:
                 raise RuntimeError((result.args, result.stdout[-256:], result.stderr[-256:]))
-            if index == 2 and trace.stat().st_size == 0:
+            if index >= 2 and trace.stat().st_size == 0:
                 raise RuntimeError("empty trace")
             if i:
                 elapsed[index].append(wall)
@@ -43,7 +44,7 @@ if __name__ == "__main__":
         cases.append((chip, f"examples/rp2/out/{chip}/pwm_probe.elf", "pwm"))
     with tempfile.TemporaryDirectory() as tmp:
         print(f"{args.repeat} runs of {args.ms} ms, median host milliseconds")
-        print("target      firmware  circuit  circuit+trace")
+        print("target      firmware  circuit    volts     flow")
         for chip, elf, schematic in cases:
             times = measure(Path(tmp), elf, schematic, args.ms, args.repeat)
             print(f"{chip:11}", *(f"{value:8.2f}" for value in times))

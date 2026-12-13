@@ -1,0 +1,22 @@
+{
+  "$circuit": "0.1",
+  "title": "Message in a bottle",
+  "vcc": 5,
+  "tickUs": 10,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 15,
+    "baud": 115200,
+    "question": "How does a chip know it just woke up?",
+    "observe": "F2 shows the saved MCUSR flags. Read the hex digits in the TX strip."
+  },
+  "components": {
+    "TX4": {"kind": "tx-bit", "a": "digit", "value": 4, "x": 1, "y": 1},
+    "TX0": {"kind": "tx-bit", "a": "trail", "value": 0, "x": 1, "y": 3},
+    "R1": {"kind": "resistor", "a": "digit", "b": "digitOut", "value": 330, "x": 4, "y": 1},
+    "Digit": {"kind": "lamp", "a": "digitOut", "b": "GND", "value": 680, "x": 7, "y": 1},
+    "R3": {"kind": "resistor", "a": "trail", "b": "trailOut", "value": 1000, "x": 4, "y": 3},
+    "Trail": {"kind": "capacitor", "a": "trailOut", "b": "GND", "value": 2e-07, "x": 7, "y": 3}
+  }
+}

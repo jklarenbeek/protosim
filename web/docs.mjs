@@ -25,6 +25,7 @@ export const repositories = {
 const descriptions = {
   'Protosim:README.md': ['guide.html', 'The complete Protosim guide', 'Guides', 'Build, run and inspect firmware. Targets, CLI flags, debugging, profiling and worked examples.'],
   'Protosim:documents/circuits.md': ['circuits.html', 'Simulating circuits', 'Guides', 'Run a circuit with AVR or RP2 firmware and exchange JSON schematics and traces.'],
+  'Protosim:documents/circuit-lessons.md': ['circuit-lessons.html', 'Circuit lessons', 'Examples', 'Explore 79 firmware experiments with the circuit editor, serial terminal and headless lesson runner.'],
   'Protosim:documents/circuit-campaign.md': ['circuit-campaign.html', 'Circuit campaign', 'Engineering', 'Check the circuit simulator milestones, measurements and remaining work.'],
   'Protosim:ONBOARD.md': ['onboarding.html', 'Your first simulation', 'Guides', 'From a fresh machine to the toolchain, a firmware project and its first run.'],
   'Protosim:WINDOWS.md': ['windows.html', 'Protosim on Windows', 'Guides', 'Build for x64 or Arm64 with MSYS2, connect over TCP and repeat the Windows 11 and Server tests.'],
@@ -33,7 +34,7 @@ const descriptions = {
   'Protosim:documents/checks/README.md': ['checks.html', 'Technical report checks', 'Engineering', 'Reproduce the evidence behind the technical report and inspect its recorded results.', 'Recorded evidence'],
   'Protosim:web/README.md': ['website.html', 'Building this website', 'Engineering', 'Source dependencies, Markdown publishing, local preview and GitHub Pages deployment.'],
   'Protoduino:README.md': ['protoduino.html', 'The Protoduino guide', 'Guides', 'A small cooperative system: processes, protothreads, messages, modules and the supported hardware.'],
-  'Protoduino:examples/README.md': ['protoduino-examples.html', 'Learn through the examples', 'Examples', 'Seven tracks from a single protothread to processes, modules, terminal interfaces and small appliances.'],
+  'Protoduino:examples/README.md': ['protoduino-examples.html', 'Learn through the examples', 'Examples', 'Eight tracks from a single protothread to processes, modules, terminal interfaces and small appliances.'],
   'Protoduino:docs/scheduler.md': [null, 'The process scheduler', 'Runtime', 'Process lifecycles, priority, events and the cooperative scheduling model.'],
   'Protoduino:docs/protothreads.md': [null, 'Protothreads', 'Runtime', 'Stackless tasks, yielding, error handling and state machines.'],
   'Protoduino:docs/power.md': [null, 'Power and sleep', 'Runtime', 'Sleeping while idle and how the power settings map to each supported platform.'],

@@ -153,6 +153,7 @@ bool cs_update(void) {
       s->level[i] = level;
     } else if (c->kind == OUTPUT || c->kind == DRAIN) {
       int level = sim->output(s->pin[i]);
+      if (s->pin[i].port == 'B' && s->pin[i].bit == 4) level = cs_avr_oc1b(level);
       if (c->kind == DRAIN && level == 1) level = -1;
       changed |= level != s->level[i];
       s->level[i] = level;
@@ -187,6 +188,8 @@ failed:
   return false;
 }
 
+const cs_lesson *cs_attached_lesson(void) { return &state->board.lesson; }
+
 bool cs_attach(const char *file, const char *trace, bool flow) {
   with_flow = flow && trace;
   cs_state *s = state = calloc(1, sizeof *state);
@@ -205,6 +208,7 @@ bool cs_attach(const char *file, const char *trace, bool flow) {
     if (!ok) goto failed;
   } else if (!cs_load(b, file, s->error))
     goto failed;
+  cs_avr_pwm_init();
   interval = ((uint64_t)b->tick_us * sim->hz() + 999999) / 1000000;
   if (!strcmp(sim->name, "bramble") && b->vcc != 3.3) {
     snprintf(s->error, CS_ERROR, "RP2 requires vcc 3.3");

@@ -29,11 +29,24 @@ try {
   const check = new api.JarenValidator().compile(schema);
   const fields = api.buildFormModel(schema).children;
   assert(fields.some(f => f.pointer === '/tickUs'));
-  for (const file of readdirSync('examples/circuits').filter(name => name.endsWith('.circuit.json'))) {
-    assert(check(load(join('examples/circuits', file))), file);
+  let count = 0;
+  function verifyLessons(dir) {
+    for (const entry of readdirSync(dir, {withFileTypes: true})) {
+      const file = join(dir, entry.name);
+      if (entry.isDirectory() && entry.name !== 'out') verifyLessons(file);
+      if (entry.name.endsWith('.circuit.json')) {
+        assert(check(load(file)), file);
+        count++;
+      }
+    }
   }
+  verifyLessons('examples');
+  verifyLessons('libraries/protoduino/examples');
+  console.log('PASS', count, 'circuit documents from both repositories');
   const doc = load('examples/circuits/feedback.circuit.json');
-  assert(check(api.setValueAtPointer(doc, '/components/C1/value', 220e-9)));
+  const adjusted = api.setValueAtPointer(doc, '/components/C1/value', 220e-9);
+  assert(check(adjusted));
+  assert.deepEqual(adjusted.components, load('examples/circuits/jarenjs.circuit.json').components);
   assert(!check(api.setValueAtPointer(doc, '/components/C1/value', -1)));
   assert(!check({ ...doc, $circuit: '9' }));
   console.log('PASS JarenJS schema, form controls and component JSON Pointer');

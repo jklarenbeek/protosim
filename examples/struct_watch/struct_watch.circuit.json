@@ -1,0 +1,22 @@
+{
+  "$circuit": "0.1",
+  "title": "One hundred hearts",
+  "vcc": 5,
+  "tickUs": 143,
+  "lesson": {
+    "target": "atmega328p",
+    "hz": 16000000,
+    "ms": 1150,
+    "baud": 9600,
+    "question": "When does the last heart go dark?",
+    "observe": "PB0 follows odd x positions. PB1 goes dark at zero HP. Check player in GDB."
+  },
+  "components": {
+    "PB1": {"kind": "output", "a": "alive", "pin": "B1", "x": 1, "y": 1},
+    "PB0": {"kind": "output", "a": "trail", "pin": "B0", "x": 1, "y": 3},
+    "R1": {"kind": "resistor", "a": "alive", "b": "aliveOut", "value": 330, "x": 4, "y": 1},
+    "Alive": {"kind": "lamp", "a": "aliveOut", "b": "GND", "value": 680, "x": 7, "y": 1},
+    "R3": {"kind": "resistor", "a": "trail", "b": "trailOut", "value": 1000, "x": 4, "y": 3},
+    "Trail": {"kind": "capacitor", "a": "trailOut", "b": "GND", "value": 6e-06, "x": 7, "y": 3}
+  }
+}
