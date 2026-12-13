@@ -19,7 +19,7 @@ ifeq ($(OS),Windows_NT)
               -I$(CURDIR)/libraries/simavr/simavr/sim \
               -I$(CURDIR)/libraries/simavr/simavr/sim/avr \
               -I$(CURDIR)/include
-    LDFLAGS = -static ./libraries/simavr/simavr/obj-x86_64-w64-mingw32/libsimavr.a \
+    LDFLAGS = -static $(SIMAVR_LIB) \
               -lws2_32 \
               -lpthread \
               -lelf
@@ -27,11 +27,12 @@ ifeq ($(OS),Windows_NT)
 else
     PYTHON ?= python3
     SRCS = src/protosim.c src/uart_pty.c $(COMMON_SRCS)
-    # Match the object directory selected by simavr/Makefile.common.
-    SIMAVR_LIB := ./libraries/simavr/simavr/obj-$(shell $(CC) -dumpmachine)/libsimavr.a
     LDFLAGS = $(SIMAVR_LIB) -lpthread -lelf
     TARGET = bin/protosim
 endif
+
+# Match simavr/Makefile.common and scripts/build-simavr-win.bat.
+SIMAVR_LIB := ./libraries/simavr/simavr/obj-$(shell $(CC) -dumpmachine)/libsimavr.a
 
 # Bramble, for the RP2040 and RP2350: its sources without its main(), built
 # here. On by default where the submodule is checked out.
@@ -178,8 +179,8 @@ endif
 
 check_lib:
 ifeq ($(OS),Windows_NT)
-	@if not exist ".\libraries\simavr\simavr\obj-x86_64-w64-mingw32\libsimavr.a" ( \
-		echo Error: libsimavr.a not found. Run: scripts\build-simavr-win.bat & \
+	@if not exist "$(subst /,\,$(SIMAVR_LIB))" ( \
+		echo Error: $(SIMAVR_LIB) not found. Run scripts\build-simavr-win.bat with the same toolchain. & \
 		exit 1 )
 else
 	@if [ ! -f "$(SIMAVR_LIB)" ]; then \

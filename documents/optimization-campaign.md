@@ -86,6 +86,7 @@ and captures. The first Windows Server run in **09** predates these workloads.
 | 08k | 08b | Verified under Wine and Linux | [Load the RP2350 stack](#08k-shared-rp2-sram) in a fortified build. Check the last bank of each chip, preserve adjacent bytes and run the same ELF files on each host. |
 | 09 | 03, 08k | Verified on Windows Server 2025 | Repeat the [Windows suite](#09-native-windows) in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
 | 09a | 09, Protoduino 10 simulator controls | Verified on Linux, Wine and Windows Server 2025 | Compare [eleven UART and twelve bus workloads](#09a-protoduino-replay) byte for byte with the same ELFs on native Windows. |
+| 09b | 09, 09a | Native run pending | Verify the [Windows 11 Arm64 build](#09b-windows-11-arm64) and repeat the same checks on Windows Server x64. |
 | 10 | 05–08 | Verified on Linux with Windows CLI checks under Wine | [Recheck MCP and packaging](#10-mcp-and-linux-packages). Gate packaging on identical CLI and MCP results, explicit unsupported operations and tests that propagate failed runs. |
 | 10a | 10 | Verified on Fedora and Ubuntu | [Build on Fedora and Ubuntu](#10a-release-revisions) and verify that the tag, manifests, compiled binary and both backend revisions agree before publishing packages. |
 
@@ -708,6 +709,16 @@ ran Protosim `468d69d` on Windows Server 2025 Datacenter build
 Python 3.14.11. The AVR demo, all 30 RP2 checks and the 23 additional
 Protoduino replays passed. The UART bytes matched Linux exactly.
 Windows 11 and physical instruments remain separate checks.
+
+## 09b Windows 11 Arm64
+
+Run the [native workflow](../.github/workflows/native-windows.yml) with
+the same firmware on both Windows hosts. Require a Windows 11 workstation
+with an Arm64 OS and an Arm64 Protosim executable. Record the OS build,
+toolchain and backend revisions. Repeat the AVR demo before and after
+enabling Bramble, the SRAM, PWM and SPI checks, all 30 RP2 checks and
+the 23 Linux reference comparisons. Keep the Windows Server x64 control
+separate from Windows 11 x64.
 
 ## 08k Shared RP2 SRAM
 

@@ -90,54 +90,93 @@ jobs:
 
   windows:
     needs: firmware
-    runs-on: windows-2025
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            msystem: UCRT64
+            prefix: mingw-w64-ucrt-x86_64
+            compiler: gcc
+          - runner: windows-11-arm
+            msystem: CLANGARM64
+            prefix: mingw-w64-clang-aarch64
+            compiler: clang
+    name: ${{ matrix.runner }} (${{ matrix.msystem }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      TOOLCHAIN: ${{ matrix.msystem }}
+      COMPILER: ${{ matrix.compiler }}
+      MSYS2_ROOT: C:\Tools\msys64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install fresh UCRT64 tools
+      - name: Install fresh ${{ matrix.msystem }} tools
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
-          msystem: UCRT64
+          msystem: ${{ matrix.msystem }}
           location: C:\Tools
           release: true
           update: true
           cache: false
           install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-make
-            mingw-w64-ucrt-x86_64-libelf
-            mingw-w64-ucrt-x86_64-python
+            ${{ matrix.prefix }}-${{ matrix.compiler }}
+            ${{ matrix.prefix }}-make
+            ${{ matrix.prefix }}-libelf
+            ${{ matrix.prefix }}-python
       - name: Record Windows and backend revisions
         shell: pwsh
         run: |
-          Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,BuildNumber
+          $os = Get-CimInstance Win32_OperatingSystem
+          $os | Format-List Caption,Version,BuildNumber,ProductType
+          $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+          Write-Host "OS architecture: $arch"
+          if ($env:TOOLCHAIN -eq 'CLANGARM64') {
+            if ($arch -ne 'Arm64' -or $os.ProductType -ne 1 -or $os.Caption -notmatch 'Windows 11\b') {
+              throw 'Expected a Windows 11 Arm64 workstation'
+            }
+          } elseif ($arch -ne 'X64') {
+            throw 'Expected an x64 Windows host'
+          }
           git submodule update --init --depth 1 libraries/simavr libraries/bramble libraries/protoduino
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git submodule status libraries/simavr libraries/bramble libraries/protoduino
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          'C:\Tools\msys64\ucrt64\bin' >> $env:GITHUB_PATH
+          "$env:MSYS2_ROOT\$env:TOOLCHAIN\bin" >> $env:GITHUB_PATH
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: verified-firmware
       - name: Build AVR only and check the demo
         shell: cmd
         run: |
-          gcc --version || exit /b 1
+          %COMPILER% --version || exit /b 1
           mingw32-make --version || exit /b 1
           python --version || exit /b 1
-          call scripts\build-simavr-win.bat || exit /b 1
-          mingw32-make -j4 BRAMBLE=0 || exit /b 1
+          call scripts\build-simavr-win.bat %TOOLCHAIN% || exit /b 1
+          mingw32-make -j4 CC=%COMPILER% BRAMBLE=0 || exit /b 1
           bin\protosim.exe --version || exit /b 1
           bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
       - name: Enable Bramble without cleaning and repeat the AVR check
         shell: cmd
         run: |
-          mingw32-make -j4 BRAMBLE=1 || exit /b 1
+          mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 || exit /b 1
           bin\protosim.exe --version || exit /b 1
           bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready" || exit /b 1
-          mingw32-make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
+          mingw32-make CC=%COMPILER% BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
+      - name: Require a native Windows executable
+        shell: pwsh
+        run: |
+          $pe = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead("$PWD/bin/protosim.exe"))
+          try {
+            $machine = $pe.PEHeaders.CoffHeader.Machine
+            $expected = if ($env:TOOLCHAIN -eq 'CLANGARM64') { 'Arm64' } else { 'Amd64' }
+            Write-Host "Protosim PE machine: $machine"
+            if ($machine -ne $expected) { throw "Expected a native $expected binary" }
+          } finally {
+            $pe.Dispose()
+          }
       - name: Test RP2040 and RP2350 with native TCP listeners
         run: python -u tests/test_windows_rp2.py
       - name: Compare all 23 Protoduino controls with Linux

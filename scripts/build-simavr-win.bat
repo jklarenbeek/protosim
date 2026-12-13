@@ -5,25 +5,35 @@ echo ==========================================
 echo  Building simavr core on Windows...
 echo ==========================================
 
-:: Assuming MSYS2 is installed at C:\Tools\msys64 and UCRT64 is used
-set "MSYS2_ROOT=C:\Tools\msys64"
-set "UCRT64_BIN=%MSYS2_ROOT%\ucrt64\bin"
-set "PATH=%UCRT64_BIN%;%PATH%"
-
-:: Ensure gcc is found
-gcc --version >nul 2>nul
-if %errorlevel% neq 0 (
-    echo [ERROR] gcc not found in %UCRT64_BIN%.
-    echo Please ensure MSYS2 ucrt64 gcc is installed via: pacman -S mingw-w64-ucrt-x86_64-gcc
+:: Default to x64 UCRT64. Pass clangarm64 for native Windows on Arm.
+if not defined MSYS2_ROOT set "MSYS2_ROOT=C:\Tools\msys64"
+set "TOOLCHAIN=%~1"
+if not defined TOOLCHAIN set "TOOLCHAIN=ucrt64"
+if /i "%TOOLCHAIN%"=="ucrt64" (
+    set "CC=gcc"
+) else if /i "%TOOLCHAIN%"=="clangarm64" (
+    set "CC=clang"
+) else (
+    echo Usage: scripts\build-simavr-win.bat [ucrt64^|clangarm64]
     exit /b 1
 )
+set "PREFIX=%MSYS2_ROOT%\%TOOLCHAIN%"
+set "PATH=%PREFIX%\bin;%PATH%"
+if not exist "%PREFIX%\bin\%CC%.exe" (
+    echo [ERROR] %CC% not found in %PREFIX%\bin. Check MSYS2_ROOT and the installed packages.
+    exit /b 1
+)
+set "TRIPLE="
+for /f "delims=" %%T in ('%CC% -dumpmachine') do set "TRIPLE=%%T"
+if not defined TRIPLE exit /b 1
+echo Building for %TRIPLE% with %CC%.
 
 :: Paths (all relative to the protosim root directory)
 set "SIMAVR_DIR=libraries\simavr"
 set "SIM_DIR=%SIMAVR_DIR%\simavr\sim"
 set "AVR_DIR=%SIM_DIR%"
 set "CORES_DIR=%SIMAVR_DIR%\simavr\cores"
-set "OBJ_DIR=%SIMAVR_DIR%\simavr\obj-x86_64-w64-mingw32"
+set "OBJ_DIR=%SIMAVR_DIR%\simavr\obj-%TRIPLE%"
 set "WIN_COMPAT=include\win32_compat.h"
 
 if not exist "%SIM_DIR%\sim_avr.c" (
@@ -51,15 +61,15 @@ if not exist "%OBJ_DIR%" mkdir "%OBJ_DIR%"
 
 :: ── Compiler flags ─────────────────────────────────────────────────────────
 :: -include injects win32_compat.h into EVERY .c file without modifying them.
-:: -DHAVE_LIBELF=1 enables ELF loading (libelf available in MSYS2 ucrt64).
+:: -DHAVE_LIBELF=1 enables ELF loading (libelf available in the selected MSYS2 environment).
 set "CFLAGS=-O2 -Wall -Wno-unused-parameter -Wno-unused-result -Wno-missing-field-initializers -Wno-sign-compare -Wno-implicit-function-declaration -g"
 set "CFLAGS=%CFLAGS% -DHAVE_LIBELF=1"
 set "CFLAGS=%CFLAGS% -include %WIN_COMPAT%"
 
-:: Include paths: simavr headers + MSYS2 ucrt64 system headers
+:: simavr and libelf headers for the selected target
 set "INCLUDES=-I%SIM_DIR% -I%AVR_DIR% -I%SIMAVR_DIR%\simavr\cores"
-set "INCLUDES=%INCLUDES% -I%MSYS2_ROOT%\ucrt64\include"
-set "INCLUDES=%INCLUDES% -I%MSYS2_ROOT%\ucrt64\include\libelf"
+set "INCLUDES=%INCLUDES% -I"%PREFIX%\include""
+set "INCLUDES=%INCLUDES% -I"%PREFIX%\include\libelf""
 
 :: Object file list (accumulated across all compilation steps)
 set "OBJS="
@@ -82,7 +92,7 @@ for %%F in (
     sim_vcd_file.c
 ) do (
     echo   CC sim/%%F
-    gcc %CFLAGS% %INCLUDES% -c "%SIM_DIR%\%%F" -o "%OBJ_DIR%\%%~nF.o"
+    %CC% %CFLAGS% %INCLUDES% -c "%SIM_DIR%\%%F" -o "%OBJ_DIR%\%%~nF.o"
     if !errorlevel! neq 0 (
         echo [ERROR] Failed to compile sim/%%F
         exit /b 1
@@ -94,7 +104,7 @@ for %%F in (
 :: This tells win32_compat.h to map close() → closesocket() which is correct
 :: for sim_gdb.c where close() is always called on socket descriptors.
 echo   CC sim/sim_gdb.c  ^(+SIM_GDB_COMPILE^)
-gcc %CFLAGS% %INCLUDES% -DSIM_GDB_COMPILE -c "%SIM_DIR%\sim_gdb.c" -o "%OBJ_DIR%\sim_gdb.o"
+%CC% %CFLAGS% %INCLUDES% -DSIM_GDB_COMPILE -c "%SIM_DIR%\sim_gdb.c" -o "%OBJ_DIR%\sim_gdb.o"
 if %errorlevel% neq 0 (
     echo [ERROR] Failed to compile sim/sim_gdb.c
     exit /b 1
@@ -123,7 +133,7 @@ for %%F in (
 ) do (
     if exist "%SIM_DIR%\%%F" (
         echo   CC avr/%%F
-        gcc %CFLAGS% %INCLUDES% -c "%SIM_DIR%\%%F" -o "%OBJ_DIR%\%%~nF.o"
+        %CC% %CFLAGS% %INCLUDES% -c "%SIM_DIR%\%%F" -o "%OBJ_DIR%\%%~nF.o"
         if !errorlevel! neq 0 (
             echo [ERROR] Failed to compile avr/%%F
             exit /b 1
@@ -139,7 +149,7 @@ echo.
 echo [3/3] Compiling cores/sim_*.c files...
 for %%F in ("%CORES_DIR%\sim_*.c") do (
     echo   CC cores/%%~nxF
-    gcc %CFLAGS% %INCLUDES% -DAVR_CORE=1 -c "%%F" -o "%OBJ_DIR%\%%~nF.o"
+    %CC% %CFLAGS% %INCLUDES% -DAVR_CORE=1 -c "%%F" -o "%OBJ_DIR%\%%~nF.o"
     if !errorlevel! neq 0 (
         echo [ERROR] Failed to compile cores/%%~nxF
         exit /b 1
