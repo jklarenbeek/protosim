@@ -665,6 +665,12 @@ DMA requests and PIO output routing remain unsupported.
 
 ## UART / Serial Output
 
+For a repeatable comparison with physical UART0, use the
+[Protoduino board verification campaign](libraries/protoduino/docs/board-verification.md).
+The kit pairs each UART image with a simulator reference. Run
+`python3 tests/test_board_kit.py path/to/board-kit.zip` to check all
+eleven HEX and UF2 images against their stored bytes without a board.
+
 The simulated UART0 is bridged to your host:
 
 | Platform | Connection |

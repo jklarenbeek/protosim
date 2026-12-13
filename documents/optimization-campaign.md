@@ -32,8 +32,27 @@ compared the same UART workloads on Linux and Windows under Wine.
 All eleven transcripts matched, including three baud rates on ATmega2560,
 RP2040 and RP2350 and two single-core controls. Board measurements remain
 open. [Order 09](#09-native-windows) passed on Windows Server 2025.
-The next campaign checks require Protoduino board measurements for
-optimization **10**, TUI **08** and library **03a** and **03c**.
+The [board verification campaign](../libraries/protoduino/docs/board-verification.md)
+provides test images and digital trace checks for Protoduino optimization
+**10**, TUI **08** and library **03a** and **03c**. The next gate is a
+set of physical recordings with the board and instrument settings.
+
+The UART2 probe identifies the chip and clock and counts core 1 passes
+during the foreground UTF-8 scans. With Protosim v1.0.10 the eleven ELF
+reports matched on Linux and Windows under isolated Wine 11.23. The
+three Intel HEX and eight UF2 UART images also matched their ELF reports
+byte for byte on both hosts. This includes the extra RP2350 compatibility
+block emitted by picotool 2.2.0. Replay a kit from the repository root.
+
+```sh
+python3 tests/test_board_kit.py path/to/board-kit.zip
+python3 tests/test_board_kit.py path/to/board-kit.zip --wine
+```
+
+The [replay](../tests/test_board_kit.py) selects the UART workloads
+only. In a separate comparison the twelve bus model images agreed on
+both hosts. The pin images require wiring and captures. The Windows
+Server run in order **09** predates these workloads.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
