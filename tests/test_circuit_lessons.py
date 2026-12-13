@@ -69,6 +69,13 @@ def recordings(directory, sketches):
         "49": "PASS", "50": b"\0\0\1\xfeZ", "52": b"\0\0\1\xff[",
         "60": "ticker   W 3", "61": "PASS",
     } if sketches else {
+        **{f"beam-{name}": "High impedance probes" for name in
+           ("beam", "beamant", "head", "pet", "photopopper", "pummer", "solarroller", "walker")},
+        "touche": "peak Hz ", "proximity": "clear ", "foil": "pads AEHL",
+        "tinyunix": "run go\r\n1\r\n65", "pinrace": "unrolled ", "madclock": "tick 10",
+        "cartographer": "steps 29 fixes 1 pose 1,1", "balance": "balanced mdeg",
+        "brownout": "fell mdeg", "knudsen": "release at Pa",
+        "learn": "learned 10/10", "digits": "correct 10", "lightbot": "3 right",
         "marquee": "SD verified 1", "rp2-pico_card": "SD verified 2",
         "weather": "23.5C", "rp2-pico_weather": "-6.3C",
         "circuits-bus": "USI", "demo": "666", "reset_cause": "power-on",
@@ -95,6 +102,8 @@ def recordings(directory, sketches):
         prefix = f"*-{name}*" if sketches else f"{name}*"
         # Match the sketch number at the start of the folder name.
         hits = [p for p in paths if p.match(prefix)]
+        if name.startswith("beam-"):
+            hits = [p for p in hits if p.stem == name]
         assert len(hits) == 1, (name, hits)
         path, = hits
         if name in markers:

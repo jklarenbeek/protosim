@@ -47,6 +47,8 @@ try {
   for (const component of [
     {kind:"rgbw", a:"GND", red:"A", green:"B", blue:"C"},
     {kind:"npn", a:"A", b:"B"},
+    {kind:"schmitt", a:"A", b:"B"},
+    {kind:"schmitt", a:"A", b:"B", control:"C", value:0},
     {kind:"led", a:"A", control:"B"},
     {kind:"diode", a:"A", b:"B", red:"C"},
     {kind:"ws2812b", a:"A", order:"grbw"},

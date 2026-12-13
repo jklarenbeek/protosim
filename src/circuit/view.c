@@ -614,6 +614,7 @@ static double py(desktop *a, int i) {
   return a->dragging && i == a->selected ? a->drag_y : a->board.parts[i].y * GRID;
 }
 static int offset(cs_part *c, int j) {
+  if (c->kind == SCHMITT) return j == 1 ? 65 : -65;
   if (cs_three(c->kind)) return j == 2 ? -65 : 65;
   if (cs_rgb(c->kind)) return j ? -65 : 65;
   return (pair(c->kind) && !j) || cs_pixel(c->kind) ? -65 : 65;
@@ -808,7 +809,8 @@ static void component(desktop *a, int i, point *cur) {
       wire(-57, 0, -19, 0, 2, potential(a, cur, c->control));
       for (int j = 0; j < 2; j++) {
         int y = pin_y(c, j), sign = j ? 1 : -1;
-        wire(27, y, 57, y, 2, potential(a, cur, cs_net(c, j)));
+        wire(27 * sign, y, 57 * sign, y, 2, potential(a, cur, cs_net(c, j)));
+        if (cur) markers(a, i, 10 + j, 27 * sign, y, 56 * sign, y, sign * cur->amps[i]);
         wire(-19 * sign, 8 * sign, 19 * sign, 8 * sign, 2, fg);
         wire(8 * sign, -8, 8 * sign, 8, 2, fg);
       }

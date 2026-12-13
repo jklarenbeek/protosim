@@ -4,7 +4,7 @@
 
 Use the [circuit simulator](documents/circuits.md) to connect virtual parts
 to firmware, exchange versioned JSON schematics and record voltage and
-current traces. The [85 circuit lessons](documents/circuit-lessons.md)
+current traces. The [106 circuit lessons](documents/circuit-lessons.md)
 include an animated scope and an interactive UART terminal. Try the
 [weather station](examples/weather/weather.circuit.json) with a TMP102, an
 RGB indicator and a 128 × 64 OLED, or the [switched coil](examples/terrarium/terrarium.circuit.json).

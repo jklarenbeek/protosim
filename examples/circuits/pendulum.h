@@ -28,7 +28,7 @@ static int32_t control(controller *c, int32_t gyro, int32_t accel, int kp, int32
   return drive;
 }
 static void plot(uint8_t x, int32_t angle) {
-  uint8_t y = 32 - clamp(angle / 600, 31);
+  uint8_t y = 32 - clamp(angle / 300, 31);
   oled_page(y / 8, x);
   oled_byte(_BV(y % 8));
   oled_end();

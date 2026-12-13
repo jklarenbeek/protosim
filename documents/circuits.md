@@ -2,7 +2,7 @@
 
 Build the optional circuit worker to load a schematic alongside a firmware
 image. Each simulation owns an MCU clock and a circuit. No board is needed.
-Start with [85 circuit lessons](circuit-lessons.md) to choose an experiment,
+Start with [106 circuit lessons](circuit-lessons.md) to choose an experiment,
 or follow the [campaign](circuit-campaign.md) for measurements and host coverage.
 
 Open the [component guide and datasheets](circuit-components.md) for

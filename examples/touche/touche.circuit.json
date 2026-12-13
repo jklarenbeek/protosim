@@ -14,11 +14,11 @@
   },
   "components": {
     "Probe": {"kind": "output","a": "drive","x": 1,"y": 1,"pin": "B1"},
-    "ADC": {"kind": "adc","a": "sense","x": 1,"y": 3,"channel": 0},
+    "ADC": {"kind": "adc","a": "sense","x": 7,"y": 2,"channel": 0},
     "Limit": {"kind": "resistor","a": "drive","x": 3,"y": 1,"b": "coil","value": 120},
     "L": {"kind": "inductor","a": "coil","x": 5,"y": 1,"b": "pad","value": 0.047},
     "Leaf": {"kind": "capacitor","a": "pad","x": 7,"y": 1,"b": "sense","value": 1e-7},
-    "Shunt": {"kind": "resistor","a": "sense","x": 5,"y": 3,"b": "bias","value": 68},
+    "Shunt": {"kind": "resistor","a": "bias","x": 5,"y": 3,"b": "sense","value": 68},
     "Bias": {"kind": "source","a": "bias","x": 3,"y": 3,"value": 2.5},
     "Near": {"kind": "output","a": "near","x": 5,"y": 4,"pin": "B5"},
     "Touch": {"kind": "led","a": "near","x": 7,"y": 4}

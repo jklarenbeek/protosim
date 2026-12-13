@@ -6,6 +6,9 @@
 #ifndef SLOTS
 #define SLOTS 8
 #endif
+#if SLOTS < 1 || SLOTS > 12
+#error The Uno lab allows 1 to 12 RAM entries
+#endif
 #define BUFSIZE 80
 #define ROOT 255
 typedef struct {

@@ -1,7 +1,7 @@
 # Circuit lessons
 
-Each of the 32 Protosim firmware examples and 53 Protoduino sketches has
-a companion circuit. Start with a question, predict the signal, then
+The course covers 106 lessons. Protosim pairs 46 firmware examples with
+53 circuits. Protoduino adds 53 sketches with their own circuits. Start with a question, predict the signal, then
 change one component and compare the results.
 [Watch eight seconds of current reversing in the feedback oscillator](https://jklarenbeek.github.io/protosim/assets/circuit-replay.mp4).
 The clip uses the editor's renderer and 812 samples from the simulated AVR.
@@ -136,6 +136,35 @@ with `examples/terrarium/terrarium.elf`. The
 | [struct_watch](../examples/struct_watch/struct_watch.c) | [One hundred hearts](../examples/struct_watch/struct_watch.circuit.json) | atmega328p | When does the last heart go dark? |
 | [uart_echo](../examples/uart_echo/uart_echo.c) | [Echo cave](../examples/uart_echo/uart_echo.circuit.json) | atmega328p | Why does the first exclamation mark disappear? |
 | [uart_interrupt](../examples/uart_interrupt/uart_interrupt.c) | [Interrupt post office](../examples/uart_interrupt/uart_interrupt.circuit.json) | atmega328p | Does every letter get its own reply? |
+
+### Touch, robotics and control
+
+The eight BEAM circuits share `beam.elf` as a passive meter. Use the circuit
+name with `--example`, for instance `--example beamant`.
+
+| Firmware | Circuit | Target | Question |
+| --- | --- | --- | --- |
+| [beam](../examples/beam/beam.c) | [Appetizer `beam`](../examples/beam/beam.circuit.json) | atmega328p | Why does the motor wait for sunlight? |
+| [beam](../examples/beam/beam.c) | [Solarroller `solarroller`](../examples/beam/solarroller.circuit.json) | atmega328p | How does inductance change a motor pulse? |
+| [beam](../examples/beam/beam.c) | [Pummer `pummer`](../examples/beam/pummer.circuit.json) | atmega328p | Can the lamp run after sunset? |
+| [beam](../examples/beam/beam.c) | [Photopopper `photopopper`](../examples/beam/photopopper.circuit.json) | atmega328p | Which eye fires first? |
+| [beam](../examples/beam/beam.c) | [Solar pet `pet`](../examples/beam/pet.circuit.json) | atmega328p | Can two oscillators fall into step? |
+| [beam](../examples/beam/beam.c) | [Tracker `head`](../examples/beam/head.circuit.json) | atmega328p | Which way does the motor turn? |
+| [beam](../examples/beam/beam.c) | [Walker `walker`](../examples/beam/walker.circuit.json) | atmega328p | How does one oscillator alternate two legs? |
+| [beam](../examples/beam/beam.c) | [BEAMAnt `beamant`](../examples/beam/beamant.circuit.json) | atmega328p | What keeps the wheels reversing after contact? |
+| [touche](../examples/touche/touche.c) | [Touché `touche`](../examples/touche/touche.circuit.json) | atmega328p | How does touch move a resonance peak? |
+| [proximity](../examples/proximity/proximity.c) | [Welcome mat `proximity`](../examples/proximity/proximity.circuit.json) | atmega328p | Can a reference pad reject drift? |
+| [foil](../examples/foil/foil.c) | [Cut-paper chords `foil`](../examples/foil/foil.circuit.json) | atmega328p | Can three fingers press keys at once? |
+| [tinyunix](../examples/tinyunix/tinyunix.c) | [TinyUnix `tinyunix`](../examples/tinyunix/tinyunix.circuit.json) | atmega328p | Can a file turn on the lamp? |
+| [pinrace](../examples/pinrace/pinrace.c) | [Photo finish `pinrace`](../examples/pinrace/pinrace.circuit.json) | atmega328p | How much time does a pin name cost? |
+| [madclock](../examples/madclock/madclock.c) | [Borrowed time `madclock`](../examples/madclock/madclock.circuit.json) | atmega328p | Why do both ends of a clock coil move? |
+| [cartographer](../examples/cartographer/cartographer.c) | [Cartographer `cartographer`](../examples/cartographer/cartographer.circuit.json) | atmega328p | Can a car find a missed wheel step? |
+| [balance](../examples/balance/balance.c) | [Tightrope `balance`](../examples/balance/balance.circuit.json) | atmega328p | How does a controller recover after a bump? |
+| [brownout](../examples/brownout/brownout.c) | [Last battery `brownout`](../examples/brownout/brownout.circuit.json) | atmega328p | Which leans can a weak motor catch? |
+| [knudsen](../examples/knudsen/knudsen.c) | [Air lift `knudsen`](../examples/knudsen/knudsen.circuit.json) | atmega328p | Can a temperature difference lift the weight? |
+| [learn](../examples/learn/learn.c) | [School of ten `learn`](../examples/learn/learn.circuit.json) | atmega328p | Does the worst error always shrink? |
+| [digits](../examples/digits/digits.c) | [Broken segments `digits`](../examples/digits/digits.circuit.json) | atmega328p | What happens when one segment is dark? |
+| [lightbot](../examples/lightbot/lightbot.c) | [Shadow seeker `lightbot`](../examples/lightbot/lightbot.circuit.json) | atmega328p | Will the robot follow or avoid a light? |
 
 ### Pico and Pico 2
 
