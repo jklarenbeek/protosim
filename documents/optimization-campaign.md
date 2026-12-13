@@ -20,6 +20,10 @@ verified startup, stop reasons and caller behavior. Protoduino library
 [Order 10](#10-mcp-and-linux-packages) verified all three Linux packages
 and compared the CLI and MCP results on Linux and under Wine. Protoduino
 library **07** verified fixed-point PI control on seven simulated targets.
+Protoduino SH01–SH10 passed on simulated AVR and RP2. Each target emitted
+the same 77-byte autostart and update transcript on Linux and under Wine.
+See the [shell campaign](../libraries/protoduino/docs/shell-campaign.md)
+for configuration, examples and scheduler measurements.
 Take Protoduino library **06** next for an environmental sensor on the
 shared I²C bus. Keep **09** for native Windows.
 

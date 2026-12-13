@@ -28,6 +28,7 @@ const descriptions = {
   'Protoduino:docs/power.md': [null, 'Power and sleep', 'Runtime', 'Sleeping while idle and how the power settings map to each supported platform.'],
   'Protoduino:docs/rp2.md': [null, 'RP2040 and RP2350', 'Runtime', 'The RP port, building with Pico SDK or arduino-pico, and a scheduler on each core.'],
   'Protoduino:docs/loader.md': [null, 'Modules, shell and loader', 'Runtime', 'Module lifecycles, flash slots, the bootloader, host tools and smaller AVR parts.'],
+  'Protoduino:docs/shell-campaign.md': ['shell.html', 'The programmable shell', 'Runtime', 'Run named processes, connect pipelines, tune settings and recover presets. Try the interactive shell and automatic startup on AVR and RP2.'],
   'Protoduino:docs/ipc.md': [null, 'Messages and pipes', 'Interfaces', 'Structured messages, streaming pipes, fixed pools and process communication.'],
   'Protoduino:docs/messages.md': [null, 'IPC message subscriptions and direct routes', 'Interfaces', 'Send one temperature reading to a display and a logger. Try shell subscriptions, compare delivery policies and use direct routes on ATtiny.'],
   'Protoduino:docs/pi.md': [null, 'Fixed-point PI control', 'Runtime', 'Replay a fan controller with irregular sample times. Set gains and output limits, prevent integral windup and handle a full pipe.'],
