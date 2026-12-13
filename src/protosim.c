@@ -38,6 +38,8 @@ int opt_wait_tcp = 0;
 int opt_warp = 0;      /* a sleeping part costs no real time */
 double opt_run_ms = 0; /* stop after this much simulated time; 0: run on */
 
+int sim_uart_headless(void) { return opt_uart0_in || opt_uart0_file || opt_uart0_out || opt_exit_on_uart; }
+
 /* SIGTERM ends the run like the end of --run-ms: reports are still written */
 static volatile sig_atomic_t stop_requested = 0;
 static void on_stop_signal(int sig) { stop_requested = 1; }
@@ -65,7 +67,7 @@ static const sim_backend_t *backend_named(const char *name) {
 
 static void usage(const char *self) {
   fprintf(stderr,
-          "Usage: %s <firmware.elf|hex|uf2> [options]\n"
+          "Usage: %s <firmware.elf|hex|ihex|uf2> [options]\n"
           "\nTargets (chosen by the file; --target to choose yourself):\n",
           self);
   for (unsigned i = 0; i < N_BACKENDS; i++) fprintf(stderr, "  %-22s %s\n", backends[i]->name, backends[i]->chips);
@@ -81,13 +83,13 @@ static void usage(const char *self) {
       "  -d                     Enable GDB server on port 1234\n"
       "  -v                     Verbose simavr output\n"
       "  --core-skew <n>:<m>    RP2040/RP2350: core 0 takes n steps, then core 1 m (default 1:1)\n"
-      "  --bootloader <file>    Load a bootloader .hex (or .elf) into flash\n"
-      "                         and start execution at its entry point.\n"
+      "  --bootloader <file>    Overlay .hex, .ihex or .elf flash ranges\n"
+      "                         and start at the lowest bootloader address.\n"
       "\nReset:\n"
       "  --reset-cause <cause>  Cause the first start reports in MCUSR (default: power)\n"
       "  --reset-at <ms>[:cause] Reset at that simulated time; repeatable (default cause: pin)\n"
       "                         cause: power | pin | brownout | watchdog\n"
-      "  --reset-vector <addr>  Where a reset leads, e.g. 0x7800 for a boot section\n"
+      "  --reset-vector <addr>  Even byte address in flash, e.g. 0x7800 for a boot section\n"
       "                         (default: 0, or the entry of --bootloader)\n"
       "  SIGUSR1 / SIGUSR2      Pull the reset pin / cycle the power of a running simulation\n"
       "\nPins and analog inputs (times are simulated ms; a pin is a port and a bit, B3, or GP25):\n"
@@ -108,7 +110,7 @@ static void usage(const char *self) {
       "  --dump-eeprom <addr:len>       Print that part of EEPROM when the run ends\n"
       "\nLLM Debug tools:\n"
       "  -b <addr|symbol>       Breakpoint at hex addr or ELF symbol\n"
-      "  -w <addr:sz:name>      Watch SRAM variable at breakpoints\n"
+      "  -w <addr:sz:name>      Watch 1 to 4 data bytes at breakpoints\n"
       "  --dump-regs            Dump all 32 CPU registers at each breakpoint\n"
       "  --dump-sram <addr:len> Hex+ASCII SRAM dump at each breakpoint\n"
       "  --max-steps <n>        Exit after N steps (prevents hangs)\n"
@@ -256,7 +258,7 @@ int main(int argc, char *argv[]) {
   sim->prepare();
 
   /* ── UART: files, or the PTY ─────────────────────────────── */
-  int headless_uart = (opt_uart0_in || opt_uart0_file || opt_uart0_out || opt_exit_on_uart);
+  int headless_uart = sim_uart_headless();
   if (headless_uart) {
     printf("[UART] Headless mode enabled. Bypassing TCP/PTY.\n");
     if (uart_replay_start(opt_uart0_in, opt_uart0_file, opt_uart0_baud, opt_uart0_out, opt_exit_on_uart)) {

@@ -12,15 +12,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include <inttypes.h>
 
 #include "sim_avr.h"
 #include "sim_elf.h"
 #include "sim_gdb.h"
-#include "sim_hex.h"
 #include "avr_uart.h"
-#include "avr_eeprom.h"
 #include "avr_ioport.h"
 #include "avr_adc.h"
 #include "sim_time.h"
@@ -54,13 +53,10 @@ static uint32_t freq = 16000000;
 static int debug_gdb = 0;
 static const char *opt_bootloader = NULL;
 static int opt_reset_cause = RESET_POWER_ON; /* what the first start reports */
-static long opt_reset_vector = -1;           /* where a reset leads; -1: address 0, or the bootloader */
-static const char *opt_dump_eeprom = NULL;   /* <addr>:<len>, printed when the run ends */
+static const char *opt_reset_vector = NULL;
 
-static int is_hex;
 static elf_firmware_t f = {0};
-static uint8_t *stk_app_binary = NULL;
-static size_t stk_app_size = 0;
+static stk500_args_t stk_args;
 static uint64_t last_trace_cyc = 0;
 
 #ifdef _WIN32
@@ -69,15 +65,20 @@ uart_com_t uart_com;
 uart_pty_t uart_pty;
 #endif
 
+static int is_hex_file(const char *path) {
+  const char *ext = strrchr(path, '.');
+  return ext && (!strcasecmp(ext, ".hex") || !strcasecmp(ext, ".ihex"));
+}
+
 static int avr_probe(const char *path) {
-  if (strstr(path, ".hex") != NULL) return 1;
+  if (is_hex_file(path)) return 1;
   FILE *fp = fopen(path, "rb");
   if (!fp) return 0;
   unsigned char h[20] = {0};
   size_t n = fread(h, 1, sizeof(h), fp);
   fclose(fp);
   /* an ELF file for the AVR: e_machine 83 */
-  return n == sizeof(h) && h[0] == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F' && h[18] == 83 && h[19] == 0;
+  return n == sizeof(h) && !memcmp(h, "\177ELF\1\1", 6) && h[18] == 83 && h[19] == 0;
 }
 
 static int avr_arg(int *ip, int argc, char **argv) {
@@ -92,12 +93,10 @@ static int avr_arg(int *ip, int argc, char **argv) {
     debug_gdb++;
   } else if (!strcmp(a, "-b")) {
     if (has) add_breakpoint_arg(argv[++i]);
-  } else if (!strcmp(a, "-w")) {
-    if (has) add_watch_arg(argv[++i]);
+  } else if (!strcmp(a, "-w") || !strcmp(a, "--dump-sram") || !strcmp(a, "--dump-eeprom")) {
+    if (add_debug_range(a, has ? argv[++i] : NULL) < 0) return -1;
   } else if (!strcmp(a, "--dump-regs")) {
     opt_dump_regs = 1;
-  } else if (!strcmp(a, "--dump-sram")) {
-    if (has) add_sram_dump_arg(argv[++i]);
   } else if (!strcmp(a, "-t")) {
     if (has) opt_trace_every = atol(argv[++i]);
   } else if (!strcmp(a, "-s")) {
@@ -112,8 +111,13 @@ static int avr_arg(int *ip, int argc, char **argv) {
     opt_profile = 1;
   } else if (!strcmp(a, "--profile-out")) {
     if (has) opt_profile_out = argv[++i];
-  } else if (!strcmp(a, "--bootloader")) {
-    if (has) opt_bootloader = argv[++i];
+  } else if (!strcmp(a, "--bootloader") || !strcmp(a, "--reset-vector")) {
+    if (!has) {
+      fprintf(stderr, "ERROR: %s requires a value\n", a);
+      return -1;
+    }
+    if (!strcmp(a, "--bootloader")) opt_bootloader = argv[++i];
+    else opt_reset_vector = argv[++i];
   } else if (!strcmp(a, "--reset-cause")) {
     if (has && (opt_reset_cause = reset_cause_from_name(argv[++i])) < 0) {
       fprintf(stderr, "ERROR: --reset-cause %s: use power, pin, brownout or watchdog\n", argv[i]);
@@ -124,10 +128,6 @@ static int avr_arg(int *ip, int argc, char **argv) {
       fprintf(stderr, "ERROR: --reset-at %s: use <ms> or <ms>:<cause>\n", argv[i]);
       exit(1);
     }
-  } else if (!strcmp(a, "--reset-vector")) {
-    if (has) opt_reset_vector = strtol(argv[++i], NULL, 0);
-  } else if (!strcmp(a, "--dump-eeprom")) {
-    if (has) opt_dump_eeprom = argv[++i];
   } else {
     return 0;
   }
@@ -141,17 +141,104 @@ static int avr_supports(const char *option) { return 1; }
    Loading
    ═══════════════════════════════════════════════════════════════ */
 
-/* simavr's ELF loader takes the last flash address as its limit, so a file
-   that fills flash to its last byte arrives one byte short ("would overflow
-   buffer"). A bootloader keeps its version or a service table there. The
-   loader frees the chunks, so the byte is picked up before it runs. */
-static void load_firmware_whole(avr_t *a, elf_firmware_t *fw) {
-  int last = -1;
-  for (fw_chunk_t *c = fw->chunks; c; c = c->next)
-    if (c->addr < AVR_SEGMENT_OFFSET_DATA && c->size && c->addr + c->size == a->flashend + 1)
-      last = c->data[c->size - 1];
-  avr_load_firmware(a, fw);
-  if (last >= 0) a->flash[a->flashend] = (uint8_t)last;
+static void read_elf(const char *path, elf_firmware_t *fw) {
+  if (!avr_probe(path) || elf_read_firmware(path, fw) < 0) {
+    fprintf(stderr, "ERROR: Cannot load AVR ELF %s\n", path);
+    exit(1);
+  }
+}
+
+/* simavr returns physical PT_LOAD addresses. Initialized C variables
+   usually have a flash load address, even though their run address is
+   in SRAM. Validate the entire chunk, including any zero-filled tail. */
+static flash_span_t validate_elf(const char *path, const elf_firmware_t *fw) {
+  flash_span_t span = {.first = UINT32_MAX};
+  for (const fw_chunk_t *c = fw->chunks; c; c = c->next) {
+    uint32_t addr = c->addr, capacity;
+    const char *space;
+    if (addr < AVR_SEGMENT_OFFSET_DATA) {
+      capacity = avr->flashend + 1;
+      space = "flash";
+    } else if (addr < AVR_SEGMENT_OFFSET_EEPROM) {
+      addr -= AVR_SEGMENT_OFFSET_DATA;
+      capacity = avr->ramend + 1;
+      space = "data memory";
+    } else if (addr < AVR_SEGMENT_OFFSET_FUSES) {
+      addr -= AVR_SEGMENT_OFFSET_EEPROM;
+      capacity = avr->e2end + 1;
+      space = "EEPROM";
+    } else if (addr < AVR_SEGMENT_OFFSET_LOCK) {
+      addr -= AVR_SEGMENT_OFFSET_FUSES;
+      capacity = sizeof(avr->fuse);
+      space = "fuses";
+    } else {
+      addr -= AVR_SEGMENT_OFFSET_LOCK;
+      capacity = sizeof(avr->lockbits);
+      space = "lock bits";
+    }
+    if (c->size > c->fill_size || addr >= capacity || c->fill_size > capacity - addr) {
+      fprintf(stderr, "ERROR: ELF %s: invalid %s range at 0x%x (%u file bytes, %u memory bytes, capacity %u)\n",
+              path, space, addr, c->size, c->fill_size, capacity);
+      exit(1);
+    }
+    if (c->addr < AVR_SEGMENT_OFFSET_DATA) {
+      if (addr < span.first) span.first = addr;
+      if (addr + c->fill_size > span.end) span.end = addr + c->fill_size;
+      span.bytes += c->size;
+    }
+  }
+  if (!span.bytes) {
+    fprintf(stderr, "ERROR: ELF %s has no flash data\n", path);
+    exit(1);
+  }
+  return span;
+}
+
+static flash_span_t load_elf(const char *path, elf_firmware_t *fw, int overlay) {
+  flash_span_t span = validate_elf(path, fw);
+  if (!overlay && (opt_coverage || opt_profile || opt_callgraph)) build_func_table(fw, avr->flashend);
+
+  /* simavr treats the inclusive flashend as a byte count and offsets
+     explicit data addresses by ioend. Handle those two spaces here.
+     Keep the application's peripheral configuration and symbols. */
+  fw_chunk_t **link = &fw->chunks;
+  while (*link) {
+    fw_chunk_t *c = *link;
+    uint8_t *dest = NULL;
+    if (c->addr < AVR_SEGMENT_OFFSET_DATA) {
+      dest = avr->flash + c->addr;
+    } else if (!overlay) {
+      if (c->addr >= AVR_SEGMENT_OFFSET_EEPROM) {
+        link = &c->next; /* avr_load_firmware consumes EEPROM, fuses and lock bits */
+        continue;
+      }
+      dest = avr->data + (c->addr - AVR_SEGMENT_OFFSET_DATA);
+    }
+    if (dest) {
+      memcpy(dest, c->data, c->size);
+      memset(dest + c->size, 0, c->fill_size - c->size);
+    }
+    *link = c->next;
+    free(c);
+  }
+
+  if (overlay) {
+    for (uint32_t i = 0; i < fw->symbolcount; ++i) free(fw->symbol[i]);
+    free(fw->symbol);
+    free(fw->dwarf_file);
+  } else {
+    avr_load_firmware(avr, fw);
+    fw->chunks = NULL;
+  }
+  return span;
+}
+
+static flash_span_t load_hex(const char *path, int overlay) {
+  flash_span_t span;
+  if (protosim_read_ihex(path, avr->flash, avr->flashend + 1, &span) < 0) exit(1);
+  printf("%sHEX: %" PRIu64 " bytes at 0x%04x\n", overlay ? "[BL] Loaded bootloader " : "Loaded ",
+         span.bytes, span.first);
+  return span;
 }
 
 /* On a chip the flag of an external or pin change interrupt is cleared by
@@ -193,22 +280,9 @@ static void profile_reset(avr_t *a) { finalize_call_stack(reset_total_cycles(a))
 
 static void avr_start(const char *filename) {
   /* ── Load firmware ───────────────────────────────────────── */
-  is_hex = (strstr(filename, ".hex") != NULL);
-  uint8_t *hex_data = NULL;
-  uint32_t hex_size = 0, hex_base = 0;
-
-  if (is_hex) {
-    hex_data = read_ihex_file(filename, &hex_size, &hex_base);
-    if (!hex_data) {
-      fprintf(stderr, "Cannot load HEX %s\n", filename);
-      exit(1);
-    }
-    printf("Loaded HEX: %u bytes at 0x%04x\n", hex_size, hex_base);
-  } else {
-    if (elf_read_firmware(filename, &f) < 0) {
-      fprintf(stderr, "Cannot load ELF %s\n", filename);
-      exit(1);
-    }
+  int is_hex = is_hex_file(filename);
+  if (!is_hex) {
+    read_elf(filename, &f);
     if (f.mmcu[0]) mmcu = f.mmcu;
     if (f.frequency) freq = f.frequency;
   }
@@ -243,95 +317,40 @@ static void avr_start(const char *filename) {
   avr->frequency = freq;
   fix_interrupt_flags(avr);
 
-  if (is_hex) {
-    memcpy(avr->flash + hex_base, hex_data, hex_size);
-    free(hex_data);
-    avr->pc = hex_base;
-    avr->codeend = hex_base + hex_size;
-  } else {
-    /* avr_load_firmware consumes the chunks, including their extents. */
-    if (opt_coverage || opt_profile || opt_callgraph) build_func_table(&f, avr->flashend);
-    load_firmware_whole(avr, &f);
-    if (avr->codeend == 0 || avr->codeend == avr->flashend) {
-      uint32_t old_codeend = avr->codeend;
-      avr->codeend = 0;
-      for (int i = 0; i < (int)f.symbolcount; i++) {
-        uint32_t addr = f.symbol[i]->addr;
-        uint32_t end = addr + f.symbol[i]->size;
-        if (addr < avr->flashend && end > avr->codeend && end <= avr->flashend + 1) {
-          if (strcmp(f.symbol[i]->symbol, "__stack") == 0) continue;
-          if (addr == 0 && f.symbol[i]->size == 0) continue;
-          avr->codeend = end;
-        }
-      }
-      if (avr->codeend == 0) avr->codeend = old_codeend;
-    }
-    if (avr->codeend == 0) avr->codeend = avr->flashend;
-  }
+  if (!debug_ranges_valid(avr)) exit(1);
+  flash_span_t app = is_hex ? load_hex(filename, 0) : load_elf(filename, &f, 0);
+  avr->codeend = app.end;
+  if (is_hex) avr->pc = app.first;
 
-  /* ── Snapshot the app binary BEFORE bootloader overlay ─────── */
   if (opt_bootloader) {
-    stk_app_size = (avr->codeend > 0) ? avr->codeend : (avr->flashend + 1);
-    stk_app_binary = (uint8_t *)malloc(stk_app_size);
-    if (!stk_app_binary) {
-      perror("malloc stk_app_binary");
-      exit(1);
+    /* Only the serial bridge has an endpoint for STK500. Snapshot the
+       actual application extent once, before writing the overlay. */
+    if (!sim_uart_headless()) {
+      stk500_args_init(&stk_args, avr->flash, app.end, 0);
+      printf("[STK] Captured app binary: %zu bytes from flash\n", stk_args.size);
     }
-    memcpy(stk_app_binary, avr->flash, stk_app_size);
-    printf("[STK] Captured app binary: %zu bytes from flash\n", stk_app_size);
-  }
-
-  /* ── Bootloader overlay ──────────────────────────────────── */
-  if (opt_bootloader) {
-    int bl_is_hex = (strstr(opt_bootloader, ".hex") != NULL || strstr(opt_bootloader, ".ihex") != NULL);
-    uint32_t bl_size = 0, bl_base = 0;
-    uint8_t *bl_data = NULL;
-    uint32_t bl_entry = 0;
-
-    if (bl_is_hex) {
-      if (protosim_read_ihex(opt_bootloader, &bl_data, &bl_size, &bl_base) < 0 || !bl_data) {
-        fprintf(stderr, "ERROR: Cannot load bootloader HEX: %s\n", opt_bootloader);
-        exit(1);
-      }
-      if (bl_base + bl_size > avr->flashend + 1) {
-        fprintf(stderr, "ERROR: Bootloader HEX exceeds flash\n");
-        free(bl_data);
-        exit(1);
-      }
-      memcpy(avr->flash + bl_base, bl_data, bl_size);
-      free(bl_data);
-      bl_entry = bl_base;
-      printf("[BL] Loaded bootloader HEX: %u bytes at 0x%04x\n", bl_size, bl_base);
+    flash_span_t boot;
+    if (is_hex_file(opt_bootloader)) {
+      boot = load_hex(opt_bootloader, 1);
     } else {
       elf_firmware_t bl_fw = {0};
-      if (elf_read_firmware(opt_bootloader, &bl_fw) < 0) {
-        fprintf(stderr, "ERROR: Cannot load bootloader ELF: %s\n", opt_bootloader);
-        exit(1);
-      }
-      avr_t *tmp = avr_make_mcu_by_name(mmcu);
-      avr_init(tmp);
-      load_firmware_whole(tmp, &bl_fw);
-      /* simavr does not set the program counter when it loads a file: the
-         bootloader begins at the lowest address it occupies */
-      while (bl_entry <= tmp->flashend && tmp->flash[bl_entry] == 0xff) bl_entry++;
-      if (bl_entry > tmp->flashend) bl_entry = 0;
-      memcpy(avr->flash, tmp->flash, tmp->flashend + 1);
-      printf("[BL] Loaded bootloader ELF: %s  entry=0x%04x\n", opt_bootloader, bl_entry);
+      read_elf(opt_bootloader, &bl_fw);
+      boot = load_elf(opt_bootloader, &bl_fw, 1);
+      printf("[BL] Loaded bootloader ELF: %s  entry=0x%04x\n", opt_bootloader, boot.first);
     }
-    avr->pc = bl_entry;
-    avr->reset_pc = bl_entry; /* BOOTRST: a reset enters the bootloader again */
-    printf("[BL] Initial PC set to bootloader entry 0x%04x\n", bl_entry);
-    if ((bl_entry + bl_size) > avr->codeend) avr->codeend = bl_entry + bl_size;
+    avr->pc = avr->reset_pc = boot.first;
+    if (boot.end > avr->codeend) avr->codeend = boot.end;
+    printf("[BL] Initial PC set to bootloader entry 0x%04x\n", boot.first);
   }
 
-  /* ── Reset vector and reset cause ────────────────────────── */
-  if (opt_reset_vector >= 0) {
-    if ((uint32_t)opt_reset_vector > avr->flashend) {
-      fprintf(stderr, "ERROR: --reset-vector 0x%lx is outside flash\n", opt_reset_vector);
+  if (opt_reset_vector) {
+    uint32_t vector;
+    const char *end = parse_avr_number(opt_reset_vector, &vector);
+    if (!end || *end || vector >= avr->flashend || (vector & 1)) {
+      fprintf(stderr, "ERROR: --reset-vector %s must be an aligned instruction address in flash\n", opt_reset_vector);
       exit(1);
     }
-    avr->reset_pc = (avr_flashaddr_t)opt_reset_vector;
-    avr->pc = avr->reset_pc;
+    avr->pc = avr->reset_pc = vector;
     printf("[RST] Reset vector 0x%04x\n", avr->reset_pc);
   }
   reset_setup(avr, opt_reset_cause);
@@ -422,14 +441,10 @@ static void avr_bridge(void) {
 
 static void avr_launch(void) {
   /* ── STK500 auto-upload ────────── */
-  if (opt_bootloader && stk_app_binary) {
-    static stk500_args_t stk_args;
+  if (stk_args.binary) {
 #ifdef _WIN32
-    stk500_args_init(&stk_args, stk_app_binary, stk_app_size, uart_com.port.port);
-#else
-    stk500_args_init(&stk_args, stk_app_binary, stk_app_size, 0);
+    stk_args.tcp_port = uart_com.port.port;
 #endif
-    free(stk_app_binary);
     stk500_start_upload_thread(&stk_args);
     printf("[STK] Auto-upload thread started (port %d)\n", stk_args.tcp_port);
   }
@@ -506,18 +521,7 @@ static void avr_report(void) {
     if (pout && pout != stdout) fclose(pout);
   }
 
-  if (opt_dump_eeprom) {
-    unsigned at = 0, len = 16;
-    sscanf(opt_dump_eeprom, "%i:%i", (int *)&at, (int *)&len);
-    avr_eeprom_desc_t d = {.ee = NULL, .offset = (uint16_t)at, .size = len};
-    if (avr_ioctl(avr, AVR_IOCTL_EEPROM_GET, &d) >= 0 && d.ee) {
-      printf("[EEPROM] 0x%04x:", at);
-      for (unsigned i = 0; i < len; i++) printf(" %02x", d.ee[i]);
-      printf("\n");
-    } else {
-      printf("[EEPROM] cannot read %u bytes at 0x%04x\n", len, at);
-    }
-  }
+  dump_eeprom(avr);
 }
 
 static void avr_stop(int headless) {

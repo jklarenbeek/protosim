@@ -14,9 +14,10 @@ working, retain the pinned backend revisions and test the same ELF on
 each supported host. Check the [Windows guide](../WINDOWS.md) for the
 UCRT64 build and the [CLI guide](../README.md) for option semantics.
 
-Protosim **08f** restored RP2350 pool integrity on both hosts.
-Take Protoduino **13** next for serial TX without a tick, then
-Protosim **08d** before **08e**. Keep RP2040 as the display control.
+Protosim **08d–08e** restored all eleven RP2350 display frames.
+Take Protoduino TUI **04** next for idle frame timing on ATmega2560
+and both RP2 targets. Then return to Protosim **08** for GPIO and
+PWM traces before benchmarking sleeping cores in **08g**.
 
 | Order | Depends on | Status | Work and acceptance gate |
 |---|---|---|---|
@@ -24,15 +25,16 @@ Protosim **08d** before **08e**. Keep RP2040 as the display control.
 | 02 | 01 | Verified | Fix Arm Thumb returns through `ldr.w pc, [sp], #4` on RP2350. Run the focused firmware and both portable and native Protoduino UTF-8 fixtures. |
 | 03 | 01–02 | Verified under Wine | Enable Bramble with MinGW. Require both RP2 images, live loopback UART, multicore FIFO, GPIO, ADC, watchdog and a failing assertion. Switch between AVR-only and dual-backend builds without cleaning. |
 | 04 | 01 | Verified | Remove the 32 KiB coverage/profile limit (PS03). Exercise a sparse ATmega2560 image at `0x20000`, aliases, resets and totals. |
-| 05 | 01, 04 | Ready | Recheck PS05, PS08 and the HEX findings PS09/10/14. Validate data and flash extents before copying. Use fixtures for discontiguous sections, checksums, address overflow, final flash byte, overlays and malformed ranges. Require diagnostics and unchanged app bytes outside the overlay. |
+| 05 | 01, 04 | Verified under Wine and Linux | Recheck PS05, PS08 and the HEX findings PS09/10/14. Validate data and flash extents before copying. Use fixtures for discontiguous sections, checksums, address overflow, final flash byte, overlays and malformed ranges. Require diagnostics and unchanged app bytes outside the overlay. |
 | 06 | 04 | Ready | Reproduce PS04 and PS06 with an interrupted foreground call, nested calls and known SREG values. Check RETI attribution and reset boundaries. Separate symbol coverage from instruction coverage and expose table truncation. |
 | 07 | 01 | Ready | Finish PS01 and PS12 diagnostics. Help works before firmware selection. Add version and backend provenance, distinguish every stop reason and verify caller behavior in CLI and MCP tests. Check PS07 startup error handling. |
 | 08a | 02–03 | Verified in simulation | Resolve paired stores on the Cortex-M33. Run the register probe and Protoduino pipe test below on Linux and Windows under Wine. Cover conditional execution, offsets, writeback and adjacent memory. Recheck shell startup separately. |
 | 08b | 08a | Verified under Wine and Linux | Restore [Pico SDK 2.2 startup](#rp2350-shell-follow-up) on RP2350. Trace ROM lookup and clock setup. Require a working RAM vector table, a nonzero UART divisor, one alarm interrupt and the existing paired-transfer and UTF-8 results on both hosts. Recheck simulated time after clock setup. |
 | 08c | 08b | Verified under Wine and Linux | Exercise [IRQ 33](#08c-high-interrupt-delivery) alone, masked and alongside a lower IRQ. Verify entry, acknowledgement and return. Preserve the full `ps` response, drain more than 32 bytes of uninterrupted dashboard TX and retain the RP2040 control. |
 | 08f | 08b–08c | Verified under Wine and Linux | Fix [competing byte stores](#08f-rp2350-exclusive-byte-stores). Require one winner, an unchanged neighbour, correct status and a successful retry. Check the same firmware on Linux and Windows under isolated Wine. |
-| 08d | 02–03 | Ready | Reproduce the [M33 halfword multiply failure](#08d-rp2350-halfword-multiply). Check signed low halves, nonzero upper halves, register operands, IT conditions and four-byte PC advance. Retain the ordinary multiply control and run the same ELF on both hosts. |
-| 08e | 08b, 08d | Open | Trace the [polled layout stall](#08e-rp2350-layout-traversal). Check child indices, address arithmetic and memory against a small reference tree. Require all eleven frames and the end marker for the RP2350 demo on both hosts, with RP2040 as the control. |
+| 08h | 08c, Protoduino 13 | Verified under Wine and Linux | Trace [UART0 interrupts with a full FIFO](#08h-repeated-tx-interrupts). Require bounded interrupt counts on both RP2 chips, byte-exact output, preserved RX and baud pacing, and sleep between refills. Repeat on Linux and Windows under isolated Wine. |
+| 08d | 02–03 | Verified under Wine and Linux | Reproduce the [M33 halfword multiply failure](#08d-rp2350-halfword-multiply). Check signed low halves, nonzero upper halves, register operands, IT conditions and four-byte PC advance. Retain the ordinary multiply control and run the same ELF on both hosts. |
+| 08e | 08b, 08d | Verified under Wine and Linux | Trace the [polled layout stall](#08e-rp2350-layout-traversal). Check child indices, address arithmetic and memory against a small reference tree. Require all eleven frames and the end marker for the RP2350 demo on both hosts, with RP2040 as the control. |
 | 08g | 08, 08f | Open | Measure [sleeping RP2350 cores](#08g-rp2350-sleep-performance) under warp. Preserve both timers, per-core SysTick, wake ordering and elapsed time on Linux and Windows. |
 | 08 | 08a | Ready | Recheck BR16 and BR06. Use the same GPIO, alarm, multicore and PWM fixtures on RP2040 and RP2350. Enable additional capabilities only as observable pin traces and interrupt tests pass. |
 | 09 | 03 | Needs native Windows | Repeat the Windows suite in a fresh UCRT64 environment, including reconnects and simultaneous loopback instances. Record the Windows version, compiler and exact backend revisions. |
@@ -46,6 +48,66 @@ polled UART, Thumb returns, paired transfers, the scan fixtures and default
 Pico 2 SDK startup. IRQ 33 refills UART0 independently. Two cores
 can contend for the SDK byte locks in shared SRAM. Wider
 peripheral support and hardware cycle accuracy remain open.
+
+## 05 · AVR images and debug ranges
+
+On 12 December 2026 the [image test](../tests/test_avr_images.py) compared
+`f61b6b2` with the revised loader. An ATmega328P sketch reads flash at
+`0x7804`, `0x7805`, `0x7ffe` and `0x7fff` into SRAM. A bootloader jumps
+to the application, writes explicit image bytes `ff 00` and `55` at three
+of those addresses and leaves a gap over `0x7ffe`.
+
+| Input | Original bytes read | Current bytes read |
+|---|---|---|
+| Sparse application ELF | `11 22 33 44` with an overflow diagnostic | `11 22 33 44` |
+| Same application as HEX | `ff ff ff ff` | `11 22 33 44` |
+| Either application with ELF overlay | Application never populated SRAM | `ff 00 33 55` |
+| Either application with HEX overlay | `ff 00 00 55` | `ff 00 33 55` |
+
+Both overlays enter at `0x7800` on startup and after a pin reset. The
+loader validates simavr's physical ELF chunks before copying, retains
+application symbols and peripheral settings and tracks the exclusive
+end of loaded flash. It no longer creates a second AVR for an ELF
+overlay. An interactive STK500 upload takes one copy of the application.
+File-based UART runs take none.
+
+The original HEX reader accepted a bad checksum and put segment
+`0x1001` plus offset `0x10` at `0x10010`. Both HEX paths now use one
+reader with a 1,024-byte input block and a 260-byte record. Each record
+is checked before writing. A later error aborts startup and discards
+the instance. The standalone [section 29 driver](checks/hex_driver.c)
+uses the same reader and reports `0x10020`. The archived results are
+unchanged. An invalid `--dump-sram 0x8ff:2` previously returned success
+without a breakpoint. Invalid ranges now exit with status 1 before
+opening the UART, including on the last SRAM and EEPROM bytes.
+
+| Simulator host | HEX parse ms, before → after | Text B change | Data B change | BSS B change |
+|---|---:|---:|---:|---:|
+| Linux GCC 16.2.1 | 2.20 → 1.46 | +1415 | −8 | −736 |
+| MSYS2 UCRT64 GCC 16.2.0 under Wine 11.23 | 7.66 → 2.11 | +1196 | 0 | −736 |
+
+GNU `size` measured the combined executables. The isolated parser comparison
+used the old boot HEX reader and the new reader at `-O2`. Each trial read a
+valid 256 KiB image 100 times with a warm file cache. The table gives the
+median of five trials using each C runtime's `clock()`. Compare within a
+host. The file used uppercase hex, CRLF, a type-04 base for each of four
+64 KiB banks and 16 bytes per line. Each byte was the low byte of its
+address plus the bank number modulo 256. The old reader allocated a full
+image each time. The new reader writes directly to the simulator buffer.
+The [AVR fixture](checks/firmware.c) reached `main` at cycle 451 both
+times with `counter=0x1234`, identical UART output, 334 flash bytes and
+60 static RAM bytes. No device firmware changed.
+
+Run `python3 tests/test_avr_images.py` with avr-gcc and avr-objcopy.
+Add `--wine bin/protosim.exe` with an isolated `WINEPREFIX` to repeat
+the same images on Windows. The 94 cases passed on each host with
+`BRAMBLE=0` and `BRAMBLE=1`, including switching builds without cleaning.
+They also passed on Linux with undefined-behavior traps in Protosim.
+The Linux rerun passed six UART groups, high-flash profiling, 29 reset
+checks and 29 Bramble checks. All 11 Windows RP2 checks passed. The
+Protoduino memory and module-loading tests passed on Linux, including
+the ATtiny85, ATmega328P and ATmega2560 stack probes. Native Windows
+verification remains order **09**.
 
 ## 08a evidence from Protoduino 05–06
 
@@ -200,14 +262,135 @@ single stepping whenever a wake deadline is unknown. Check the SDK
 alarm, watchdog reset and interrupt fixtures, UART transcripts and
 the full 3,000-value workload against ordinary stepping.
 
+After **08h**, rebuild the same control with Protoduino orders 13
+and 13a. The 1:64 RP2350 run now reaches `PASS` in 134.795 simulated
+ms with 1.387 ms awake. Linux and Windows under Wine agreed on all
+three sums, pool recovery and UART bytes on both chips at 1:1, 1:13,
+13:1, 1:64 and 64:1. Keep this firmware fixed during the jump comparison.
+
+## 08h Repeated TX interrupts
+
+On 13 December 2026 Protoduino order 13 sent 80 bytes at 9,600 baud
+on Linux with Protosim `1ae51bb`. The unmodified firmware spent
+54.782 simulated ms awake on RP2040 and 54.729 on RP2350 in a
+150 ms run. Both slept after the final byte. Repeated samples with
+`--max-steps` during transmission landed inside `uart0_irq`.
+
+To reproduce, build `tools/tests/serial_tx.ino` in the companion
+Protoduino checkout using Arm GNU 14.2 and Pico SDK 2.2.0.
+
+```bash
+for chip in rp2040 rp2350; do
+  bash tools/build_rp2.sh "$chip" tools/tests/serial_tx.ino
+  image="tools/out/serial_tx-$chip.elf"
+  "$PROTOSIM" "$image" --warp --run-ms 150 --uart0-out "tools/out/$chip.bin"
+  arm-none-eabi-nm -S "$image" | grep uart0_irq
+  for steps in 1400000 2011223 3000038; do
+    "$PROTOSIM" "$image" --max-steps "$steps" --uart0-out /dev/null
+  done
+done
+```
+
+In a temporary firmware build, count each UART0 handler entry and
+those with `UART_UARTFR_TXFF_BITS` set in `hw->fr` on entry. With
+no RX input, use a 10 ms idle timeout, then snapshot both counters
+and the loop count after 97 ms, before sending the results. For a
+control, disable pipelines, open UART0 at 9,600 and write the same
+80 bytes with `serial0_write8` in setup. All four runs delivered
+the full payload and took 16 loop turns before the snapshot.
+
+| Firmware | RP2040 entries / FIFO full | RP2350 entries / FIFO full |
+|---|---:|---:|
+| Serial device | 91,731 / 91,696 | 124,817 / 124,772 |
+| Raw serial | 91,745 / 91,710 | 124,830 / 124,789 |
+
+### Correction and evidence
+
+With 32 bytes queued and TX raw status clear, writing IMSC = `0x70`
+set the NVIC pending bit inside Bramble `b4380de`. The same happened
+on each TXIC acknowledgement. Bramble treats TX as instantaneous.
+By the time [the adapter](../src/backend_bramble.c) restored the
+FIFO status, the next request was already pending. The adapter now
+masks only TX during those register writes and applies the requested
+TX mask to the paced FIFO. RX and receive timeout still share the IRQ.
+At 16 bytes, acknowledging TX before refilling can latch another
+request. The trace confirmed that servicing it at 32 bytes leaves
+the pending bit clear.
+
+The [new test](../examples/rp2/uart_tx_irq/uart_tx_irq.c) exposed a
+second issue. With just the mask correction, RP2040 under `--warp`
+handled the quarter-full trigger at 26,040 and 52,080 µs. A request
+raised after the core step waited another ten-bit frame before the
+handler ran. The simulator now checks the same wake conditions as
+ordinary stepping before advancing sleeping cores. RP2350 still steps
+through sleep as recorded in **08g**.
+
+Build both targets with `examples/rp2/build.sh`. Run the following
+with and without `--warp`. Under Wine substitute `wine bin/protosim.exe`
+for `bin/protosim`.
+
+```sh
+for chip in rp2040 rp2350; do
+  bin/protosim "examples/rp2/out/$chip/uart_tx_irq.elf" --warp --run-ms 125 \
+    --uart0-in abcdefghijklmnop --uart0-baud 9600 --uart0-out "$chip.uart"
+done
+```
+
+The original simulator gave the 32-byte seed and `FAIL` on both
+targets under warp. Both fixed builds returned the seed, three copies
+of the input and `ok`. The receiver interrupted while TX was full.
+The handler refilled at 25 and 50 ms within 250 µs, with at most five
+entries in total. Both modes reported 1.659 ms awake on RP2040 and
+1.621 ms on RP2350. The test uses 7,468 / 1,532 and 6,680 / 1,168
+bytes of flash / static RAM respectively with Pico SDK 2.2.0 and Arm
+GNU 14.2.
+
+Five Linux control builds changed one behavior at a time. Both chips
+reported `FAIL` when Bramble could signal TX during an IMSC write or
+during TXIC, when RX was masked out, when the adapter lost TXIM, or
+when the FIFO always used the half-full trigger.
+
+Linux and the UCRT64 executable under isolated Wine 11.23 agreed
+on all counter values, simulated times and UART bytes for the same
+Protoduino ELFs. The first turn includes the directed event. Last
+byte time uses `--exit-on-uart DONE`. Awake time uses the full 150 ms.
+
+| Target | Device entries / full | Raw entries / full | First turn µs | Awake ms | Last byte ms |
+|---|---:|---:|---:|---:|---:|
+| RP2040 | 8 / 2 | 8 / 3 | 33,339 → 68 | 54.782 → 4.913 | 88.108 unchanged |
+| RP2350 | 8 / 2 | 8 / 3 | 33,339 → 52 | 54.729 → 4.828 | 88.059 unchanged |
+
+The timed counter runs now completed 36 loop turns for the device
+and 35 for raw serial. The uninstrumented firmware still uses
+10,600 / 2,052 bytes on RP2040 and 9,908 / 1,688 on RP2350.
+GNU `size` reported 312 more text bytes on Linux and 340 on Windows.
+Data and BSS stayed constant on both hosts.
+
+The wake check reads each core's pending and enable masks directly.
+If no enabled external IRQ is pending, it can skip switching the active
+core to query Bramble. In four interleaved Linux runs per build, median
+host CPU time for the 150 ms burst fell from 306 to 40 ms on RP2040
+and from 1,312 to 1,251 ms on RP2350. Without the shortcut the RP2350
+median was 1,422 ms. These timings include startup and other tests ran
+concurrently. The RP2350 ranges overlap. Keep the dedicated sleep
+benchmark in **08g**.
+
+All 37 Linux Bramble checks and 18 Windows checks passed, including
+IRQ 33, watchdog resets, UART replay and byte locks. The 64-byte
+`ps` reply, 1,219 bytes through `mcurses ready` and 3,000-message
+pool test at 1:1 matched across chips and hosts. All 18 serial and
+39 RP2 checks in Protoduino passed on Linux. Both hosts returned
+identical 88-byte UTF-8 shell transcripts on both chips at 1:1, 1:3
+and 3:1. The AVR image suite also passed 94 cases per host.
+
 ## 08d RP2350 halfword multiply
 
 On 12 December 2026 an early version of the Protoduino DFA validator
 stopped when Arm GNU 14.2 emitted `smulbb` for a table size calculation.
 The final validator computes the full 32-bit extent once before using
 16-bit offsets. All 16 regex benchmark images gave identical results on
-Linux and Windows under Wine 11.23. The simulator still fails the
-following independent case.
+Linux and Windows under Wine 11.23. At the time, the simulator still
+failed the following independent case.
 
 Use the Protoduino RP2350 builder with Pico SDK 2.2.0. In `setup()` open
 `uart0_open(UART_BAUD_9600)`, execute this block and send `PASS` over
@@ -231,6 +414,32 @@ Linux and the Windows build under isolated Wine agreed. Locate the
 instruction again with `arm-none-eabi-objdump -d` after relinking.
 This result concerns one instruction and does not establish a cause
 for the SDK or UART startup problems.
+
+### 13 December 2026 verification
+
+The [Thumb-2 adapter](../src/bramble_thumb32.c) now recognizes `SMULBB`,
+`SMULBT`, `SMULTB` and `SMULTT` on the M33. Bramble previously passed
+these instructions to the load decoder, which treated the fixed field
+of 15 as the destination register PC. Both 16-bit operands are now
+sign-extended before multiplication. The handler reads both sources
+before writing the result and leaves the flags alone. Encodings with an
+accumulator still go to the pinned decoder.
+
+With the current startup code the probe reached `0x10000242` after
+470,741 steps. Step 470,742 reproduced the jump to zero on Linux and
+Windows under isolated Wine 11.23. After the fix both instructions
+advanced four bytes with SP unchanged at `0x20081fe8`. Both printed
+`PASS` and reached 45.297 ms at 2,500,000 steps. The relinked probes
+each used 6,888 flash bytes and 1,156 static RAM bytes.
+
+An additional loop of 62,500 iterations with 16 products per iteration
+took 14,583 simulated µs for either instruction on both hosts. The old
+ordinary multiply control gave the same time. Both timed probes used
+7,092 flash bytes and 1,156 static RAM bytes. These measurements include
+the loop and timer calls. They describe the simulator's timing model.
+The [permanent probe](../examples/rp2/halfword_multiply/halfword_multiply.c)
+checks signs, top and bottom selection, overlapping registers, the
+ordinary multiply and both arms of an IT block.
 
 ## 08e RP2350 layout traversal
 
@@ -259,10 +468,67 @@ moved the loop to `0x10002814`. Use the reported PC after relinking.
 All three addresses map to the `next_sibling` read in `_child_count`,
 inlined in `_distribute_children` in `src/lib/tui/tui_layout.c`.
 The loop uses `rsb r3, r3, r3, lsl #3`, a shifted add and a byte load
-at offset three. It should stop at index 255. Inspect the links at
-entry and trace the first divergent index before changing the decoder.
-The same function also contains `smulbb` after the loop. Recheck after
-**08d**. The samples alone do not identify the failing instruction.
+at offset three. It should stop at index 255. The same function also
+contains `smulbb` after the loop.
+
+### Following the first frame on 13 December 2026
+
+The first walk was correct. With the damage renderer the base was
+`0x20000848` and the stride was 28 bytes. The root visited children
+1, 3 and 6. Their records at `0x20000864`, `0x2000089c` and
+`0x200008f0` held links 3, 6 and 255 at offset three. The first
+divergence came just afterwards. At `0x100028f6` the multiply in
+**08d** jumped to zero. A later pass used an invalid base.
+
+The multiply fix alone produced frame A. The next jump to zero was
+`rev16.w r8, r8` inside `_element_sig` at `0x10003650` in the damage
+build and `0x10003504` in the buffered build. It also reached the load
+decoder. Implementing byte exchange within each halfword let both
+builds reach `<DONE>`. Only the buffered capture matched at that point.
+
+Frames E and F in the damage build had two NULs after the one-byte
+line `x`. Newlib's `strlen` at `0x1000511e` tried to shift
+`0xffffffff` right by 24 to mask the preceding byte. Bramble decoded
+the operation as an arithmetic shift and returned all ones. Length
+became three. The adapter now takes the shift kind from bits 6–5 of
+the first halfword and the flag update from bit 4. It reuses Bramble's
+barrel shifter. The [layout probe](../examples/rp2/layout_ops/layout_ops.c)
+checks the three links, reversal, all four register shifts, boundary
+counts and flags.
+
+With Arm GNU 14.2 and Pico SDK 2.2.0, run `examples/rp2/build.sh`,
+`bash tests/test_bramble.sh` and `python3 tests/test_windows_rp2.py --wine`.
+Run `bash tools/test_tui.sh rp2` in Protoduino. Replay the same six
+`tools/out/22-tui-render*.elf` images with the Windows executable,
+`--warp --exit-on-uart '<DONE>' --run-ms 3500 --uart0-out capture.bin`
+and compare each capture with its Linux counterpart at 115,200 baud.
+
+Both hosts and both chips produced the same 21,661 bytes for full
+redraws, 2,897 for damage tracking and 1,653 for buffered output.
+All eleven screen comparisons passed for each renderer and the final
+marker arrived. The four rendering benchmarks also agreed on time
+and byte counts across hosts. No application firmware changes were
+needed.
+
+| RP2350 probe | Old build on both hosts | New UART output | Flash B | Static RAM B |
+|---|---|---|---:|---:|
+| `halfword_multiply` | Stopped after 15,559 steps | `halfword multiply ok` | 7,564 | 1,240 |
+| `layout_ops` | Stopped after 15,576 steps | `layout operations ok` | 8,008 | 1,240 |
+
+Both probes previously stopped at PC `0xffffffff` with no UART bytes.
+GNU `size` reported 704 additional text bytes on Linux and 656 on
+Windows with MSYS2 UCRT64 GCC 16.2.0. Data and BSS stayed constant on
+both hosts.
+
+All 39 Linux Bramble checks including the firmware build, 20 Windows
+checks and 94 AVR image cases per host passed. Linux also passed six
+UART replay groups, high-flash profiling and 29 reset checks.
+The eight UTF-8 and eight regex firmware captures from Protoduino
+matched the earlier Linux build byte for byte on both hosts, including
+timings. Use `bash tools/test_utf8.sh rp2` and
+`bash tools/test_regex_bench.sh rp2` to repeat those checks.
+All eleven documentation tests passed with both the pinned Protoduino
+guide and the local campaign changes.
 
 ## RP2350 shell follow-up
 
@@ -408,8 +674,9 @@ The eight scheduler, IPC, UTF-8 scan and timing controls across both
 chips also retained their exact UART output. GNU `size` reported 672
 additional text bytes on Linux and 604 on Windows. BSS grew by 32
 bytes on each host, including alignment, and data stayed constant.
-The separate polled example 22 still stopped at `_child_count` with
-25 bytes on both hosts. Keep that case in **08e**.
+At this point the separate polled example 22 stopped at `_child_count`
+with 25 bytes on both hosts. [Order 08e](#08e-rp2350-layout-traversal)
+traces the earlier instruction that led to this symptom.
 
 ## Memory and runtime evidence
 
@@ -473,8 +740,11 @@ building the 31-page documentation site with both pinned source dependencies
 and running all ten tests in `web/test/site.test.mjs`.
 
 The 08c rerun passed 32 Bramble checks, six replay groups, high-flash
-profiling, 29 reset checks, 13 Windows RP2 checks under Wine and backend
-switches on both hosts without cleaning.
+profiling, 29 reset checks, 13 Windows RP2 checks under Wine and 94 AVR
+image invocations per host. Both builds switched to AVR-only and back
+without cleaning. A Wine service held the AVR test's output pipe open
+past the 30-second timeout. The [image test](../tests/test_avr_images.py)
+now captures logs in a temporary file as the Windows RP2 suite does.
 The updated setup instructions and target table built into a 35-page
 site. All 11 site tests passed, including links and fragment identifiers.
 Physical boards and native Windows remain unverified.

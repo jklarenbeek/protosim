@@ -1,103 +1,120 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <stdint.h>
 #include "ihex_loader.h"
+#include <stdio.h>
+#include <string.h>
 
-static inline uint8_t ihex_byte(const char **src) {
-  uint8_t hi = (uint8_t)(**src >= 'a' ? **src - 'a' + 10
-                        : **src >= 'A' ? **src - 'A' + 10
-                                       : **src - '0');
-  (*src)++;
-  uint8_t lo = (uint8_t)(**src >= 'a' ? **src - 'a' + 10
-                        : **src >= 'A' ? **src - 'A' + 10
-                                       : **src - '0');
-  (*src)++;
-  return (uint8_t)((hi << 4) | lo);
+static int nibble(int c) {
+  /* One-based, so missing entries (including EOF cast to 0xff) decode to -1. */
+  static const unsigned char values[256] = {
+    ['0'] = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ['A'] = 11, 12, 13, 14, 15, 16,
+    ['a'] = 11, 12, 13, 14, 15, 16
+  };
+  return values[(uint8_t)c] - 1;
 }
 
-int protosim_read_ihex(const char *fname,
-                   uint8_t   **out_data,
-                   uint32_t   *out_size,
-                   uint32_t   *out_base)
-{
-  FILE *f = fopen(fname, "r");
-  if (!f) {
+/* Read in blocks to avoid a locked stdio call per digit, including on MinGW. */
+typedef struct {
+  FILE *fp;
+  size_t next, len;
+  uint8_t block[1024];
+} reader_t;
+
+static int next_byte(reader_t *r) {
+  if (r->next == r->len) {
+    r->len = fread(r->block, 1, sizeof(r->block), r->fp);
+    r->next = 0;
+    if (!r->len) return EOF;
+  }
+  return r->block[r->next++];
+}
+
+/* Read in binary mode. An embedded NUL must not hide a suffix, even on
+   Windows. Accept LF, CRLF and a final line without a newline. */
+static const char *read_records(FILE *fp, uint8_t *flash, uint32_t capacity,
+                                flash_span_t *span, unsigned *line) {
+  reader_t reader = {.fp = fp};
+  uint32_t base = 0;
+  int eof = 0;
+  for (;;) {
+    int c = next_byte(&reader);
+    if (c == EOF) break;
+    ++*line;
+    if (c == '\r') {
+      if (next_byte(&reader) != '\n') return "expected LF after CR";
+      continue;
+    }
+    if (c == '\n') continue;
+    if (eof) return "record after EOF";
+    if (c != ':') return "expected ':'";
+
+    uint8_t record[4 + 255 + 1]; /* count, address, type, data, checksum */
+    unsigned n = 0;
+    uint8_t sum = 0;
+    while ((c = next_byte(&reader)) != EOF && c != '\n' && c != '\r') {
+      if (n == sizeof(record)) return "record too long";
+      int hi = nibble(c), lo = nibble(next_byte(&reader));
+      if (hi < 0 || lo < 0) return "invalid hex digit or incomplete byte";
+      record[n] = (uint8_t)((hi << 4) | lo);
+      sum += record[n++];
+    }
+    if (c == '\r' && next_byte(&reader) != '\n') return "expected LF after CR";
+    if (n < 5 || n != 5u + record[0]) return "wrong record length";
+    if (sum) return "bad checksum";
+
+    unsigned len = record[0], type = record[3];
+    uint32_t offset = ((uint32_t)record[1] << 8) | record[2];
+    const uint8_t *data = record + 4;
+    if (type && offset) return "nonzero address on control record";
+    switch (type) {
+      case 0: {
+        /* The largest base is 0xffff0000 and offset is at most 0xffff.
+           Check length by subtraction before forming the exclusive end. */
+        uint32_t addr = base + offset;
+        if (addr >= capacity || len > capacity - addr) return "data outside flash";
+        if (!len) break;
+        memcpy(flash + addr, data, len);
+        if (addr < span->first) span->first = addr;
+        if (addr + len > span->end) span->end = addr + len;
+        span->bytes += len;
+        break;
+      }
+      case 1:
+        if (len) return "invalid EOF record";
+        eof = 1;
+        break;
+      case 2:
+      case 4:
+        if (len != 2) return "invalid extended address";
+        base = (((uint32_t)data[0] << 8) | data[1]) << (type == 2 ? 4 : 16);
+        break;
+      case 3:
+      case 5:
+        /* Start segment/linear addresses do not select an AVR reset vector. */
+        if (len != 4) return "invalid start address";
+        break;
+      default:
+        return "unknown record type";
+    }
+  }
+  if (ferror(fp)) return "read error";
+  if (!eof) return "missing EOF record";
+  if (!span->bytes) return "no flash data";
+  return NULL;
+}
+
+int protosim_read_ihex(const char *fname, uint8_t *flash, uint32_t capacity, flash_span_t *span) {
+  FILE *fp = fopen(fname, "rb");
+  if (!fp) {
     perror(fname);
     return -1;
   }
-
-  uint32_t segment = 0;
-  uint32_t lo = 0xFFFFFFFF, hi = 0;
-  char line[544];
-
-  while (fgets(line, sizeof(line) - 1, f)) {
-    if (line[0] != ':') continue;
-    const char *p = line + 1;
-    uint8_t bytecount = ihex_byte(&p);
-    uint8_t addrhi    = ihex_byte(&p);
-    uint8_t addrlo    = ihex_byte(&p);
-    uint8_t rectype   = ihex_byte(&p);
-    uint32_t addr = segment | ((uint32_t)addrhi << 8) | addrlo;
-
-    if (rectype == 0x00) {
-      if (addr < lo) lo = addr;
-      if (addr + bytecount > hi) hi = addr + bytecount;
-    } else if (rectype == 0x01) {
-      segment = 0;
-    } else if (rectype == 0x02) {
-      uint8_t s0 = ihex_byte(&p);
-      uint8_t s1 = ihex_byte(&p);
-      segment = ((uint32_t)s0 << 8 | s1) << 4;
-    } else if (rectype == 0x04) {
-      uint8_t s0 = ihex_byte(&p);
-      uint8_t s1 = ihex_byte(&p);
-      segment = ((uint32_t)s0 << 8 | s1) << 16;
-    }
-  }
-
-  if (lo == 0xFFFFFFFF || hi == 0 || hi <= lo) {
-    fclose(f);
-    fprintf(stderr, "protosim_read_ihex: no data records found in %s\n", fname);
+  *span = (flash_span_t){.first = capacity};
+  unsigned line = 0;
+  const char *error = read_records(fp, flash, capacity, span, &line);
+  fclose(fp);
+  if (error) {
+    fprintf(stderr, "ERROR: HEX %s:%u: %s\n", fname, line, error);
     return -1;
   }
-
-  uint32_t buf_size = hi - lo;
-  uint8_t *buf = (uint8_t *)calloc(1, buf_size);
-  if (!buf) {
-    fclose(f);
-    return -1;
-  }
-
-  rewind(f);
-  segment = 0;
-  while (fgets(line, sizeof(line) - 1, f)) {
-    if (line[0] != ':') continue;
-    const char *p = line + 1;
-    uint8_t bytecount = ihex_byte(&p);
-    uint8_t addrhi    = ihex_byte(&p);
-    uint8_t addrlo    = ihex_byte(&p);
-    uint8_t rectype   = ihex_byte(&p);
-    uint32_t addr = segment | ((uint32_t)addrhi << 8) | addrlo;
-
-    if (rectype == 0x00) {
-      for (int i = 0; i < (int)bytecount; i++)
-        buf[addr - lo + i] = ihex_byte(&p);
-    } else if (rectype == 0x01) {
-      segment = 0;
-    } else if (rectype == 0x02) {
-      uint8_t s0 = ihex_byte(&p);
-      uint8_t s1 = ihex_byte(&p);
-      segment = ((uint32_t)s0 << 8 | s1) << 4;
-    } else if (rectype == 0x04) {
-      uint8_t s0 = ihex_byte(&p);
-      uint8_t s1 = ihex_byte(&p);
-      segment = ((uint32_t)s0 << 8 | s1) << 16;
-    }
-  }
-  fclose(f);
-
-  *out_data = buf;
-  *out_size = buf_size;
-  *out_base = lo;
   return 0;
 }

@@ -100,7 +100,20 @@ It can show short functions even if they only run once. Symbol ranges,
 interrupts and the emulator's timing model affect attribution. See the
 [measurement limits](documents/optimization-campaign.md#memory-and-runtime-evidence).
 
-**ELF vs HEX:** use `.elf` for anything involving symbol names (named breakpoints, coverage, profiling). `.hex` works for basic simulation but has no symbol table — reports show raw addresses only.
+Use an AVR `.elf` for named breakpoints, coverage and profiling. Intel HEX
+files (`.hex` or `.ihex`) carry flash data without a symbol table. Include
+the EOF record and omit EEPROM and fuse sections when exporting flash.
+Protosim checks the record lengths, digits, checksums and addresses. A gap
+between records leaves flash erased (`0xff`). Execution starts at the
+lowest data address. Start segment and start linear records are checked
+and ignored on AVR.
+
+With `--bootloader`, Protosim writes the boot image over the application.
+Only the bootloader's flash ranges change. For example, an explicit `ff`
+replaces an application byte, while a gap leaves it intact. The lowest
+bootloader flash address becomes the startup and reset vector unless
+`--reset-vector` overrides it. File-based UART runs skip the STK500 upload
+thread because they have no serial bridge.
 
 ---
 
@@ -112,7 +125,7 @@ reports; the backend runs the chip.
 
 | Target | Backend | Firmware | Chosen when |
 |--------|---------|----------|-------------|
-| AVR (ATmega328P, ATmega2560, ATtiny85, ...) | simavr | `.elf`, `.hex` | an AVR ELF file or any `.hex` (the default) |
+| AVR (ATmega328P, ATmega2560, ATtiny85, ...) | simavr | `.elf`, `.hex`, `.ihex` | an AVR ELF file or Intel HEX (the default) |
 | RP2040, RP2350 (Arm cores) | Bramble | `.elf`, `.uf2` | an Arm ELF file or a `.uf2` |
 
 `--target avr|rp2040|rp2350` chooses by hand. The options for UART0, pins, the
@@ -126,7 +139,7 @@ RP2040.
 ## Capability Reference
 
 ```
-protosim <firmware.elf|.hex|.uf2> [options]
+protosim <firmware.elf|.hex|.ihex|.uf2> [options]
 ```
 
 ### Core
@@ -137,6 +150,7 @@ protosim <firmware.elf|.hex|.uf2> [options]
 | `-f` | `<hz>` | CPU frequency (default: `16000000`) |
 | `-d` | — | Start GDB server on port 1234 |
 | `-v` | — | Verbose simavr peripheral log |
+| `--bootloader` | `<file>` | Overlay an AVR ELF or Intel HEX bootloader and start there. |
 
 ### Debug (ELF or HEX)
 
@@ -144,11 +158,17 @@ protosim <firmware.elf|.hex|.uf2> [options]
 |------|----------|--------|
 | `--max-steps` | `<n>` | Exit after N `avr_run()` calls. **Always use this** to prevent hanging. |
 | `-b` | `<symbol\|0xaddr>` | Breakpoint — fires every time `avr->pc` equals the address. Supports `*` wildcard substring matching for symbols (e.g., `*do_event*`). Repeatable. |
-| `-w` | `<addr:sz:name>` | Watch a named SRAM variable; printed at every breakpoint hit. `sz` = 1/2/4. |
+| `-w` | `<addr:sz:name>` | Watch 1 to 4 bytes in AVR data memory at each breakpoint. |
 | `--dump-regs` | — | Dump all 32 registers + SP + SREG at every breakpoint hit. |
 | `--dump-sram` | `<addr:len>` | Hex+ASCII dump of a SRAM range at every breakpoint hit. |
 | `-t` | `<cycles>` | Print PC + watches every N CPU cycles (time-series trace). |
 | `-s` | — | Print PC after every single instruction (use with a small `--max-steps`). |
+
+Use byte addresses in the chip's data space for `-w` and `--dump-sram`,
+including registers and I/O. For `--dump-eeprom` start at EEPROM offset
+zero. The full range must fit the selected chip. On an ATmega328P,
+`--dump-sram 0x8ff:1` reaches the last SRAM byte. Requesting two bytes
+there fails before execution, even if the breakpoint would never fire.
 
 ### Testing & CI (Headless Operations)
 
@@ -188,7 +208,7 @@ the simulated watchdog and for `monitor reset` in GDB.
 |------|----------|--------|
 | `--reset-cause` | `<cause>` | Cause the first start reports (default: `power`). |
 | `--reset-at` | `<ms>[:cause]` | Reset the part at that simulated time, counted from the start across earlier resets. Repeatable. The cause is `pin` when none is given. |
-| `--reset-vector` | `<addr>` | Where a reset leads, e.g. `0x7800` for a boot section selected by `BOOTRST`. Default: address 0, or the entry of `--bootloader`. Execution also starts there. |
+| `--reset-vector` | `<addr>` | Even byte address in AVR flash for startup and reset, e.g. `0x7800` for a boot section selected by `BOOTRST`. By default a reset goes to address 0 or the entry of `--bootloader`. |
 
 `<cause>` is one of `power`, `pin`, `brownout`, `watchdog`. On Linux and macOS a running
 simulation also takes `kill -USR1 <pid>` as a pull on the reset pin and `kill -USR2 <pid>`
@@ -516,10 +536,20 @@ The [paired-transfer test](examples/rp2/paired_store/paired_store.c) covers
 large offsets and storing the same register twice with `STRD`, as GCC
 does when clearing two adjacent fields.
 
+The M33 adapter handles all four signed halfword products, wide
+`REV16` and shifts by a register. The [terminal regression](documents/optimization-campaign.md#08e-rp2350-layout-traversal)
+compares all eleven frames of the Protoduino display demo against
+RP2040, including the bytes sent for short UTF-8 lines.
+
 The [Pico 2 startup test](examples/rp2/sdk_startup/sdk_startup.c) checks
 SDK 2.2 clocks, UART0 timing at 115200 baud, RAM vectors, TIMER0 and
 `sleep_ms()` before and after a watchdog reset. UART timing assumes the
 SDK's default peripheral clock of 150 MHz on RP2350 and 125 MHz on RP2040.
+
+The [UART refill test](examples/rp2/uart_tx_irq/uart_tx_irq.c) checks
+both chips at 9,600 baud. Input must wake the receiver while the TX
+FIFO is full. The core sleeps while the UART sends 24 frames
+between refills. See the [run commands and timings](documents/optimization-campaign.md#08h-repeated-tx-interrupts).
 
 The [high IRQ test](examples/rp2/high_irq/high_irq.c) checks UART0 IRQ 33
 in isolation, with interrupts masked, and alongside a timer IRQ. It
@@ -542,9 +572,9 @@ The [reservation model](documents/optimization-campaign.md#08f-rp2350-exclusive-
 covers SDK byte locks in shared SRAM. The simulator alternates cores
 deterministically. Simultaneous execution still needs hardware testing.
 
-**The RP2350 is experimental.** [Halfword multiply](documents/optimization-campaign.md#08d-rp2350-halfword-multiply)
-and [layout traversal](documents/optimization-campaign.md#08e-rp2350-layout-traversal)
-remain open, as do GPIO outputs (BR16).
+**The RP2350 is experimental.** GPIO outputs (BR16) and
+[sleep performance under warp](documents/optimization-campaign.md#08g-rp2350-sleep-performance)
+remain open.
 The RISC-V cores are unsupported. PWM and
 PIO outputs do not reach the pins in Bramble, so `--pin-log` and
 `--pin-duty` see only pins driven by SIO (BR06).

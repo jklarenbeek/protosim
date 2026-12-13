@@ -80,7 +80,50 @@ static int vfp_transfer(uint32_t pc, uint16_t upper, uint16_t lower) {
   return 1;
 }
 
+static int32_t signed_halfword(uint32_t value, unsigned top) {
+  int32_t half = (int32_t)(top ? value >> 16 : value & 0xffffu);
+  return half < 0x8000 ? half : half - 0x10000;
+}
+
+/* Three Thumb-2 register operations used by GCC and newlib. Bramble
+   otherwise treats SMULxy and REV16.W as loads into PC and uses the
+   flag-update bit as part of the register shift type. */
+static int m33_register_op(uint16_t upper, uint16_t lower) {
+  unsigned rn = upper & 15u, rm = lower & 15u, rd = (lower >> 8) & 15u;
+  if (rn == 13 || rn == 15 || rm == 13 || rm == 15 || rd == 13 || rd == 15) return 0;
+
+  if ((upper & 0xfff0u) == 0xfb10u && (lower & 0xf0c0u) == 0xf000u) {
+    /* SMULxy T1. Ra=15 selects the non-accumulating form.
+       Bits 5 and 4 select the top halves of Rn and Rm independently. */
+    int32_t n = signed_halfword(cpu.r[rn], lower & 0x20u);
+    int32_t m = signed_halfword(cpu.r[rm], lower & 0x10u);
+    cpu.r[rd] = (uint32_t)(n * m);
+  } else if ((upper & 0xfff0u) == 0xfa90u && (lower & 0xf0f0u) == 0xf090u && rn == rm) {
+    /* REV16 T2 encodes the source twice. Swap within each halfword. */
+    uint32_t m = cpu.r[rm];
+    cpu.r[rd] = ((m & 0x00ff00ffu) << 8) | ((m & 0xff00ff00u) >> 8);
+  } else if ((upper & 0xff80u) == 0xfa00u && (lower & 0xf0f0u) == 0xf000u) {
+    /* LSL, LSR, ASR and ROR by the low byte of Rm. Only S updates NZC. */
+    int carry;
+    uint32_t result = t32_shift_c(cpu.r[rn], (upper >> 5) & 3u, cpu.r[rm] & 255u, &carry);
+    cpu.r[rd] = result;
+    if (upper & 0x10u) {
+      update_nz_flags(result);
+      cpu.xpsr = (cpu.xpsr & ~FLAG_C) | (carry ? FLAG_C : 0);
+    }
+  } else {
+    return 0;
+  }
+  return 1;
+}
+
 int thumb32_step(uint32_t pc, uint16_t upper, uint16_t lower) {
+  if (membus_rp2350_mode && (upper & 0xfe00u) == 0xfa00u && m33_register_op(upper, lower)) {
+    cpu.r[15] = pc + 4;
+    pc_updated = 1;
+    return 1;
+  }
+
   if (membus_rp2350_mode && (upper & 0xfe00u) == 0xec00u && vfp_transfer(pc, upper, lower))
     return 1;
 

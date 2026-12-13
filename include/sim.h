@@ -100,6 +100,7 @@ extern int verbose;
 extern int opt_warp;
 extern int opt_wait_tcp;
 extern double opt_run_ms;
+int sim_uart_headless(void);
 
 static inline double sim_now_ms(void) { return (double)sim->now() * 1000.0 / sim->hz(); }
 static inline sim_cycles_t sim_ms_to_cycles(double ms) { return (sim_cycles_t)(ms * sim->hz() / 1000.0); }

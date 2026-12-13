@@ -356,8 +356,15 @@ void uart_write32(int uart_num, uint32_t offset, uint32_t val) {
     tx_update_irq(uart_num);
     return;
   }
+  /* Bramble's instant transmitter signals the NVIC inside each register
+     write, even on TXIC. Hide only TX there so RX and timeout requests
+     still reach the shared IRQ. Then apply TXIM to the paced FIFO. */
+  uart_state_t *u = &uart_state[uart_num];
+  uint32_t tx_mask = (offset == UART_IMSC ? val : u->imsc) & UART_INT_TX;
+  u->imsc &= ~UART_INT_TX;
+  if (offset == UART_IMSC) val &= ~UART_INT_TX;
   bramble_uart_write32_hw(uart_num, offset, val);
-  /* Bramble holds the transmit interrupt up all the time */
+  u->imsc |= tx_mask;
   tx_update_irq(uart_num);
 }
 
@@ -688,6 +695,18 @@ static void m33_step_core(int c) {
   cpu_unbind_core_context(c, &ctx);
 }
 
+static int wake_pending(int c) {
+  if (systick_states[c].pending || nvic_states[c].pendsv_pending ||
+      (cores[c].is_wfe && cores[c].event_pending)) return 1;
+  /* Sleeping cores usually have no external IRQ to arbitrate. */
+  if (!(nvic_states[c].pending & nvic_states[c].enable)) return 0;
+  int saved_core = get_active_core();
+  set_active_core(c);
+  uint32_t pending = nvic_get_pending_irq();
+  set_active_core(saved_core);
+  return pending != UINT32_MAX;
+}
+
 /* Bramble's dual_core_step(), with two changes: the M33 is stepped by
    m33_step_core(), and a core in WFI wakes on an interrupt only. Bramble
    wakes it on the event register too, which only WFE waits for: once an
@@ -712,13 +731,7 @@ static void own_dual_core_step(void) {
           if (membus_rp2350_mode && membus_rp2350_periph) rp2350_timer1_tick((rp2350_periph_state_t *)membus_rp2350_periph, us);
         }
       }
-      int saved_core = get_active_core();
-      set_active_core(c);
-      uint32_t pending = nvic_get_pending_irq();
-      int wake = (pending != 0xFFFFFFFF) || systick_states[c].pending || nvic_states[c].pendsv_pending ||
-                 (cores[c].is_wfe && cores[c].event_pending);
-      set_active_core(saved_core);
-      if (!wake) continue;
+      if (!wake_pending(c)) continue;
       cores[c].is_wfi = 0;
       if (cores[c].is_wfe) {
         cores[c].event_pending = 0;
@@ -745,6 +758,12 @@ static int all_asleep(void) {
 /* how many cycles until something can wake a sleeping core; 0 when it
    cannot be told, and time goes one cycle a step as Bramble has it */
 static sim_cycles_t quiet_cycles(void) {
+  if (membus_rp2350_mode) return 0; /* TIMER1 and the RP2350 timers: not followed yet */
+  /* Peripherals run after the cores. A FIFO crossing its trigger on the
+     last step must wake its handler before we jump to the next frame. */
+  for (int c = 0; c < num_active_cores; c++)
+    if (!cores[c].is_halted && wake_pending(c)) return 0;
+
   uint32_t cpus = timing_config.cycles_per_us;
   sim_cycles_t now = bramble_now();
   sim_cycles_t limit = (sim_cycles_t)1 << 31;
@@ -763,7 +782,6 @@ static sim_cycles_t quiet_cycles(void) {
   /* bytes waiting for their receive timeout */
   for (int n = 0; n < 2; n++)
     if (uart_state[n].rx_count && !(uart_state[n].ris & UART_INT_RT)) return 0;
-  if (membus_rp2350_mode) return 0; /* TIMER1 and the RP2350 timers: not followed yet */
 
   if (next_due != UINT64_MAX) {
     if (next_due <= now) return 0;

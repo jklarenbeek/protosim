@@ -84,10 +84,22 @@ def main():
                             115200, "--exit-on-uart", marker, "--run-ms", 100)
             check(marker.encode() in uart and chip.name.upper().encode() in log,
                   chip.name + " auto-detection and binary UART replay")
+            payload = "abcdefghijklmnop"
+            log, uart = run(chip / "uart_tx_irq.elf", "--uart0-in", payload,
+                            "--uart0-baud", 9600, "--run-ms", 125)
+            check(uart == b"0123456789abcdef" * 2 + payload.encode() * 3 + b"ok" and
+                  re.search(rb"\[SLEEP\] asleep 9[0-9]\.", log),
+                  chip.name + " UART0 RX with a full TX FIFO, timed refills and sleep between IRQs")
         _, uart = run(pico2 / "thumb_return.elf", "--exit-on-uart", "thumb return 42", "--run-ms", 100)
         check(b"thumb return 42" in uart, "RP2350 Thumb return")
         _, uart = run(pico2 / "paired_store.elf", "--exit-on-uart", "paired stores ok", "--run-ms", 100)
         check(b"paired stores ok" in uart, "RP2350 paired transfers, IT conditions and writeback")
+        _, uart = run(pico2 / "halfword_multiply.elf", "--run-ms", 10)
+        check(uart == b"halfword multiply ok\r\n",
+              "RP2350 signed halfword products, overlapping registers and IT conditions")
+        _, uart = run(pico2 / "layout_ops.elf", "--run-ms", 10)
+        check(uart == b"layout operations ok\r\n",
+              "RP2350 sibling walk, REV16.W, register shifts and flags")
         log, uart = run(pico2 / "sdk_startup.elf", "--run-ms", 25)
         check(log.count(b"[RST]") == 1 and
               uart == b"UART 115200 baud test\r\n" * 2 + b"sdk startup ok\r\n",

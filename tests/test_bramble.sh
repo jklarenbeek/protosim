@@ -27,6 +27,33 @@ has()     { if grep -qF -- "$3" "$TMP/$1.uart"; then pass "$2"; else fail "$2  [
 log_has() { if grep -qF -- "$3" "$TMP/$1.log";  then pass "$2"; else fail "$2  [expected: $3]"; grep -v '^\[\(Init\|ELF\|Boot\)' "$TMP/$1.log" | tail -5 | sed 's/^/      /'; fi; }
 count()   { grep -cF -- "$2" "$TMP/$1.${3:-log}"; }
 
+test_m33_registers() {
+  local image=$1 expected=$2
+  run "$image" "$EX/out/rp2350/$image.elf" --warp --run-ms 10
+  printf '%s\r\n' "$expected" > "$TMP/$image.expected"
+  if [ "$(cat "$TMP/$image.rc")" = 0 ] && cmp -s "$TMP/$image.expected" "$TMP/$image.uart"; then
+    pass "RP2350 $expected"
+  else
+    fail "RP2350 $image"
+    tail -5 "$TMP/$image.log"
+    cat "$TMP/$image.uart"
+  fi
+}
+
+test_tx_irq() {
+  local chip=${1##*/} input=abcdefghijklmnop
+  run tx "$1/uart_tx_irq.elf" --warp --run-ms 125 --uart0-in "$input" --uart0-baud 9600
+  printf '0123456789abcdef0123456789abcdef%s%s%sok' "$input" "$input" "$input" > "$TMP/tx.expected"
+  if [ "$(cat "$TMP/tx.rc")" = 0 ] && cmp -s "$TMP/tx.expected" "$TMP/tx.uart" &&
+     grep -qE '^\[SLEEP\] asleep 9[0-9]\.' "$TMP/tx.log"; then
+    pass "$chip UART0 RX with a full TX FIFO, timed refills and sleep between IRQs"
+  else
+    fail "$chip UART0 TX interrupts"
+    tail -5 "$TMP/tx.log"
+    cat "$TMP/tx.uart"
+  fi
+}
+
 "$SIM" 2>&1 | grep -q "^  bramble .*RP2040 and RP2350 (Arm" || { echo "protosim is built without Bramble: git submodule update --init libraries/bramble; make"; exit 2; }
 
 if [ -n "$PICO_SDK_PATH" ]; then
@@ -42,6 +69,7 @@ run echo "$O/uart_echo.elf" --uart0-in $'hello pico\r' --run-ms 100
 log_has echo "an Arm ELF file runs on Bramble, as an RP2040 at 125 MHz" "[BRAMBLE] RP2040, Cortex-M0+ at 125 MHz"
 has echo "the firmware speaks on UART0" "uart_echo: ready"
 has echo "what --uart0-in sends arrives, and the answer comes back" "> HELLO PICO"
+test_tx_irq "$O"
 
 printf 'file replay\r' > "$TMP/input"
 run replay "$O/uart_echo.elf" --uart0-in-file "$TMP/input" --uart0-baud 115200 --exit-on-uart "> FILE REPLAY" --run-ms 100
@@ -123,6 +151,7 @@ if [ -f "$R/uart_echo.elf" ]; then
   run r50 "$R/uart_echo.elf" --uart0-in $'hi there\r' --run-ms 100
   log_has r50 "an RP2350 image is known by its IMAGE_DEF block" "[BRAMBLE] RP2350, Cortex-M33 at 150 MHz"
   has r50 "the Pico SDK starts and the UART echoes (IT blocks, RAM code and veneers fixed here)" "> HI THERE"
+  test_tx_irq "$R"
   run thumb "$R/thumb_return.elf" --exit-on-uart "thumb return 42" --run-ms 100
   has thumb "LDR.W to PC resumes at the aligned Thumb address" "thumb return 42"
   run pairs "$R/paired_store.elf" --exit-on-uart "paired stores ok" --run-ms 100
@@ -133,6 +162,8 @@ if [ -f "$R/uart_echo.elf" ]; then
     tail -5 "$TMP/pairs.log"
     cat "$TMP/pairs.uart"
   fi
+  test_m33_registers halfword_multiply "halfword multiply ok"
+  test_m33_registers layout_ops "layout operations ok"
   run startup "$R/sdk_startup.elf" --warp --run-ms 25
   printf 'UART 115200 baud test\r\nUART 115200 baud test\r\nsdk startup ok\r\n' > "$TMP/startup.expected"
   if [ "$(cat "$TMP/startup.rc")" = 0 ] && [ "$(count startup '[RST]')" = 1 ] &&

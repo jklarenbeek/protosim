@@ -2,30 +2,29 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
 #include <inttypes.h>
 #include "debug.h"
 #include "protosim_core.h"
 #include "avr_ioport.h"
+#include "avr_eeprom.h"
 
 typedef struct {
-  uint32_t sram_addr;
-  uint8_t size;
-  char name[32];
+  uint32_t addr, length;
+} memory_range_t;
+
+typedef struct {
+  memory_range_t range;
+  const char *name;
 } watch_t;
-
-typedef struct {
-  uint32_t sram_addr;
-  uint32_t length;
-} sram_dump_t;
 
 breakpoint_t breakpoints[MAX_BREAKPOINTS];
 int n_breakpoints = 0;
 
 static watch_t watches[MAX_WATCHES];
-static int n_watches = 0;
-
-static sram_dump_t sram_dumps[MAX_SRAM_DUMPS];
-int n_sram_dumps = 0;
+static int n_watches;
+static memory_range_t sram_dumps[MAX_SRAM_DUMPS], eeprom_dump;
+static int n_sram_dumps;
 
 static const char sreg_bits[] = "CZNVSHTI";
 
@@ -60,14 +59,14 @@ void dump_watches(avr_t *a) {
   for (int i = 0; i < n_watches; i++) {
     watch_t *w = &watches[i];
     uint32_t val = 0;
-    for (int b = (int)w->size - 1; b >= 0; b--)
-      val = (val << 8) | a->data[w->sram_addr + b];
-    printf("  %-20s @ SRAM[0x%04x] size=%d = 0x%0*x (%u)\n", w->name,
-           w->sram_addr, w->size, w->size * 2, val, val);
+    for (int b = (int)w->range.length - 1; b >= 0; b--)
+      val = (val << 8) | a->data[w->range.addr + b];
+    printf("  %-20s @ SRAM[0x%04x] size=%u = 0x%0*x (%u)\n", w->name,
+           w->range.addr, w->range.length, (int)w->range.length * 2, val, val);
   }
 }
 
-void dump_sram_range(avr_t *a, uint32_t base, uint32_t len) {
+static void dump_sram_range(avr_t *a, uint32_t base, uint32_t len) {
   printf("[DBG] --- SRAM 0x%04x .. 0x%04x ---\n", base, base + len - 1);
   for (uint32_t off = 0; off < len; off++) {
     if (off % 16 == 0)
@@ -95,7 +94,7 @@ void on_breakpoint_hit(avr_t *a, const char *label) {
     dump_registers(a);
   dump_watches(a);
   for (int i = 0; i < n_sram_dumps; i++)
-    dump_sram_range(a, sram_dumps[i].sram_addr, sram_dumps[i].length);
+    dump_sram_range(a, sram_dumps[i].addr, sram_dumps[i].length);
   fflush(stdout);
 }
 
@@ -112,44 +111,73 @@ void add_breakpoint_arg(const char *arg) {
   bp->addr = (*end == '\0' && end != arg) ? (uint32_t)addr : UINT32_MAX;
 }
 
-void add_watch_arg(const char *arg) {
-  if (n_watches >= MAX_WATCHES) {
-    fprintf(stderr, "WARN: too many watches (max %d)\n", MAX_WATCHES);
-    return;
-  }
-  char tmp[128];
-  strncpy(tmp, arg, sizeof(tmp) - 1);
-  char *addr_s = strtok(tmp, ":");
-  char *size_s = strtok(NULL, ":");
-  char *name_s = strtok(NULL, ":");
-  if (!addr_s || !size_s || !name_s) {
-    fprintf(stderr, "WARN: -w format: <hex_addr>:<bytes>:<name>\n");
-    return;
-  }
-  watch_t *w = &watches[n_watches++];
-  w->sram_addr = (uint32_t)strtol(addr_s, NULL, 0);
-  w->size = (uint8_t)atoi(size_s);
-  if (w->size < 1 || w->size > 4)
-    w->size = 1;
-  strncpy(w->name, name_s, sizeof(w->name) - 1);
+/* Do not let strtoul accept a sign, skip whitespace or narrow a host
+   unsigned long to a different address on the simulated chip. */
+const char *parse_avr_number(const char *arg, uint32_t *value) {
+  if (!arg || *arg < '0' || *arg > '9') return NULL;
+  errno = 0;
+  char *end;
+  unsigned long n = strtoul(arg, &end, 0);
+  if (errno || n > UINT32_MAX) return NULL;
+  *value = (uint32_t)n;
+  return end;
 }
 
-void add_sram_dump_arg(const char *arg) {
-  if (n_sram_dumps >= MAX_SRAM_DUMPS) {
-    fprintf(stderr, "WARN: too many sram dumps (max %d)\n", MAX_SRAM_DUMPS);
-    return;
+int add_debug_range(const char *option, const char *arg) {
+  memory_range_t range;
+  int watch = !strcmp(option, "-w");
+  const char *p = parse_avr_number(arg, &range.addr);
+  if (!p || *p != ':') goto invalid;
+  p = parse_avr_number(p + 1, &range.length);
+  if (!p || !range.length) goto invalid;
+  if (watch) {
+    if (*p != ':' || !p[1] || strchr(p + 1, ':') || range.length > 4) goto invalid;
+    if (n_watches == MAX_WATCHES) goto full;
+    watches[n_watches++] = (watch_t){range, p + 1};
+  } else {
+    if (*p) goto invalid;
+    if (!strcmp(option, "--dump-sram")) {
+      if (n_sram_dumps == MAX_SRAM_DUMPS) goto full;
+      sram_dumps[n_sram_dumps++] = range;
+    } else {
+      eeprom_dump = range;
+    }
   }
-  char tmp[64];
-  strncpy(tmp, arg, sizeof(tmp) - 1);
-  char *addr_s = strtok(tmp, ":");
-  char *len_s = strtok(NULL, ":");
-  if (!addr_s || !len_s) {
-    fprintf(stderr, "WARN: --dump-sram format: <hex_addr>:<len>\n");
-    return;
+  return 0;
+invalid:
+  fprintf(stderr, "ERROR: %s requires %s\n", option, watch ? "<addr>:<1-4>:<name>" : "<addr>:<positive length>");
+  return -1;
+full:
+  fprintf(stderr, "ERROR: too many %s requests\n", option);
+  return -1;
+}
+
+static int range_fits(const char *option, memory_range_t r, uint32_t last) {
+  if (r.addr <= last && r.length - 1 <= last - r.addr) return 1;
+  fprintf(stderr, "ERROR: %s 0x%x:%u exceeds last address 0x%x\n", option, r.addr, r.length, last);
+  return 0;
+}
+
+/* Model-specific bounds are known only after processing all options
+   and reading the MCU name from the ELF. Check even unused breakpoints. */
+int debug_ranges_valid(const avr_t *a) {
+  for (int i = 0; i < n_watches; ++i)
+    if (!range_fits("-w", watches[i].range, a->ramend)) return 0;
+  for (int i = 0; i < n_sram_dumps; ++i)
+    if (!range_fits("--dump-sram", sram_dumps[i], a->ramend)) return 0;
+  return !eeprom_dump.length || range_fits("--dump-eeprom", eeprom_dump, a->e2end);
+}
+
+void dump_eeprom(avr_t *a) {
+  if (!eeprom_dump.length) return;
+  avr_eeprom_desc_t d = {.offset = (uint16_t)eeprom_dump.addr, .size = eeprom_dump.length};
+  if (avr_ioctl(a, AVR_IOCTL_EEPROM_GET, &d) < 0 || !d.ee) {
+    fprintf(stderr, "ERROR: --dump-eeprom cannot read %u bytes at 0x%04x\n", eeprom_dump.length, eeprom_dump.addr);
+    exit(1);
   }
-  sram_dumps[n_sram_dumps].sram_addr = (uint32_t)strtol(addr_s, NULL, 0);
-  sram_dumps[n_sram_dumps].length = (uint32_t)strtol(len_s, NULL, 0);
-  n_sram_dumps++;
+  printf("[EEPROM] 0x%04x:", eeprom_dump.addr);
+  for (uint32_t i = 0; i < eeprom_dump.length; ++i) printf(" %02x", d.ee[i]);
+  printf("\n");
 }
 
 uint32_t resolve_symbol(elf_firmware_t *f, const char *sym) {

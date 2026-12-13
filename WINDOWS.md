@@ -155,14 +155,20 @@ environment or copy the generated `rp2040` and `rp2350` directories into
 `examples/rp2/out`. Run `python tests/test_windows_rp2.py` on Windows or
 `python3 tests/test_windows_rp2.py --wine` on Linux. Use `--images DIR` to
 choose another directory containing both sets of firmware. Rebuild older
-image sets to include the three Pico 2 regression images.
+image sets to include these regression tests.
 
+- `uart_tx_irq.elf` checks RX while the TX FIFO is full and sleep
+  between 9,600-baud refills on both chips.
 - `rp2350/sdk_startup.elf` checks UART timing, RAM vectors and timer
   interrupts on both sides of a watchdog reset.
 - `rp2350/high_irq.elf` checks interrupt masks, priorities and UART0
   refills beyond the 32-byte FIFO.
 - `rp2350/exclusive_byte.elf` checks competing byte stores and a restart
   of core 1 at three different core step ratios.
+- `rp2350/halfword_multiply.elf` checks signed products, high registers,
+  overlapping operands and conditional execution.
+- `rp2350/layout_ops.elf` checks the display tree walk, byte order within
+  halfwords, register shifts and the condition flags.
 
 Keep UCRT64 Python on PATH for `mingw32-make`. The
 [Bramble adapter](scripts/prepare-bramble.py) checks the pinned sources

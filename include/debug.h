@@ -16,12 +16,13 @@ extern breakpoint_t breakpoints[MAX_BREAKPOINTS];
 extern int n_breakpoints;
 
 void add_breakpoint_arg(const char *arg);
-void add_watch_arg(const char *arg);
-void add_sram_dump_arg(const char *arg);
+const char *parse_avr_number(const char *arg, uint32_t *value);
+int add_debug_range(const char *option, const char *arg);
+int debug_ranges_valid(const avr_t *a);
 
 void dump_registers(avr_t *a);
 void dump_watches(avr_t *a);
-void dump_sram_range(avr_t *a, uint32_t base, uint32_t len);
+void dump_eeprom(avr_t *a);
 void on_breakpoint_hit(avr_t *a, const char *label);
 
 uint32_t resolve_symbol(elf_firmware_t *f, const char *sym);
