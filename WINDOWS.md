@@ -1,160 +1,125 @@
-# protosim on Windows 11 — Setup Guide
+# Protosim on Windows
 
-Build with **MSYS2 UCRT64 + MinGW**. The AVR port has run on Windows 11.
-The combined AVR and RP2 executable passed on
-[native Windows Server 2025](documents/optimization-campaign.md#09-native-windows)
-and in a separate Wine run. The RP2 suite has yet to run on Windows 11.
-Protosim keeps both emulator checkouts at their pinned revisions.
+Choose the toolchain for the PC running Protosim. Both builds can run
+AVR, RP2040 and RP2350 Arm firmware. They use the same pinned simavr
+and Bramble sources.
 
----
-
-## Quick reference
-
-| Component | Path |
-|-----------|------|
-| MSYS2 root | `C:\Tools\msys64` |
-| gcc / make | `C:\Tools\msys64\ucrt64\bin` |
-| libsimavr.a | `libraries\simavr\simavr\obj-x86_64-w64-mingw32\libsimavr.a` |
-| Win32 shim | `include\win32_compat.h` |
-| Build script | `scripts\build-simavr-win.bat` |
-| Binary | `bin\protosim.exe` |
-
----
+| Host | MSYS2 environment | Compiler | Directory under `C:\Tools\msys64` |
+|---|---|---|---|
+| Windows x64 | UCRT64 | GCC | `ucrt64\bin` |
+| Windows 11 Arm64 | CLANGARM64 | Clang | `clangarm64\bin` |
 
 ## Step 1 — Install MSYS2
 
-Download and run the installer from [msys2.org](https://www.msys2.org/). Install to **`C:\Tools\msys64`**.
+Install [MSYS2](https://www.msys2.org/) and Git for Windows. These
+examples use `C:\Tools\msys64`. For another installation directory,
+adjust `MSYS2_ROOT` in step 2.
 
-Open the **UCRT64** shell and install dependencies:
+Open the MSYS2 shell for your host. Run `pacman -Syu` and follow any
+restart instructions before installing the matching packages.
+
+**x64** users run this in the UCRT64 shell.
 
 ```bash
-pacman -Syu
-pacman -S mingw-w64-ucrt-x86_64-gcc \
-          mingw-w64-ucrt-x86_64-make \
-          mingw-w64-ucrt-x86_64-libelf \
-          mingw-w64-ucrt-x86_64-python
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc \
+  mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-libelf \
+  mingw-w64-ucrt-x86_64-python
 ```
 
-> [!IMPORTANT]
-> Use the **UCRT64** variant — not MINGW64 or MSYS. The shell shortcut is "MSYS2 UCRT64".
+**Arm64** users run this in the [CLANGARM64 shell](https://www.msys2.org/docs/arm64/).
 
----
+```bash
+pacman -S --needed mingw-w64-clang-aarch64-clang \
+  mingw-w64-clang-aarch64-make mingw-w64-clang-aarch64-libelf \
+  mingw-w64-clang-aarch64-python
+```
 
 ## Step 2 — Clone and initialise the repo
 
-Use a Windows Command Prompt for the following commands. In PowerShell,
-prefix local scripts with `.\` and set `$env:Path` using PowerShell syntax.
+Run the remaining commands in one Windows Command Prompt. Use a fresh
+checkout when switching host architectures because Protosim object
+files share a build directory.
 
 ```bat
 git clone https://github.com/jklarenbeek/protosim.git
 cd protosim
 git submodule update --init libraries/simavr libraries/bramble
+set "MSYS2_ROOT=C:\Tools\msys64"
 ```
-
----
 
 ## Step 3 — Build libsimavr.a
 
+Choose one block. The script builds the archive in
+`libraries\simavr\simavr\obj-<compiler target>`. The Makefile uses the
+same compiler's `-dumpmachine` output to find it.
+
+**x64**
+
 ```bat
+set "PATH=%MSYS2_ROOT%\ucrt64\bin;%PATH%"
 scripts\build-simavr-win.bat
 ```
 
-Expected output:
+**Arm64**
 
+```bat
+set "PATH=%MSYS2_ROOT%\clangarm64\bin;%PATH%"
+scripts\build-simavr-win.bat clangarm64
 ```
-==========================================
- Building simavr core on Windows...
-==========================================
-Generating sim core headers...
-[1/3] Compiling sim/*.c files...  (13 files + sim_gdb.c)
-[2/3] Compiling avr/*.c files...  (15 files)
-[3/3] Compiling cores/sim_*.c ... (40 AVR MCU cores)
-Archiving libsimavr.a...
-==========================================
- SUCCESS: simavr built
- > libraries\simavr\simavr\obj-x86_64-w64-mingw32\libsimavr.a
-==========================================
-```
-
----
 
 ## Step 4 — Build protosim.exe
 
-Add the UCRT64 bin directory to your PATH (needed for `mingw32-make` and `gcc`):
+Use `mingw32-make BRAMBLE=1` on **x64**. On **Arm64**, use
+`mingw32-make CC=clang BRAMBLE=1`. Include `CC=clang` on every
+subsequent Arm64 Make command, including the register tests below.
 
 ```bat
-set PATH=C:\Tools\msys64\ucrt64\bin;%PATH%
-mingw32-make
-```
-
-Expected output:
-
-```
-gcc ... -o bin/protosim.exe src/protosim.c src/uart_com.c ...
-```
-
-Verify:
-
-```bat
+bin\protosim.exe --version
 bin\protosim.exe --help
 ```
 
-Check for `bramble` in the list of backends. If you also build on Linux
-or WSL, keep separate build directories or clean the objects before
-switching host compilers.
-
----
+Check the Protosim revision and both backend revisions. An AVR-only
+build reports `bramble disabled`.
 
 ## Step 5 — First run
 
+Build the [demo firmware](#compiling-test-firmware-optional) or use the
+prebuilt examples from a [Native Windows run](https://github.com/jklarenbeek/protosim/actions/workflows/native-windows.yml).
+For prebuilt examples, use a fresh checkout, initialize the decoder
+with `git submodule update --init libraries/protoduino`, then extract
+the matching `verified-firmware` artifact at the checkout root. Check
+that `examples\demo\demo.elf` exists before running the demo.
+
 ```bat
-bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --max-steps 50000
+bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
 ```
 
-Expected:
-
-```
-uart_com_init listening on TCP 127.0.0.1:4000
-uart_com_connect: UART0 is connected to TCP port 4000
-
-To connect:
-  putty.exe -telnet 127.0.0.1 4000
-
-protosim running examples\demo\demo.elf on atmega328p at 16000000 Hz
-[DBG] Will exit after 50000 steps.
-[DBG] MAX-STEPS (50000) reached — stopping.
-[DBG] Final PC=0x00b4  cycle=83389
-[DBG] === Simulation Summary ===
-[DBG]   Total steps : 50000
-[DBG]   Total cycles: 83389
-[DBG] ==============================
-```
-
----
+The program exits successfully when the marker reaches `ready.bin`.
+Check for `"reason":"uart_match"` in the result.
 
 ## RP2040 and RP2350 on Windows
 
 The [Native Windows workflow](.github/workflows/native-windows.yml)
 builds the AVR demo and RP2 firmware once and verifies them on Linux.
-A fresh Windows Server 2025 runner downloads the same ELF files and
-installs MSYS2 UCRT64. It builds AVR alone, enables Bramble without
-cleaning, then checks the demo, ELF stack reservations, PWM and SPI
-registers and both RP2 targets. It also compares the
-[Protoduino simulation controls](documents/optimization-campaign.md#09a-protoduino-replay)
-against the exact UART bytes recorded on Linux. To repeat that step with
-the downloaded `verified-firmware` artifact, initialize the pinned
-`libraries/protoduino` submodule and pass the extracted controls directory
-to the replay script from the Protosim root.
+The Windows 11 Arm64 and Windows Server 2025 x64 jobs download the same
+files. Each runner installs its own MSYS2 tools, builds AVR alone, enables
+Bramble without cleaning and runs the demo again. The workflow checks the
+Windows edition and OS architecture and reads the machine type from the
+executable's PE header. It requires an Arm64 executable on Windows 11.
+
+Each job checks ELF stack reservations, PWM and SPI registers, both RP2
+targets and the [Protoduino simulation controls](documents/optimization-campaign.md#09a-protoduino-replay).
+With the files from step 5 in place, run these checks.
 
 ```bat
-python -Bu tests\test_board_kit.py path\to\verified-firmware\libraries\protoduino\tools\out
+python -B tests\test_avr_aliases.py bin\protosim.exe
+python -u tests\test_windows_rp2.py
+python -Bu tests\test_board_kit.py libraries\protoduino\tools\out
 ```
 
-The [Windows Server 2025 run](https://github.com/jklarenbeek/protosim/actions/runs/49147823211/job/151189161085)
-matched all eleven UART and twelve bus model recordings from Linux.
-The log records the OS build, compiler and source revisions.
-Select **Actions → Native Windows → Run workflow** to repeat the checks
-on demand. Pushes to `main` that touch the listed inputs also run them.
+Select **Actions → Native Windows → Run workflow** to rebuild the
+firmware and run both Windows jobs. Pushes to `main` that touch the
+listed inputs also run them.
 
 Use `mingw32-make` for the Windows build. The Makefile selects
 `cmd.exe` even when Git Bash is on PATH. It uses backslashes to launch
@@ -216,7 +181,7 @@ image sets to include these regression tests.
 - `rp2350/layout_ops.elf` checks the display tree walk, byte order within
   halfwords, register shifts and the condition flags.
 
-Keep UCRT64 Python on PATH for `mingw32-make`, including AVR-only
+Keep the selected MSYS2 Python on PATH for `mingw32-make`, including AVR-only
 builds. Make generates the version information and builds the
 [local GDB listener](scripts/prepare-gdb.py) before linking the
 simavr archive. The
@@ -247,11 +212,11 @@ gcc -include include/win32_compat.h -c simavr/sim/sim_avr.c ...
 | # | Problem | Fix |
 |---|---------|-----|
 | 1 | `sim_gdb.c` calls `close(socket_fd)` | `close()` → `closesocket()` — only active when compiled with `-DSIM_GDB_COMPILE` |
-| 2 | `sim_avr.c` uses `clock_gettime(CLOCK_MONOTONIC_RAW, …)` | `#undef CLOCK_MONOTONIC_RAW` so it falls into the `gettimeofday()` branch (already provided by MSYS2 UCRT64) |
+| 2 | `sim_avr.c` uses `clock_gettime(CLOCK_MONOTONIC_RAW, …)` | `#undef CLOCK_MONOTONIC_RAW` so it falls into the `gettimeofday()` branch (provided by MSYS2) |
 | 3 | `ssize_t` may not be defined in all MSYS2 build modes | Typedef guard: `typedef long ssize_t` under `_SSIZE_T_DEFINED` |
 | 4 | `protosim.c` includes `<libgen.h>` for `basename()` — not available in MinGW | Inline `basename()` implementation |
 
-MSYS2 UCRT64 already provides everything else simavr needs: `usleep()`, `gettimeofday()`, `pthread.h` (via winpthreads), `sys/time.h`, `unistd.h`. Far less shimming was required than expected.
+Both MSYS2 toolchains provide `usleep()`, `gettimeofday()`, `pthread.h` via winpthreads, `sys/time.h` and `unistd.h`.
 
 ### `close()` disambiguation detail
 
@@ -304,10 +269,9 @@ avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -Os -g -o examples\demo\demo.elf exa
 ## Troubleshooting
 
 | Symptom | Fix |
-|---------|-----|
-| `gcc not found` in `build-simavr-win.bat` | Run `set PATH=C:\Tools\msys64\ucrt64\bin;%PATH%` first |
-| `libsimavr.a not found` when running `mingw32-make` | Run `scripts\build-simavr-win.bat` first |
-| `avr-gcc` not found | Install from PlatformIO (`pio pkg install -g -t toolchain-atmelavr`) or WinAVR |
-| MSYS2 wrong variant | Use UCRT64 shell — not MINGW64 |
-| `undefined reference to pthread_*` | Add `-lpthread` (already in Makefile `LDFLAGS`) |
-| `undefined reference to elf_*` | Install `mingw-w64-ucrt-x86_64-libelf` and check that `gcc` comes from the same UCRT64 installation. |
+|---|---|
+| Compiler missing in `build-simavr-win.bat` | Check `MSYS2_ROOT` and install the matching packages from step 1. |
+| `libsimavr.a` missing | Repeat step 3 and use the same compiler in step 4. On Arm64, pass `CC=clang` to Make. |
+| `avr-gcc` missing | Install the AVR toolchain to compile firmware or use a prebuilt ELF. |
+| Wrong machine type at link time | Check `gcc -dumpmachine` or `clang -dumpmachine`. Use a separate checkout per host architecture. |
+| Undefined `pthread_*` or `elf_*` symbols | Use the compiler, winpthreads and libelf from the same MSYS2 environment. |

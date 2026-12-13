@@ -17,6 +17,7 @@
 #include <inttypes.h>
 
 #include "sim_avr.h"
+#include "sim_core_decl.h"
 #include "sim_elf.h"
 #include "sim_gdb.h"
 #include "avr_uart.h"
@@ -305,6 +306,18 @@ static void profile_reset(avr_t *a) {
   finalize_call_stack();
 }
 
+/* The pinned simavr lookup assumes a trailing NULL, but the ATmega324
+   uses all four alias slots. Never search into the next core's names. */
+static avr_t *make_avr(const char *name) {
+  for (size_t i = 0; avr_kind[i]; ++i) {
+    const avr_kind_t *kind = avr_kind[i];
+    for (size_t j = 0; j < ARRAY_SIZE(kind->names) && kind->names[j]; ++j) {
+      if (!strcmp(kind->names[j], name)) return kind->make();
+    }
+  }
+  return NULL;
+}
+
 static void avr_start(const char *filename) {
   /* ── Load firmware ───────────────────────────────────────── */
   int is_hex = is_hex_file(filename);
@@ -335,7 +348,7 @@ static void avr_start(const char *filename) {
   }
 
   /* ── Create and initialise AVR ───────────────────────────── */
-  avr = avr_make_mcu_by_name(mmcu);
+  avr = make_avr(mmcu);
   if (!avr) {
     fprintf(stderr, "Cannot create AVR core for %s\n", mmcu);
     exit(1);

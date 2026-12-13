@@ -33,7 +33,25 @@ export function commandFor(target, recipe) {
 export const setups = {
   linux: { label: 'Linux', shell: 'BASH', note: 'Requires GCC, make, Git, Python 3 and the libelf and zlib development headers. Add avr-gcc and avr-libc to compile AVR firmware. The onboarding guide covers Ubuntu and Fedora.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'onboarding.html' },
   macos: { label: 'macOS', shell: 'SHELL', note: 'Install the C build tools, make, Git, Python 3, libelf and the AVR toolchain. The build includes Bramble when its submodule is present.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble libraries/protoduino\nnpm run setup\nnpm run build', guide: 'guide.html' },
-  windows: { label: 'Windows', shell: 'POWERSHELL', note: 'Install Git and the MSYS2 UCRT64 tools in the Windows guide. Add the UCRT64 bin directory to PATH. The combined AVR and RP2 build has been tested under Wine.', command: 'git clone https://github.com/jklarenbeek/protosim.git\ncd protosim\ngit submodule update --init libraries/simavr libraries/bramble\n.\\scripts\\build-simavr-win.bat\nmingw32-make BRAMBLE=1\n.\\bin\\protosim.exe --help', guide: 'windows.html' },
+  windows: {
+    label: 'Windows', shell: 'POWERSHELL', guide: 'windows.html',
+    note: 'Use PowerShell 7 and Git. Install the MSYS2 packages in the guide for your PC, UCRT64 on x64 or CLANGARM64 on Arm64. Set MSYS2_ROOT if you installed elsewhere.',
+    command: String.raw`git clone https://github.com/jklarenbeek/protosim.git
+cd protosim
+git submodule update --init libraries/simavr libraries/bramble
+$env:MSYS2_ROOT ??= 'C:\Tools\msys64'
+if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
+  $tools, $cc = 'clangarm64', 'clang'
+} else {
+  $tools, $cc = 'ucrt64', 'gcc'
+}
+$env:Path = "$env:MSYS2_ROOT\$tools\bin;$env:Path"
+.\scripts\build-simavr-win.bat $tools
+if ($LASTEXITCODE) { throw 'simavr build failed' }
+mingw32-make BRAMBLE=1 CC=$cc
+if ($LASTEXITCODE) { throw 'Protosim build failed' }
+.\bin\protosim.exe --version`,
+  },
 };
 export const initialState = { target: 'avr', recipe: 'profile', os: 'linux', example: 'profile', query: '', category: 'All', menu: false, paused: false, copied: '' };
 export const examples = {

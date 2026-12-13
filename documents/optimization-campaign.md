@@ -720,6 +720,22 @@ enabling Bramble, the SRAM, PWM and SPI checks, all 30 RP2 checks and
 the 23 Linux reference comparisons. Keep the Windows Server x64 control
 separate from Windows 11 x64.
 
+The [first Windows 11 run](https://github.com/jklarenbeek/protosim/actions/runs/49150738170/job/151198406860)
+on Enterprise build 26200 used Clang 23.1.7. The AVR demo, all 30 RP2
+checks and eleven UART images passed. The ATmega328P I²C output differed
+from Linux at byte 21. A separate x64 Clang build under Wine reproduced
+the mismatch and timed out on the ATmega328P SPI and GPIO models.
+
+At cycle 17,588 the Timer 0 overflow went to `0x0048` (ATmega324)
+instead of `0x0040` (ATmega328P). The pinned simavr lookup searched for
+a null terminator after all four ATmega324 aliases. With adjacent core
+descriptors it could match the next chip's name and construct the wrong
+core. Protosim now bounds the search by the alias array length.
+The [Timer 0 regression](../tests/test_avr_aliases.py) checks all four
+ATmega324 names, the ATmega328 family, the default and an unknown name.
+With that fix, the x64 Clang build under Wine matched all 135,000 traced
+steps from Linux and the three ATmega328P bus recordings.
+
 ## 08k Shared RP2 SRAM
 
 The [first Ubuntu 24.04 run](https://github.com/jklarenbeek/protosim/actions/runs/49134176539)

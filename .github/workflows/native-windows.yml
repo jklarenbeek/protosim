@@ -19,6 +19,8 @@ on:
       - examples/demo/**
       - examples/rp2/**
       - tests/test_bramble.sh
+      - tests/test_avr_aliases.py
+      - tests/test_avr_images.py
       - tests/test_board_kit.py
       - tests/test_windows_rp2.py
       - tests/test_sleep.py
@@ -62,6 +64,7 @@ jobs:
           make -C libraries/simavr/simavr -j4
           make -j4 BRAMBLE=1
           bin/protosim --version
+          python3 -B tests/test_avr_aliases.py bin/protosim
           bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
           make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
           bash tests/test_bramble.sh
@@ -157,6 +160,7 @@ jobs:
           call scripts\build-simavr-win.bat %TOOLCHAIN% || exit /b 1
           mingw32-make -j4 CC=%COMPILER% BRAMBLE=0 || exit /b 1
           bin\protosim.exe --version || exit /b 1
+          python -B tests\test_avr_aliases.py bin\protosim.exe || exit /b 1
           bin\protosim.exe examples\demo\demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
       - name: Enable Bramble without cleaning and repeat the AVR check
         shell: cmd

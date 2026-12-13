@@ -165,7 +165,7 @@ function reference(state) {
 }
 
 function documents() {
-  const docs = [['guide.html', 'The complete guide', 'CLI capabilities, real output, supported targets and troubleshooting.', 'REFERENCE'], ['onboarding.html', 'Start from the beginning', 'Toolchains, dependencies and a first firmware project.', 'ONBOARDING'], ['windows.html', 'Windows setup', 'Build for AVR and RP2 with MSYS2 UCRT64 and connect over TCP.', 'PLATFORM'], ['report.html', 'Inside the engineering', 'The technical report: evidence, known limits and future design.', 'DEEP DIVE']];
+  const docs = [['guide.html', 'The complete guide', 'CLI capabilities, real output, supported targets and troubleshooting.', 'REFERENCE'], ['onboarding.html', 'Start from the beginning', 'Toolchains, dependencies and a first firmware project.', 'ONBOARDING'], ['windows.html', 'Windows setup', 'Build Protosim on x64 or Arm64 with MSYS2 and connect over TCP.', 'PLATFORM'], ['report.html', 'Inside the engineering', 'The technical report: evidence, known limits and future design.', 'DEEP DIVE']];
   return el('section', { id: 'docs', class: 'section wrap docs-section' }, label('GO A LITTLE DEEPER'), el('h2', {}, 'Built to be understood.'),
     el('p', { class: 'doc-lede' }, 'The guides, APIs and examples from Protosim and Protoduino, together in one ', textLink('./docs.html', 'searchable documentation library', { class: 'underlined' }), '.'),
     el('div', { class: 'doc-links' }, docs.map(([href, title, description, kind]) => textLink(`./${href}`, [el('span', { class: 'eyebrow' }, kind), el('h3', {}, title), el('p', {}, description), el('span', { class: 'doc-link-label' }, 'Read the document')], { key: href, class: 'doc-link' }))),

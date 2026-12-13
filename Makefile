@@ -96,6 +96,8 @@ endif
 
 src/protosim.o src/uart_replay.o: include/uart_replay.h
 src/backend_avr.o src/profiling.o: include/profiling.h include/protosim_core.h
+# simavr generates sim_core_decl.h in simavr/ on Unix and simavr/sim/ on Windows.
+src/backend_avr.o: CFLAGS += -I./libraries/simavr/simavr
 src/backend_avr.o: include/sim.h
 
 # Keep the two sets of emulator headers separate.

@@ -26,7 +26,7 @@ Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github
 | Platform | Toolchain |
 |----------|-----------|
 | **Linux / macOS** | `gcc`, `make`, `git`, `avr-gcc`, `avr-libc` |
-| **Windows 11** | MSYS2 UCRT64 — see [WINDOWS.md](WINDOWS.md) |
+| **Windows** | MSYS2 UCRT64 with GCC on x64, CLANGARM64 with Clang on Arm64. See the [Windows guide](WINDOWS.md). |
 
 All simulator builds require Python 3. Set `PYTHON` for
 Make if the interpreter has a different name from `python3` on Unix or
@@ -63,14 +63,30 @@ and build. Both look for simavr in `obj-$(cc -dumpmachine)` under
 
 ### Windows
 
-See **[WINDOWS.md](WINDOWS.md)** for a step-by-step guide. Short version:
+Install the [MSYS2 packages for your PC](WINDOWS.md#step-1--install-msys2).
+In Command Prompt, clone the source once.
 
 ```bat
 git clone https://github.com/jklarenbeek/protosim.git
 cd protosim
 git submodule update --init libraries/simavr libraries/bramble
+set "MSYS2_ROOT=C:\Tools\msys64"
+```
+
+For **x64**, use UCRT64.
+
+```bat
+set "PATH=%MSYS2_ROOT%\ucrt64\bin;%PATH%"
 scripts\build-simavr-win.bat
 mingw32-make
+```
+
+For **Windows 11 Arm64**, use CLANGARM64.
+
+```bat
+set "PATH=%MSYS2_ROOT%\clangarm64\bin;%PATH%"
+scripts\build-simavr-win.bat clangarm64
+mingw32-make CC=clang
 ```
 
 ### Verify the build

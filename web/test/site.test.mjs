@@ -54,9 +54,16 @@ test('changing targets replaces an incompatible task, and preserves compatible t
   assert.deepEqual(selectTarget(initialState, 'unknown'), initialState);
 });
 
-test('Windows setup builds both backends and lists UART replay and TCP', () => {
+test('Windows setup selects the host compiler and builds both backends', () => {
   assert.match(setups.windows.command, /libraries\/simavr libraries\/bramble/);
-  assert.match(setups.windows.command, /mingw32-make BRAMBLE=1/);
+  assert.match(setups.windows.command, /OSArchitecture -eq 'Arm64'/);
+  assert.match(setups.windows.command, /'clangarm64', 'clang'/);
+  assert.match(setups.windows.command, /'ucrt64', 'gcc'/);
+  assert.match(setups.windows.command, /build-simavr-win\.bat \$tools/);
+  assert.match(setups.windows.command, /mingw32-make BRAMBLE=1 CC=\$cc/);
+});
+
+test('Windows target notes and flag filters cover UART replay and TCP', () => {
   for (const target of ['rp2040', 'rp2350']) assert.match(targets[target].note, /Windows/);
   for (const flag of ['--uart0-in-file', '--uart0-baud']) assert.equal(filterFlags(flag, 'I/O')[0][3], 'Shared');
   assert.match(filterFlags('--wait-tcp', 'I/O')[0][3], /RP2/);
