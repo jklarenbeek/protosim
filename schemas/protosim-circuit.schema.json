@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jklarenbeek.github.io/protosim/schemas/protosim-circuit/0.1",
+  "title": "Protosim circuit 0.1",
+  "type": "object",
+  "required": ["$circuit", "vcc", "components"],
+  "additionalProperties": false,
+  "properties": {
+    "$circuit": { "const": "0.1" },
+    "title": { "type": "string" },
+    "vcc": { "type": "number", "minimum": 0.1, "maximum": 5.5, "title": "Supply (V)" },
+    "tickUs": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 10 },
+    "extensions": { "type": "object" },
+    "components": {
+      "type": "object",
+      "maxProperties": 96,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/component" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,31}$" },
+    "component": {
+      "type": "object",
+      "required": ["kind", "a"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "a": { "$ref": "#/$defs/id" },
+        "b": { "$ref": "#/$defs/id" },
+        "pin": { "$ref": "#/$defs/id" },
+        "channel": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "value": { "type": "number" },
+        "x": { "type": "integer", "minimum": -10000, "maximum": 10000 },
+        "y": { "type": "integer", "minimum": -10000, "maximum": 10000 },
+        "extensions": { "type": "object" }
+      },
+      "oneOf": [
+        {
+          "properties": { "kind": { "enum": ["input", "output", "drain"] }, "channel": false, "value": false, "b": false },
+          "required": ["pin"]
+        },
+        {
+          "properties": { "kind": { "const": "adc" }, "pin": false, "value": false, "b": false },
+          "required": ["channel"]
+        },
+        {
+          "properties": { "kind": { "enum": ["led", "pullup", "pulldown"] }, "pin": false, "channel": false, "value": false, "b": false }
+        },
+        {
+          "properties": { "kind": { "const": "source" }, "pin": false, "channel": false, "b": false, "value": { "minimum": 0, "maximum": 5.5 } },
+          "required": ["value"]
+        },
+        {
+          "properties": { "kind": { "const": "switch" }, "pin": false, "channel": false, "value": { "enum": [0, 1] } },
+          "required": ["b", "value"]
+        },
+        {
+          "properties": { "kind": { "enum": ["resistor", "capacitor", "inductor"] }, "pin": false, "channel": false, "value": { "minimum": 1e-12, "maximum": 1e12 } },
+          "required": ["b", "value"]
+        }
+      ]
+    }
+  }
+}

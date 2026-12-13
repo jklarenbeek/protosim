@@ -60,9 +60,28 @@ ifeq ($(BRAMBLE),1)
     LDFLAGS += -lm
 endif
 
-OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o
+GUI ?= 0
+CIRCUIT ?= $(GUI)
+ANALOG ?= 1
+BUS ?= 1
+ifeq ($(CIRCUIT),1)
+    CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit
+    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o
+    LDFLAGS += -lm
+endif
+OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o $(CS_OBJS)
 
 all: $(TARGET)
+
+build/circuit/yyjson.h: scripts/circuit-deps.py
+	$(PYTHON) $< yyjson.h
+build/circuit/yyjson.c: scripts/circuit-deps.py
+	$(PYTHON) $< yyjson.c
+build/circuit/yyjson.o: build/circuit/yyjson.c build/circuit/yyjson.h
+	$(CC) -O2 -c $< -o $@
+ifeq ($(CIRCUIT),1)
+src/protosim.o src/circuit/document.o: include/circuit.h build/circuit/yyjson.h
+endif
 
 $(OBJS) $(BRAMBLE_OBJS): Makefile
 # BRAMBLE can change between invocations without touching the Makefile.
@@ -193,10 +212,12 @@ endif
 
 clean:
 ifeq ($(OS),Windows_NT)
+	-del /Q src\circuit\*.o build\circuit\*.o bin\protosim-circuit.exe 2>nul
 	-del /Q src\*.o bin\protosim.exe build\sim_gdb_local.* build\version.h 2>nul
 	@if exist build\bramble rmdir /S /Q build\bramble
 	@echo Cleanup complete.
 else
+	rm -f src/circuit/*.o build/circuit/*.o bin/protosim-circuit
 	rm -f src/*.o $(TARGET) build/sim_gdb_local.* build/version.h
 	rm -rf build/bramble
 	rm -rf *.elf *.hex

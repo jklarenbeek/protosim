@@ -23,6 +23,9 @@
 #include "stimulus.h"
 #include "uart_replay.h"
 #include "version.h"
+#ifdef PROTOSIM_CIRCUIT
+#include "circuit.h"
+#endif
 
 /* ═══════════════════════════════════════════════════════════════
    Shared options
@@ -78,6 +81,9 @@ static void version(void) {
 }
 
 static void usage(FILE *out, const char *self) {
+#ifdef PROTOSIM_CIRCUIT
+  fprintf(out, "Circuit: %s --circuit-check FILE [--save FILE]\n", self);
+#endif
   fprintf(out,
           "Usage: %s <firmware.elf|hex|ihex|uf2> [options]\n"
           "       %s --help | --version\n"
@@ -307,6 +313,9 @@ int main(int argc, char *argv[]) {
     version();
     return 0;
   }
+#ifdef PROTOSIM_CIRCUIT
+  if (argc >= 2 && !strcmp(argv[1], "--circuit-check")) return cs_check(argc, argv);
+#endif
   if (atexit(print_result)) return 1;
   if (argc < 2 || argv[1][0] == '-') {
     usage(stderr, argv[0]);

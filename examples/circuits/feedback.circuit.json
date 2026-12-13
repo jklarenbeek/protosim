@@ -1,0 +1,12 @@
+{
+  "$circuit": "0.1",
+  "title": "ATmega328P feedback oscillator",
+  "vcc": 5,
+  "tickUs": 10,
+  "components": {
+    "PB1": { "kind": "output", "pin": "B1", "a": "drive", "x": 1, "y": 2 },
+    "R1": { "kind": "resistor", "a": "drive", "b": "sense", "value": 10000, "x": 4, "y": 2 },
+    "C1": { "kind": "capacitor", "a": "sense", "b": "GND", "value": 1e-7, "x": 7, "y": 4 },
+    "ADC0": { "kind": "adc", "channel": 0, "a": "sense", "x": 1, "y": 4 }
+  }
+}
