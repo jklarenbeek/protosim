@@ -31,6 +31,41 @@ through the capture, while **Run firmware** starts the MCU from reset.
 The bundled source archive includes the simulator, build instructions and
 licenses. The desktop editor remains available for local workflows.
 
+### Wire a new branch
+
+Choose **Edit circuit**, select a lamp and press **Add part**. Tap PB1’s
+terminal, then the lamp’s A terminal. The lamp’s other terminal is already
+grounded. Drag the lamp to a free grid space. Run the firmware and compare
+the current with the original circuit. Use Undo and Redo to compare edits.
+A terminal joins the first terminal’s named net. Type a new net name in
+the settings to detach it. Choose **Zoom** to reach small terminals.
+
+Choose **Add device** for an OLED, thermometer, I²C memory, SD card, SPI
+loopback or UART echo. Match the bus, address and pin to the firmware.
+The chip select field uses a pin name such as D4 or GP17.
+
+### Talk to a running board
+
+In [the shouting tunnel](https://jklarenbeek.github.io/protosim/play.html?lesson=rp-uart_echo),
+choose **Connect**, type a lowercase word and press Send with CR selected.
+The Pico replies in uppercase. Focus the terminal to send individual
+keystrokes or arrows. **Hex** shows the received bytes. Connect restarts
+the MCU without the scripted input. Use a switch while connected or pause
+to scrub the latest samples. Tap the scope to read both probes at a cycle.
+**Logic** shows high and low levels using half the supply as the threshold.
+Simulation speed depends on your device.
+
+### Keep a circuit
+
+**Circuit files & sharing** can save one copy per lesson in this browser,
+open or download a desktop JSON file, or copy a link up to 32 KiB.
+The URL fragment contains the whole document, including serial input and
+SD text. Only share data you intend the recipient to see. Files can be up
+to 1 MiB. Open them from a lesson with the same target. A bare desktop
+document inherits that lesson’s execution settings. The desktop parser
+checks each document before it replaces your work. Reset restores the
+bundled example and leaves the saved copy intact.
+
 ## Try a circuit
 
 [Teach an Uno to recognise digits or correct a missed wheel step](circuit-labs.md).

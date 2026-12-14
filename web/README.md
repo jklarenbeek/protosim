@@ -176,7 +176,7 @@ arduino:avr 1.8.6 core, Node 24, Python 3 and Emscripten 7.0.5. Put
 npm ci --ignore-scripts
 bash web/engine/firmware.sh
 make -C libraries/simavr/simavr -j4
-make -j4 CIRCUIT=1 BRAMBLE=1
+make -j4 CC='gcc -ffp-contract=off' CIRCUIT=1 BRAMBLE=1
 npm run lab:engine
 python3 web/engine/pack.py --verify
 node web/engine/verify.mjs
@@ -192,3 +192,16 @@ AVR course uses the AVR engine and `pack.py --avr-only`. The loader accepts
 the lesson ELF program segments including EEPROM and fuses. It omits DWARF,
 the debugger and native terminal endpoints. Do not mix prebuilt sketches
 from a different revision. The compiler inputs are pinned by the Pages job.
+
+Build the reference worker in a fresh checkout. Disabling fused multiply-add
+keeps the reference solver's rounding identical to WebAssembly on x86-64-v3.
+
+CS34–CS37 separate the JarenJS interface from the engine. The SVG board
+and Canvas instruments consume the same version 0.1 documents and 0.2
+traces as the desktop. A future Clay front end can call the same session
+adapter or implement its message protocol. A live worker advances one
+batch per acknowledgement. A paused or hidden tab cannot queue an
+unbounded stream of samples. The browser keeps 16,384 samples, 2,048
+peripheral events and the most recent 16,384 UART bytes. The text view
+has a 24-line screen with 200 lines of scrollback. For device histories
+longer than the buffer, restart with a shorter run.

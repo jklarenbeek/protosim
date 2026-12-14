@@ -32,7 +32,17 @@ function schedule() {
 }
 self.onmessage = async ({ data }) => {
   try {
-    if (data.doc) {
+    if (data.check !== undefined) {
+      // Validate the original bytes before JSON.parse can drop duplicate keys.
+      const factory = (await import('./avr.mjs')).default;
+      const errors = [];
+      const sim = await factory({ printErr: (line) => errors.push(line), print: () => {} });
+      sim.FS.writeFile('input.json', data.check);
+      if (sim.callMain(['--circuit-check', 'input.json']))
+        throw Error(errors.join(' ') || 'Invalid circuit.');
+      postMessage({ valid: true });
+      self.close();
+    } else if (data.doc) {
       live = !!data.live;
       const core = family(data.doc.lesson.target);
       const factory = (await import('./' + core + '.mjs')).default;

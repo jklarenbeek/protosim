@@ -24,7 +24,7 @@ export function instruments(root, doc) {
       label = document.createElement('small');
     label.textContent = id + ' · ' + p.kind;
     const display = document.createElement(sd ? 'output' : 'canvas');
-    const count = p.count || 1,
+    const count = Math.max(1, Math.min(288, p.count || 1)),
       columns = Math.min(24, count);
     if (!sd) {
       display.width = oled ? 128 : columns * 16;

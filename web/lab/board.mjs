@@ -31,26 +31,33 @@ const voltageColor = (v, vcc) =>
       ' 68% ' +
       (37 + 34 * Math.min(1, Math.max(0, v / vcc))) +
       '%)';
-export function diagram(svg, doc, select) {
+export function diagram(svg, doc, select, grid) {
   svg.replaceChildren();
   const wires = node(svg, 'g', { fill: 'none', 'stroke-width': 2.3 });
   const nets = new Map(),
     displays = [],
-    paths = [];
+    paths = [],
+    streams = [];
   const parts = Object.entries(doc.components);
-  const position = (key, fallback, spacing) => {
-    const values = [...new Set(parts.map(([, p], i) => p[key] ?? fallback(i)))].sort((a, b) => a - b);
-    return (p, i) => values.indexOf(p[key] ?? fallback(i)) * spacing;
-  };
-  const x = position('x', (i) => i % 4, 176),
-    y = position('y', (i) => Math.floor(i / 4), 122);
-  let w = 0,
-    h = 0;
+  const w = grid.xs.length * 176 + 12,
+    h = grid.ys.length * 122 + 6;
+  if (svg.classList.contains('editing')) {
+    for (let i = 0; i < grid.xs.length; i++)
+      for (let j = 0; j < grid.ys.length; j++) {
+        node(wires, 'rect', {
+          x: 29 + i * 176,
+          y: 22 + j * 122,
+          width: 130,
+          height: 86,
+          rx: 9,
+          stroke: '#304246',
+          'stroke-dasharray': '5 5',
+        });
+      }
+  }
   parts.forEach(([id, p], i) => {
-    const cx = 94 + x(p, i),
-      cy = 65 + y(p, i);
-    w = Math.max(w, cx + 94);
-    h = Math.max(h, cy + 63);
+    const cx = 94 + grid.xs.indexOf(grid.coords[i].x) * 176;
+    const cy = 65 + grid.ys.indexOf(grid.coords[i].y) * 122;
     const group = node(svg, 'g', {
       transform: 'translate(' + cx + ' ' + cy + ')',
       'data-part': id,
@@ -107,7 +114,12 @@ export function diagram(svg, doc, select) {
         dy = j === 0 ? 0 : (j - pins.length / 2) * 19;
       const pin = node(group, 'circle', { cx: dx, cy: dy, r: 5, 'data-port': key, fill: '#98adb0' });
       node(pin, 'title', {}, key + ' · ' + net);
-      const here = { x: cx + dx, y: cy + dy };
+      const here = {
+        x: cx + dx,
+        y: cy + dy,
+        id,
+        sign: key === 'a' ? 1 : key === 'b' && pins.length === 2 ? -1 : 0,
+      };
       if (!nets.has(net)) nets.set(net, []);
       nets.get(net).push(here);
       paths.push([pin, net, 'fill']);
@@ -129,6 +141,21 @@ export function diagram(svg, doc, select) {
       });
       node(wire, 'title', {}, net);
       paths.push([wire, net, 'stroke']);
+      // Only show flow where this segment serves a single measured
+      // endpoint. A net's voltage alone cannot tell us branch currents.
+      const source = i === 1 && a.sign ? a : null,
+        sink = i === points.length - 1 && b.sign ? b : null;
+      if (source || sink) {
+        const dots = node(wires, 'path', {
+          d: wire.getAttribute('d'),
+          stroke: '#ffe2ae',
+          'stroke-width': 3.4,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '1 14',
+          opacity: 0,
+        });
+        streams.push({ source, sink, dots, phase: 0 });
+      }
     }
   }
   svg.setAttribute('viewBox', '0 0 ' + Math.max(w, 240) + ' ' + Math.max(h, 120));
@@ -139,6 +166,19 @@ export function diagram(svg, doc, select) {
     },
     paint({ voltage, current }, dt) {
       for (const [path, net, attr] of paths) path.setAttribute(attr, voltageColor(voltage(net), doc.vcc));
+      for (const row of streams) {
+        const { source, sink, dots } = row;
+        const amps =
+          source && current(source.id) != null
+            ? -source.sign * current(source.id)
+            : sink?.sign * current(sink?.id);
+        dots.setAttribute('opacity', Math.abs(amps) > 1e-12 ? 1 : 0);
+        if (amps) {
+          row.phase =
+            (row.phase + dt * Math.sign(amps) * Math.min(0.11, 0.022 + 0.8 * Math.sqrt(Math.abs(amps)))) % 15;
+          dots.setAttribute('stroke-dashoffset', -row.phase);
+        }
+      }
       for (const d of displays) {
         const { id, p, bulb, flow, readout } = d;
         const amps = current(id),

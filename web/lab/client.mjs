@@ -1,6 +1,20 @@
+import { files } from './files.mjs';
+import { terminal, keyboard } from './terminal.mjs';
 import { createDomRenderer } from '@jarenjs/view';
 import { experiment } from './view.mjs';
-import { diagram, formatV, formatI } from './board.mjs';
+import {
+  accessories,
+  addDevice,
+  palette,
+  historyStack,
+  addPart,
+  move,
+  coordinates,
+  gestures,
+  attach,
+  nets,
+} from './editor.mjs';
+import { diagram, formatV, formatI, terminals } from './board.mjs';
 import { timeline, decode, levels, scope, measure } from './trace.mjs';
 import { instruments } from './devices.mjs';
 
@@ -16,6 +30,156 @@ let data = timeline(),
   last = 0,
   playing = false,
   digital = false;
+let live = false,
+  frozen = false,
+  connected = false,
+  streamFrame,
+  screen = terminal(),
+  total = 0,
+  lastPaint = 0;
+function link(open) {
+  connected = open;
+  $('connect').textContent = live ? 'Disconnect' : 'Connect';
+  $('connect').setAttribute('aria-pressed', live);
+  $('rewind').disabled = live;
+  $('serial').disabled = $('send').disabled = !open;
+  $('serialHint').textContent = open
+    ? 'Type here or focus the terminal for individual keystrokes.'
+    : 'Connect starts the firmware with a live keyboard.';
+}
+function serial(bytes) {
+  total += bytes.length;
+  screen.write(bytes);
+  const hex = $('hex').getAttribute('aria-pressed') === 'true';
+  $('uart').classList.toggle('hex', hex);
+  $('uart').textContent =
+    (hex ? data.bytes.map((n) => n.toString(16).padStart(2, '0')).join(' ') : screen.text()) ||
+    'No bytes sent';
+  $('byteCount').textContent = total + ' bytes · UART0';
+  $('uart').scrollTop = $('uart').scrollHeight;
+}
+function freeze(value) {
+  if (!live || !connected) return;
+  frozen = value;
+  job.postMessage({ pause: frozen });
+  $('pause').textContent = frozen ? 'Resume' : 'Pause';
+  status(frozen ? 'Paused · drag the playhead to inspect samples' : 'Live · UART0');
+  if (frozen) probes();
+}
+function receive(worker, r) {
+  const first = !data.header;
+  data.append(r.batch);
+  if (first && data.header) chooseProbes();
+  if (!connected) {
+    clearTimeout(timer);
+    $('progress').hidden = true;
+    status('Live · UART0');
+    link(true);
+    $('pause').textContent = 'Pause';
+  }
+  const bytes = r.batch.filter((e) => e.$tx).map((e) => e.$tx[1]);
+  if (bytes.length || first) serial(bytes);
+  if (r.done) {
+    stop();
+    seek(1);
+    probes();
+    status('Firmware stopped.');
+    return;
+  }
+  streamFrame = requestAnimationFrame((time) => {
+    if (worker !== job || frozen) return;
+    if (time - lastPaint >= 90 || first) {
+      probes();
+      lastPaint = time;
+    }
+    seek(1, last ? Math.min(time - last, 80) : 0);
+    last = time;
+    worker.postMessage({ next: true });
+  });
+}
+function bindSerial() {
+  link(false);
+  $('connect').onclick = () => {
+    if (!live) run(true);
+    else {
+      stop();
+      probes();
+      status('Disconnected. Replay the latest samples.');
+    }
+  };
+  const send = (text) => {
+    if (connected && text) job.postMessage({ bytes: new TextEncoder().encode(text) });
+  };
+  $('sendForm').onsubmit = (e) => {
+    e.preventDefault();
+    send($('serial').value + ['\r', '\n', '\r\n', ''][$('ending').selectedIndex]);
+    $('serial').value = '';
+  };
+  $('uart').onkeydown = (event) => {
+    if (!connected || (event.ctrlKey && window.getSelection()?.toString())) return;
+    const key = keyboard(event);
+    if (key) {
+      event.preventDefault();
+      send(key);
+    }
+  };
+  $('hex').onclick = () => {
+    $('hex').setAttribute('aria-pressed', $('hex').getAttribute('aria-pressed') !== 'true');
+    serial([]);
+  };
+}
+const history = historyStack();
+let editing = false,
+  unbind;
+function hint(msg) {
+  $('hint').textContent =
+    msg ||
+    'Drag parts to grid spaces. Tap a terminal, then the terminal to attach to its net. Use Escape to cancel.';
+}
+function edit(id, operation) {
+  try {
+    const updated = structuredClone(doc);
+    const chosen = operation(updated);
+    history.remember(doc);
+    doc = updated;
+    selected = chosen ?? id;
+    change();
+  } catch (e) {
+    hint(e.message);
+  }
+}
+function updateButtons() {
+  $('undo').disabled = !history.canUndo;
+  $('redo').disabled = !history.canRedo;
+  $('remove').disabled = !Object.keys(doc.components).length;
+}
+function startEditor() {
+  for (const name of Object.keys(palette)) $('kind').add(new Option(name, name));
+  for (const name of Object.keys(accessories)) $('accessory').add(new Option(name, name));
+  $('plug').onclick = () => edit(selected, (d) => addDevice(d, $('accessory').value));
+  $('edit').onclick = () => {
+    if (!doc) return;
+    editing = !editing;
+    $('edit').textContent = editing ? 'Finish editing' : 'Edit circuit';
+    $('board').classList.toggle('editing', editing);
+    $('edit').setAttribute('aria-pressed', editing);
+    $('tools').hidden = !editing;
+    if (editing && !live) pause();
+    draw();
+    seek(fraction);
+  };
+  $('add').onclick = () => edit(selected, (d) => addPart(d, $('kind').value));
+  $('remove').onclick = () =>
+    edit('', (d) => {
+      delete d.components[selected];
+    });
+  for (const action of ['undo', 'redo'])
+    $(action).onclick = () => {
+      doc = history.restore(doc, action === 'redo');
+      change();
+    };
+}
+
 const render = createDomRenderer($('workspace'));
 function filter() {
   const q = $('query').value.toLowerCase().trim();
@@ -38,6 +202,12 @@ function status(text, fail = false) {
 }
 function stop() {
   clearTimeout(timer);
+  cancelAnimationFrame(streamFrame);
+  if (live) {
+    live = false;
+    link(false);
+    pause();
+  }
   job?.terminate();
   job = null;
   $('progress').hidden = true;
@@ -67,6 +237,11 @@ function seek(t, dt = 0) {
     ' · ' +
     formatI(signals.current(selected));
   $('time').textContent = +((row[0] * 1000) / data.header.hz).toFixed(3) + ' ms';
+  const value = (name) => {
+    const v = signals.voltage($(name).value);
+    return name + ' ' + (digital && v != null ? (v >= doc.vcc / 2 ? 'HIGH' : 'LOW') : formatV(v));
+  };
+  $('snapshot').textContent = 'Cycle ' + row[0] + ' · ' + value('A') + ' · ' + value('B');
   $('clock').value = Math.round(t * 10000);
   $('cursor').style.left = 'calc(' + t * 100 + '% + ' + (37 - t * 58) + 'px)';
 }
@@ -101,17 +276,18 @@ function probes() {
     })
     .join('   /   ');
 }
-function show() {
-  if (!data.samples.length) throw Error('No samples. Try a longer run.');
+function chooseProbes() {
   for (const id of ['A', 'B']) {
     const old = $(id).value;
     const nets = data.header.nets;
     $(id).replaceChildren(...nets.map((net) => new Option(net, net)));
     $(id).value = nets.includes(old) ? old : (nets[id === 'A' ? 2 : 3] ?? nets[id === 'A' ? 0 : 1]);
   }
-  $('uart').textContent = new TextDecoder().decode(Uint8Array.from(data.bytes)) || 'No bytes sent';
-  $('byteCount').textContent = data.bytes.length + ' bytes · UART0';
-  $('uart').scrollTop = $('uart').scrollHeight;
+}
+function show() {
+  if (!data.samples.length) throw Error('No samples. Try a longer run.');
+  chooseProbes();
+  serial(data.bytes);
   probes();
   seek(0);
   status(data.samples.length.toLocaleString() + ' samples · ' + doc.lesson.ms + ' ms simulated');
@@ -119,11 +295,17 @@ function show() {
   else play();
 }
 
-function run() {
+function run(continuous = false) {
   if (!firmware) return;
   pause();
   stop();
   data = timeline();
+  live = continuous === true;
+  last = lastPaint = total = 0;
+  screen = terminal();
+  frozen = false;
+  link(false);
+  serial([]);
   $('progress').hidden = false;
   $('progress').value = 0;
   $('run').textContent = 'Stop';
@@ -137,6 +319,7 @@ function run() {
     if (worker !== job) return;
     try {
       if (r.error) throw Error(r.error);
+      if (r.batch) return receive(worker, r);
       $('progress').value = (r.elapsed / doc.lesson.ms) * 100;
       if (r.done) {
         stop();
@@ -147,7 +330,7 @@ function run() {
       fail(e);
     }
   };
-  worker.postMessage({ doc, firmware });
+  worker.postMessage({ doc, firmware, live });
 }
 function change(refresh = true) {
   stop();
@@ -155,7 +338,7 @@ function change(refresh = true) {
   data = timeline();
   $('time').textContent = '0 ms';
   $('reading').textContent = '';
-  $('stats').textContent = '';
+  $('stats').textContent = $('snapshot').textContent = '';
   $('uart').textContent = '';
   $('byteCount').textContent = '';
   $('clock').value = 0;
@@ -164,11 +347,27 @@ function change(refresh = true) {
   draw(refresh);
 }
 function draw(refresh = true) {
-  display = diagram($('board'), doc, (id) => {
-    selected = id;
-    settings();
-    seek(fraction);
-  });
+  unbind?.();
+  const grid = coordinates(doc, editing);
+  display = diagram(
+    $('board'),
+    doc,
+    (id) => {
+      selected = id;
+      settings();
+      seek(fraction);
+    },
+    grid,
+  );
+  if (editing) {
+    hint();
+    unbind = gestures($('board'), grid, {
+      hint,
+      move: (id, x, y) => edit(id, (d) => move(d, id, x, y)),
+      connect: (id, key, from, pin) => edit(id, (d) => attach(d, id, key, d.components[from][pin])),
+    });
+  }
+  updateButtons();
   devices = instruments($('devices'), doc);
   if (refresh) settings();
   else display.select(selected);
@@ -184,28 +383,53 @@ const units = {
   'tx-bit': 'bit',
 };
 const factor = (p) => (p.kind === 'capacitor' ? 1e9 : p.kind === 'inductor' ? 1e3 : 1);
-function field(name, obj, key, scale = 1, type = 'number') {
+function field(name, obj, key, scale = 1, type = 'number', fallback) {
   const label = document.createElement('label'),
-    input = document.createElement('input');
+    input = document.createElement(type === 'multiline' ? 'textarea' : 'input');
+  const current = obj[key] ?? fallback;
   label.textContent = name;
-  input.type = type;
-  if (type === 'checkbox') input.checked = !!obj[key];
+  if (type !== 'multiline') input.type = type;
+  if (type === 'checkbox') input.checked = !!current;
   else if (type === 'number') {
     input.step = 'any';
-    input.value = Number((obj[key] * scale).toPrecision(10));
-  } else input.value = obj[key] ?? '';
+    input.value = Number((current * scale).toPrecision(10));
+  } else input.value = current ?? '';
   input.onchange = () => {
     if (type === 'number' && !Number.isFinite(input.valueAsNumber)) return;
+    history.remember(doc);
     obj[key] =
       type === 'number'
         ? input.valueAsNumber / scale
         : type === 'checkbox'
-          ? Number(input.checked)
+          ? obj.kind === 'switch'
+            ? Number(input.checked)
+            : input.checked
           : input.value;
-    if (key === 'send' && !obj.send) delete obj.sendAfterMs;
-    change(false);
+    if (key === 'send' && !obj.send) {
+      delete obj.sendAfterMs;
+      delete obj.send;
+    }
+    if (connected && obj.kind === 'switch' && key === 'value') {
+      job.postMessage({ switch: selected, value: input.checked });
+      draw(false);
+      seek(fraction);
+    } else change(false);
   };
   label.append(input);
+  $('settings').append(label);
+}
+function optionsFor(name, p, key, values) {
+  const label = document.createElement('label'),
+    select = document.createElement('select');
+  label.textContent = name;
+  for (const v of values) select.add(new Option(v, v));
+  select.value = p[key] ?? values[0];
+  select.onchange = () => {
+    history.remember(doc);
+    p[key] = select.value;
+    change(false);
+  };
+  label.append(select);
   $('settings').append(label);
 }
 function settings() {
@@ -215,7 +439,7 @@ function settings() {
   select.id = 'part';
   select.setAttribute('aria-label', 'Component');
   for (const [id, p] of Object.entries(doc.components)) select.add(new Option(id + ' · ' + p.kind, id));
-  if (!doc.components[selected]) selected = select.value;
+  if (!Object.hasOwn(doc.components, selected)) selected = select.value;
   select.value = selected;
   select.onchange = () => {
     selected = select.value;
@@ -224,8 +448,33 @@ function settings() {
   };
   controls.append(select);
   display.select(selected);
-  const p = doc.components[selected];
+  const p = Object.hasOwn(doc.components, selected) ? doc.components[selected] : null;
   if (p) {
+    if (editing) {
+      const netlist = document.createElement('datalist');
+      netlist.id = 'nets';
+      for (const name of nets(doc)) netlist.append(new Option(name, name));
+      controls.append(netlist);
+      for (const key of terminals(p)) {
+        const label = document.createElement('label'),
+          input = document.createElement('input');
+        label.textContent = 'Net · ' + key;
+        input.value = p[key];
+        input.maxLength = 31;
+        input.setAttribute('list', 'nets');
+        input.onchange = () => edit(selected, (d) => attach(d, selected, key, input.value));
+        label.append(input);
+        controls.append(label);
+      }
+      if (p.pin) field('GPIO pin', p, 'pin', 1, 'text');
+      if ('channel' in p) field('ADC channel', p, 'channel');
+      if (['sk6812-rgbw', 'ws2812b'].includes(p.kind)) field('Pixel count', p, 'count', 1, 'number', 1);
+      if (p.kind === 'sk6812-rgbw') {
+        optionsFor('Color order', p, 'order', ['rgbw', 'grbw']);
+        optionsFor('Timing', p, 'timing', ['strict', 'neopixel']);
+      }
+      if (p.kind === 'rgb' || p.kind === 'rgbw') field('Common anode', p, 'anode', 1, 'checkbox', false);
+    }
     if (p.kind === 'switch') field('Closed', p, 'value', 1, 'checkbox');
     else if ('value' in p) field(selected + ' · ' + (units[p.kind] || 'value'), p, 'value', factor(p));
     else {
@@ -235,23 +484,57 @@ function settings() {
     }
   }
   for (const [id, d] of Object.entries(doc.devices ?? {})) {
-    if ('temperature' in d) field(id + ' · °C', d, 'temperature');
-    if ('text' in d) field(id + ' · SD text', d, 'text', 1, 'text');
+    if (editing) {
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove ' + id + ' · ' + d.kind;
+      remove.onclick = () =>
+        edit(selected, (updated) => {
+          delete updated.devices[id];
+          if (!Object.keys(updated.devices).length) delete updated.devices;
+        });
+      controls.append(remove);
+      field(id + ' · port', d, 'port');
+      if ('address' in d) field(id + ' · address', d, 'address');
+      if (d.kind === 'sd-spi') field(id + ' · chip select pin', d, 'cs', 1, 'text');
+      if (d.kind === 'spi-loopback') field(id + ' · XOR byte', d, 'xor', 1, 'number', 0);
+    }
+    if (d.kind === 'tmp102') field(id + ' · °C', d, 'temperature', 1, 'number', 25);
+    if (d.kind === 'sd-spi') {
+      field(id + ' · inserted', d, 'inserted', 1, 'checkbox', true);
+      field(id + ' · read only', d, 'readOnly', 1, 'checkbox', false);
+      field(id + ' · SD text', d, 'text', 1, 'multiline', accessories['sd-spi'].text);
+    }
+  }
+  if (editing) {
+    field('Supply · V', doc, 'vcc');
+    field('Sample interval · µs', doc, 'tickUs', 1, 'number', 10);
+    field('Trace edges', doc, 'traceEdges', 1, 'checkbox', true);
+    field('UART baud', doc.lesson, 'baud', 1, 'number', 9600);
   }
   field('Duration · ms', doc.lesson, 'ms');
-  if ('send' in doc.lesson) field('Serial input', doc.lesson, 'send', 1, 'text');
+  if (editing || 'send' in doc.lesson) field('Serial input', doc.lesson, 'send', 1, 'multiline');
   const apply = document.createElement('button');
   apply.textContent = 'Run with changes';
   apply.onclick = run;
   controls.append(apply);
 }
-function reset() {
-  doc = structuredClone(original);
+function openDocument(value) {
+  history.clear();
+  doc = value;
+  $('title').textContent = doc.title || item.title;
+  $('question').textContent = doc.lesson.question;
+  $('observe').textContent = doc.lesson.observe.replaceAll('F2', 'the serial panel');
   selected =
     Object.keys(doc.components).find((id) => doc.components[id].kind === 'capacitor') ||
     Object.keys(doc.components).find((id) => 'value' in doc.components[id]);
   draw();
   run();
+}
+function reset() {
+  window.history.replaceState(null, '', location.pathname + location.search);
+  $('fileStatus').textContent = '';
+  $('link').hidden = true;
+  openDocument(structuredClone(original));
 }
 async function load(url, expected) {
   const res = await fetch(url);
@@ -265,6 +548,8 @@ async function load(url, expected) {
 async function start() {
   $('workspace').replaceChildren();
   render(experiment(item));
+  startEditor();
+  bindSerial();
   document.title = item.title + ' · Protosim';
   $('run').onclick = () => {
     if (job) {
@@ -272,7 +557,7 @@ async function start() {
       status('Stopped.');
     } else run();
   };
-  $('pause').onclick = () => (playing ? pause() : play());
+  $('pause').onclick = () => (live ? freeze(!frozen) : playing ? pause() : play());
   $('rewind').onclick = () => {
     seek(0);
     play();
@@ -281,7 +566,8 @@ async function start() {
     if (original) reset();
   };
   $('clock').oninput = (e) => {
-    pause();
+    if (live) freeze(true);
+    else pause();
     seek(+e.target.value / 10000);
   };
   $('zoom').onclick = () => $('zoom').setAttribute('aria-pressed', $('board').classList.toggle('zoom'));
@@ -289,8 +575,19 @@ async function start() {
     digital = !digital;
     $('logic').setAttribute('aria-pressed', digital);
     probes();
+    seek(fraction);
   };
-  $('A').onchange = $('B').onchange = probes;
+  $('A').onchange = $('B').onchange = () => {
+    probes();
+    seek(fraction);
+  };
+  $('scope').onclick = (e) => {
+    if (!data.samples.length) return;
+    const rect = $('scope').getBoundingClientRect();
+    if (live) freeze(true);
+    else pause();
+    seek(Math.max(0, Math.min(1, (e.clientX - rect.x - 37) / (rect.width - 58))));
+  };
   new ResizeObserver(probes).observe($('scope'));
   const base = directory + item.id;
   $('source').href =
@@ -302,12 +599,12 @@ async function start() {
   ]);
   original = JSON.parse(new TextDecoder().decode(json));
   firmware = elf;
-  $('observe').textContent = original.lesson.observe.replaceAll('F2', 'the serial panel');
   $('tip').textContent =
     item.id === 'feedback'
       ? 'Try 220 nF. Compare the number of rising edges on drive.'
       : 'Select a component on the diagram or in the list. Change a value and run again.';
-  reset();
+  const opened = await files({ item, original, directory, get: () => doc, open: openDocument });
+  if (!opened) openDocument(structuredClone(original));
 }
 if (item) start().catch(fail);
 else {

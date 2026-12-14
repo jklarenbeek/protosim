@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS33 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS37 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -75,11 +75,11 @@ of the optional solver in CS11.
 | CS31 | CS30a | Run the existing simulator in an isolated Web Worker with optional board and device modules. | Verified |
 | CS32 | CS31 | Package the pinned examples and compare their traces and serial bytes with Linux. | Verified |
 | CS33 | CS32 | Play every lesson from Pages, vary inputs, measure results and replay. | Verified |
-| CS34 | CS33 | Place, move, wire and edit components in the browser. | Ready |
-| CS35 | CS34 | Drive the serial terminal and inspect analog and digital signals by cycle. | Waiting |
-| CS36 | CS35 | Render display, storage and pixel events at the playhead. | Waiting |
-| CS37 | CS36 | Round-trip circuit files, save locally and share a link. | Waiting |
-| CS38 | CS37 | Offer optional local firmware compilation in the browser. | Waiting |
+| CS34 | CS33 | Place, move, wire and edit components in the browser. | Verified |
+| CS35 | CS34 | Drive the serial terminal and inspect analog and digital signals by cycle. | Verified |
+| CS36 | CS35 | Render display, storage and pixel events at the playhead. | Verified |
+| CS37 | CS36 | Round-trip circuit files, save locally and share a link. | Verified |
+| CS38 | CS37 | Offer optional local firmware compilation in the browser. | Ready |
 
 ## CS01 · JSON document
 
@@ -591,3 +591,25 @@ at phone width, all 106 lessons ran with no page overflow. Changing
 C1 from 100 nF to 220 nF halved the number of rising edges in 8 ms
 from six to three. Test mobile playback, desktop measurements, reset,
 and the documentation-only build separately. Next take CS34.
+
+## CS34–CS37 · Edit and share browser experiments
+
+The Pages reference build now uses separate multiplication and addition.
+With x86-64-v3 fusion enabled the first different beam current in the local
+reproduction was at cycle 708,400. Disabling fusion restored the trace
+digest. All 106 firmware pairs passed in Pages before the guided lab went
+live. Chrome on the public homepage measured six and three rising edges
+at 100 and 220 nF. The UCRT64 worker under Wine matched the native Linux
+feedback trace. Native Windows x64, Windows 11 ARM64, Linux and macOS
+jobs passed separately.
+
+The JarenJS editor uses a shared net name for each connection. In Chrome,
+add a lamp to feedback, wire it to PB1, undo, redo, move and run it.
+The C parser accepted all 28 components and six bus devices. The live AVR
+and RP2040 echo lessons received input and paused on command. Check
+the signed dots, strip, SD access and OLED with feedback, marquee and
+cartographer. A phone-sized Chrome session saved, restored, linked and
+downloaded a changed circuit, preserved a UTF-8 extension and rejected a
+duplicate key and mismatched target. Firefox also ran feedback and Pico 2
+weather and passed the editor undo test. Repeat the module tests with
+`npm run site:check`. Next take CS38.

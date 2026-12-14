@@ -46,8 +46,9 @@ export function timeline() {
 
 export function levels(header, row) {
   return {
-    voltage: (net) => row?.[1 + header.nets.indexOf(net)] ?? null,
-    current: (id) => row?.[1 + header.nets.length + header.amps.indexOf(id)] ?? null,
+    voltage: (net) => (header.nets.includes(net) ? (row?.[1 + header.nets.indexOf(net)] ?? null) : null),
+    current: (id) =>
+      header.amps.includes(id) ? (row?.[1 + header.nets.length + header.amps.indexOf(id)] ?? null) : null,
   };
 }
 

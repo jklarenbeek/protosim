@@ -14,9 +14,9 @@ h2{font-size:1.16rem;line-height:1.3;letter-spacing:-.02em}
 p{line-height:1.5;color:var(--soft);margin:10px 0 0}
 small,.kicker,.progress,#reading,#stats,#time,.legend{font: .8rem/1.5 var(--mono);color:var(--soft);overflow-wrap:anywhere}
 .kicker,.cards small{margin:0 0 7px;color:var(--orange);text-transform:uppercase;letter-spacing:.06em}
-button,input,select,.cards a{padding:10px 13px;border-radius:8px;min-height:42px;border:1px solid #40504d;background:#21302e;color:#eef6f4;max-width:100%;min-width:0;font-size:.92rem;line-height:1.3}
+button,input,select,textarea,.cards a{padding:10px 13px;border-radius:8px;min-height:42px;border:1px solid #40504d;background:#21302e;color:#eef6f4;max-width:100%;min-width:0;font-size:.92rem;line-height:1.3}
 button,.cards a{font-weight:600}
-input,select{background:#0d1516;font-size:16px}
+input,select,textarea{background:#0d1516;font-size:16px}
 button:hover,.cards a:hover,select:hover{border-color:var(--mint)}
 .primary,.cards a,button[aria-pressed=true]{background:var(--mint);color:#082218}
 .primary:hover,.cards a:hover{background:#bef8dc}
@@ -85,3 +85,31 @@ footer{padding:0 0 32px;color:#b1bfba;line-height:1.7}
 #board.zoom{min-width:var(--diagram-size);max-height:none}
 #zoom{min-height:32px;padding:4px 10px}
 #reading{font-size:.77rem}
+
+#tools{margin-top:16px;padding:12px;border:1px solid var(--edge);background:#152221;border-radius:10px}
+#hint{font-size:.875rem}
+#board.editing{touch-action:pan-x pan-y}
+#board.editing [data-part]{touch-action:none;cursor:grab}
+#board.editing [data-port]{cursor:crosshair;stroke:#e6fff6;stroke-width:1.75}
+#board.editing [data-wiring],#board.editing [data-port]:hover{stroke:var(--orange);stroke-width:4}
+#board.editing [data-port]:focus{outline:2px solid var(--orange)}
+button:disabled{opacity:.55}
+@media(max-width:500px){
+  #tools .line,.actions{gap:7px}
+  .actions button,#tools button{padding-inline:9px;font-size:.84rem}
+}
+
+#sendForm{margin:12px 0;gap:6px}
+#serial{flex:1;min-width:100px}
+#ending{width:80px;padding-inline:5px}
+#hex{min-height:32px;padding:4px 10px}
+#uart{white-space:pre;tab-size:8;overflow:auto}
+#uart.hex{white-space:pre-wrap;overflow-wrap:anywhere}
+
+#files.notes{padding:10px 15px}
+#files summary{color:var(--mint)}
+#fileActions{padding:10px 0;border:none;min-width:0}
+#link{width:100%}
+textarea{width:100%;min-height:70px;resize:vertical;font: .9rem/1.5 var(--mono)}
+#title,#question,#observe{overflow-wrap:anywhere}
+#scope{cursor:crosshair}
