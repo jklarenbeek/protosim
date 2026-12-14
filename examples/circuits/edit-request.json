@@ -1,0 +1,16 @@
+{
+  "$edit": "0.1",
+  "circuit": {
+    "$circuit": "0.1",
+    "title": "Signal lamp",
+    "vcc": 5,
+    "components": {
+      "PB1": { "kind": "output", "pin": "B1", "a": "drive", "x": 1, "y": 2 }
+    }
+  },
+  "commands": [
+    { "op": "add", "kind": "lamp", "id": "L1", "x": 4, "y": 2 },
+    { "op": "wire", "id": "L1", "port": "a", "from": "PB1", "terminal": "a" },
+    { "op": "set", "id": "L1", "key": "value", "value": 680 }
+  ]
+}

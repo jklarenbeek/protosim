@@ -52,6 +52,26 @@ try {
   await id('workbench').click();
   await wait(page);
   assert.equal(await get('samples'), 806);
+  // Reduced motion holds a still image, with no background repaints.
+  assert.ok((await get('memory')) <= 64 * 1024 * 1024);
+  assert.equal(
+    await page.evaluate(async () => {
+      const target = document.getElementById('desktop').getContext('2d');
+      const original = target.putImageData;
+      let frames = 0;
+      target.putImageData = function (...args) {
+        frames++;
+        return original.apply(this, args);
+      };
+      try {
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+        return frames;
+      } finally {
+        target.putImageData = original;
+      }
+    }),
+    0,
+  );
   console.log(
     'Workbench first run',
     Math.round(performance.now() - start),

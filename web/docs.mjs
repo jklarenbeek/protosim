@@ -28,6 +28,7 @@ const descriptions = {
   'Protosim:documents/circuit-components.md': ['circuit-components.html', 'Circuit components and datasheets', 'Reference', 'Load a palette from an SD card, animate 144 RGBW LEDs, wire transistors and drive an I²C OLED on AVR or RP2.'],
   'Protosim:documents/circuit-labs.md': ['circuit-labs.html', 'Touch, robotics and machine learning', 'Examples', 'Explore 21 simulations. Correct a slipped wheel step, measure a touch sensor and train a neural network on the Uno.'],
   'Protosim:documents/circuit-lessons.md': ['circuit-lessons.html', 'Circuit lessons', 'Examples', 'Explore 106 circuit experiments with the circuit editor, serial terminal and headless lesson runner.'],
+  'Protosim:documents/circuit-api.md': ['circuit-api.html', 'Circuit editing API', 'Reference', 'Apply a batch of edits, inspect component defaults and connect the editor to JarenJS Flow or MCP.'],
   'Protosim:documents/circuit-campaign.md': ['circuit-campaign.html', 'Circuit campaign', 'Engineering', 'Check the circuit simulator milestones, measurements and remaining work.'],
   'Protosim:ONBOARD.md': ['onboarding.html', 'Your first simulation', 'Guides', 'From a fresh machine to the toolchain, a firmware project and its first run.'],
   'Protosim:WINDOWS.md': ['windows.html', 'Protosim on Windows', 'Guides', 'Build for x64 or Arm64 with MSYS2, connect over TCP and repeat the Windows 11 and Server tests.'],

@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS47 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS49 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -89,8 +89,8 @@ of the optional solver in CS11.
 | CS45 | CS44 | Run real firmware and stream trace and peripheral events into the browser Workbench. | Verified |
 | CS46 | CS45 | Exercise scoped keyboard, pointer, touch, wheel, paste and text input. | Verified |
 | CS47 | CS46 | Switch Learn and Workbench without losing edits or history. Keep downloads lazy. | Verified |
-| CS48 | CS47 | Compare edit sequences, output and browser resource use across hosts. | Ready |
-| CS49 | CS48 | Publish a bounded API, schema, Flow adapter and tool examples for agents. | Waiting |
+| CS48 | CS47 | Compare edit sequences, output and browser resource use across hosts. | Verified |
+| CS49 | CS48 | Publish a bounded API, schema, Flow adapter and tool examples for agents. | Verified |
 
 ## CS01 · JSON document
 
@@ -682,3 +682,42 @@ three rises. Undo restored 812 samples. Learn fetched no desktop graphics.
 All 106 lessons ran in Chrome Workbench. The Linux native GUI suite
 passed its paused switch test and 19 trace comparisons after the split.
 See [build and test instructions](../web/README.md). Next take CS48.
+
+## CS48 · Native and browser parity
+
+`make -f web/engine/Makefile check-web-edits` compares the C writer’s
+bytes, acceptance, effect and availability of undo and redo after each
+command. Linux and WebAssembly matched on 1,034 results across the
+106 lessons, including invalid requests, history eviction, wiring and
+UTF-8 card text. `node web/engine/verify.mjs` matched all 106 native
+trace and UART hashes. Pages runs both checks before publication.
+
+| Measurement | Result |
+| --- | ---: |
+| Headless editor Wasm, gzip level 9 | 59,595 bytes |
+| Optional Workbench Wasm including fonts, gzip level 9 | 1,789,390 bytes |
+| Workbench renderer heap in the oscillator | 32 MiB |
+| Largest renderer heap observed in 106 local Chrome runs | 49,872,896 bytes |
+
+These heap figures measure the renderer’s WebAssembly linear memory.
+The simulation worker, JS heap, canvas and browser use additional memory.
+The size checks allow 100,000 and 2,100,000 compressed bytes respectively.
+The Chrome, Firefox and WebKit tests observed zero canvas repaints across
+six idle animation frames in a paused recording. The same test exercises
+a drag without discarding the recording and live AVR and RP2 serial echo.
+Next take CS49.
+
+## CS49 · Editor API and host integrations
+
+The [API guide](circuit-api.md) accompanies a stable browser entry point,
+a local Node module, edit schema 0.1 and a JarenJS Flow task. Each batch
+loads a fresh document. A rejected operation reports its index and no
+partial result escapes. Tests cover the pinned JarenJS validator and DAG,
+cancellation, unsupported versions and operations, UTF-8 byte limits,
+128-command limit and history isolation. The existing Forms, Contract
+and native worker example still passes. The optional MCP tool passed
+stdio tests in the TypeScript build and standalone bundle. With the
+option disabled, both servers list the original three tools.
+
+CS39–CS49 are complete. CS11 remains an independent solver decision.
+Physical verification stays in the board campaign.

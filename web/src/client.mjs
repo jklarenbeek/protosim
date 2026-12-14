@@ -2,7 +2,7 @@ import { createDomRenderer } from '@jarenjs/view';
 import { initialState, selectTarget, commandFor, setups, examples, circuitReplays, availableRecipes } from './model.mjs';
 import { siteView } from './view.mjs';
 
-let state = { ...initialState, play: !!document.querySelector('.play-link'), paused: matchMedia('(prefers-reduced-motion: reduce)').matches };
+let state = { ...initialState, play: !!document.querySelector('.play-link'), workbench: !!document.querySelector('.workbench-link'), paused: matchMedia('(prefers-reduced-motion: reduce)').matches };
 let copyTimer;
 const render = createDomRenderer(document.getElementById('app'), { hydrate: true, onEvent: dispatch });
 

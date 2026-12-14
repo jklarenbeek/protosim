@@ -27,11 +27,14 @@ export async function createEditor(factory) {
   const catalog = JSON.parse(text(core._description()));
   const capacity = core._capacity();
   let active = false;
-  function document() {
+  function serialize() {
     if (!active) throw Error('Load a circuit first.');
     const raw = core._document_json();
     if (!raw) throw Error('Could not serialize circuit.');
-    return JSON.parse(text(raw));
+    return text(raw);
+  }
+  function document() {
+    return JSON.parse(serialize());
   }
   function copy(samples, index, ptr) {
     if (samples.length > capacity) throw Error('Sample limit exceeded.');
@@ -43,6 +46,7 @@ export async function createEditor(factory) {
   return {
     catalog,
     capacity,
+    serialize,
     document,
     load(doc) {
       apply(doc, core._load_document, 1048576);
@@ -88,4 +92,47 @@ export async function createEditor(factory) {
       };
     },
   };
+}
+
+// A task owns one private scratch editor. Every call loads a fresh document
+// and history. No intermediate state escapes when a command fails.
+export async function createEditTask(factory) {
+  const editor = await createEditor(factory);
+  const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  return {
+    version: '0.1',
+    run({ input }, signal) {
+      signal?.throwIfAborted();
+      if (
+        !object(input) ||
+        input.$edit !== '0.1' ||
+        !object(input.circuit) ||
+        Object.keys(input).some((k) => !['$edit', 'circuit', 'commands'].includes(k))
+      )
+        throw Error('Expected a circuit edit request version 0.1.');
+      const commands = input.commands;
+      if (!Array.isArray(commands) || !commands.length || commands.length > 128)
+        throw Error('Supply 1 to 128 edit commands.');
+      let circuit = editor.load(input.circuit);
+      const changes = [];
+      for (let index = 0; index < commands.length; index++) {
+        signal?.throwIfAborted();
+        try {
+          if (!object(commands[index])) throw Error('Expected an edit command object.');
+          const result = editor.execute(commands[index]);
+          circuit = result.document;
+          changes.push({ id: result.id, effect: result.effect });
+        } catch (error) {
+          throw Error('commands[' + index + '] — ' + error.message, { cause: error });
+        }
+      }
+      return { circuit, changes };
+    },
+  };
+}
+
+export async function applyEdits(input, { factory, signal } = {}) {
+  signal?.throwIfAborted();
+  const task = await createEditTask(factory);
+  return task.run({ input }, signal);
 }

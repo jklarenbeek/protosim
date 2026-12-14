@@ -1,0 +1,431 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jklarenbeek.github.io/protosim/schemas/protosim-edit/0.1",
+  "title": "Protosim circuit edit 0.1",
+  "description": "Apply an ordered batch to a private copy. The native circuit parser validates the input and every intermediate document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$edit",
+    "circuit",
+    "commands"
+  ],
+  "properties": {
+    "$edit": {
+      "const": "0.1"
+    },
+    "circuit": {
+      "type": "object",
+      "description": "Protosim circuit 0.1, up to 1 MiB. Use the circuit schema and the engine for model-specific validation.",
+      "required": [
+        "$circuit",
+        "vcc",
+        "components"
+      ],
+      "properties": {
+        "$circuit": {
+          "const": "0.1"
+        },
+        "vcc": {
+          "type": "number"
+        },
+        "components": {
+          "type": "object"
+        }
+      }
+    },
+    "commands": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/command"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,31}$"
+    },
+    "coordinate": {
+      "type": "integer",
+      "minimum": -10000,
+      "maximum": 10000
+    },
+    "command": {
+      "description": "One operation, up to 8192 UTF-8 bytes.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "kind",
+            "x",
+            "y"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "add"
+            },
+            "kind": {
+              "enum": [
+                "output",
+                "input",
+                "drain",
+                "adc",
+                "led",
+                "switch",
+                "pullup",
+                "pulldown",
+                "source",
+                "tx-bit",
+                "clock",
+                "ws2812b",
+                "sk6812-rgbw",
+                "resistor",
+                "capacitor",
+                "inductor",
+                "lamp",
+                "ntc",
+                "diode",
+                "schottky",
+                "zener",
+                "npn",
+                "pnp",
+                "nmos",
+                "pmos",
+                "schmitt",
+                "rgb",
+                "rgbw"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "x": {
+              "$ref": "#/$defs/coordinate"
+            },
+            "y": {
+              "$ref": "#/$defs/coordinate"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "kind"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "addDevice"
+            },
+            "kind": {
+              "enum": [
+                "uart-echo",
+                "spi-loopback",
+                "i2c-memory",
+                "ssd1306",
+                "tmp102",
+                "sd-spi"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "id",
+            "x",
+            "y"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "move"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "x": {
+              "$ref": "#/$defs/coordinate"
+            },
+            "y": {
+              "$ref": "#/$defs/coordinate"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "id",
+            "port",
+            "from",
+            "terminal"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "wire"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "port": {
+              "enum": [
+                "a",
+                "b",
+                "control",
+                "red",
+                "green",
+                "blue",
+                "white"
+              ]
+            },
+            "from": {
+              "$ref": "#/$defs/id"
+            },
+            "terminal": {
+              "enum": [
+                "a",
+                "b",
+                "control",
+                "red",
+                "green",
+                "blue",
+                "white"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "id",
+            "key",
+            "value"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "set"
+            },
+            "scope": {
+              "const": "component"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "key": {
+              "enum": [
+                "a",
+                "b",
+                "control",
+                "red",
+                "green",
+                "blue",
+                "white",
+                "value",
+                "pin",
+                "channel",
+                "count",
+                "timing",
+                "order",
+                "anode"
+              ]
+            },
+            "value": {
+              "type": [
+                "number",
+                "boolean",
+                "string"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "key",
+            "value"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "set"
+            },
+            "scope": {
+              "const": "device"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "key": {
+              "enum": [
+                "port",
+                "xor",
+                "address",
+                "temperature",
+                "cs",
+                "inserted",
+                "readOnly",
+                "text"
+              ]
+            },
+            "value": {
+              "type": [
+                "number",
+                "boolean",
+                "string"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "scope",
+            "key",
+            "value"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "set"
+            },
+            "scope": {
+              "const": "board"
+            },
+            "key": {
+              "enum": [
+                "vcc",
+                "tickUs",
+                "traceEdges"
+              ]
+            },
+            "value": {
+              "type": [
+                "number",
+                "boolean",
+                "string"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "scope",
+            "key",
+            "value"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "set"
+            },
+            "scope": {
+              "const": "lesson"
+            },
+            "key": {
+              "enum": [
+                "ms",
+                "baud",
+                "send",
+                "sendAfterMs"
+              ]
+            },
+            "value": {
+              "type": [
+                "number",
+                "boolean",
+                "string"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "id"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "const": "remove"
+            },
+            "scope": {
+              "enum": [
+                "component",
+                "device"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ],
+          "properties": {
+            "$edit": {
+              "const": "0.1"
+            },
+            "op": {
+              "enum": [
+                "undo",
+                "redo"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

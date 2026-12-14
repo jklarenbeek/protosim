@@ -262,3 +262,18 @@ Run `node web/test/workbench.mjs` with the same Playwright configuration
 as the Learn test. Add `--all` for every lesson. The default is Chrome.
 Set `PROTOSIM_BROWSER=firefox` or `webkit` and, if needed, set
 `PROTOSIM_BROWSER_PATH` to an installed Playwright executable.
+
+### Native parity and agent integrations
+
+CS48 compares command outcomes and serialized circuit bytes with the
+native C implementation. After packaging the lessons, run
+`make -f web/engine/Makefile check-web-edits`. This also checks the
+compressed module sizes. Run `node web/engine/verify.mjs` separately to
+compare UART and circuit traces against the native reference recordings.
+
+CS49 publishes [the editing API](../documents/circuit-api.md) in both lab
+profiles. `web-editor` creates `build/web/api.mjs` for local tools.
+`npm run site:check` exercises the stable entry point in a built lab and
+uses the pinned Flow and validation sources. With MCP dependencies installed,
+`npm --prefix mcp-server test` exercises the optional editing tool when
+the local module exists and checks default behavior separately.

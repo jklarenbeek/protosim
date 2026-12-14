@@ -44,6 +44,8 @@ export async function publishLab(root, output, assets) {
   const directory = './assets/engine-' + digest.digest('hex').slice(0, 16) + '/';
   await mkdir(resolve(output, directory), { recursive: true });
   await Promise.all([...files].map(([file, source]) => copyFile(source, resolve(output, directory, file))));
+  // The stable entry point always resolves its engine from the matching build.
+  await writeFile(resolve(output, 'circuit-api.mjs'), "export * from '" + directory + "api.mjs';\n");
   const script = JSON.stringify(catalog).replace(/</g, '\\u003c');
   const html = h(
     'html',
@@ -126,7 +128,8 @@ export async function publishLab(root, output, assets) {
       h(
         'footer',
         {},
-        'Protosim · simavr (GPLv3+) · Bramble · yyjson · Emscripten  /  ',
+        h('a', { href: './circuit-api.html' }, 'Circuit editing API'),
+        ' · Protosim · simavr (GPLv3+) · Bramble · yyjson · Emscripten  /  ',
         h(
           'a',
           { href: directory + 'sources.zip', download: 'protosim-web-source.zip' },

@@ -56,6 +56,7 @@ function circuit(target) {
 
 function circuitShowcase(state) {
   const clip = circuitReplays[state.replay];
+  const play = './play.html?lesson=' + (state.replay === 'replay' ? 'feedback' : state.replay);
   const src = `./assets/circuit-${state.replay}.mp4`;
   return el('figure', { id: 'protosim-circuit', class: 'hero-visual replay-panel', 'aria-label': 'protosim-circuit desktop editor' },
     el('div', { class: 'replay-heading' },
@@ -71,7 +72,9 @@ function circuitShowcase(state) {
         button(item.label, 'replay', id, { key: id, 'aria-pressed': state.replay === id }))),
     el('figcaption', { 'aria-live': 'polite' },
       el('span', { id: 'replay-summary' }, clip.caption),
-      state.play ? textLink('./play.html?lesson=' + (state.replay === 'replay' ? 'feedback' : state.replay), 'Play circuit →', { class: 'play-link' })
+      state.play ? el('span', { class: 'replay-actions' },
+          textLink(play, 'Play circuit →', { class: 'play-link' }),
+          state.workbench ? textLink(play + '&mode=workbench', 'Open Workbench →', { class: 'workbench-link' }) : null)
         : textLink(clip.lesson, 'Try this circuit →')));
 }
 

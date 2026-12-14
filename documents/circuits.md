@@ -4,6 +4,8 @@ Use **protosim-circuit** to connect virtual parts to AVR or RP2 firmware.
 The desktop editor and the [headless worker](#run-the-feedback-oscillator)
 share a circuit file and an MCU clock. No board is required.
 
+- [Open Workbench in your browser](https://jklarenbeek.github.io/protosim/play.html?lesson=marquee&mode=workbench) or [compare the two views](circuit-lessons.md#learn-and-workbench).
+- [Edit circuits with JavaScript, JarenJS Flow or MCP](circuit-api.md).
 - [Build the desktop editor](#desktop-circuit-editor) on Linux, macOS or [Windows](../WINDOWS.md#optional-circuit-editor).
 - [Browse all 106 lessons](circuit-lessons.md) or start with [21 touch and robotics labs](circuit-labs.md).
 - [Find a component or datasheet](circuit-components.md), [read the scope](#see-current-and-voltage) or [connect the serial terminal](#talk-to-firmware).

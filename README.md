@@ -760,11 +760,15 @@ In an MCP client, use `node` as the command and the absolute path to
 package, use `protosim-mcp` directly. It runs the packaged server with
 the simulator beside the launcher. Set `PROTOSIM` to override that choice.
 The MCP handshake reports the Protosim package version.
+To enable the optional [circuit editing API](documents/circuit-api.md),
+build the headless editor and set `PROTOSIM_CIRCUIT_API` to the absolute
+path of the resulting `build/web/api.mjs` on the server.
 
 | Tool | Behavior |
 |---|---|
 | `init_arduino_project` | Create missing files under `project_path`. Select `uno` or `megaatmega2560` with `board`. The independent `env_name` labels the PlatformIO environment. Both default to `uno`. Only `overwrite: true` replaces existing `platformio.ini` and `src/main.cpp`. |
 | `compile_firmware` | Run `pio run -e <env_name>` in the project directory. Install PlatformIO on PATH to use this tool. Success requires a zero exit and an ELF file at the expected location. |
+| `edit_circuit` (optional) | Validate and apply a batch of edits in memory. Return the new circuit and change list. |
 | `run_simulation` | Pass `elf_path`, `max_steps` and optional argument arrays. Inspect the [result](#reading-the-result). Use the CLI for interactive `-d`, `--gdb-port` and `--wait-tcp`. |
 
 The optional integer `timeout_ms` limits elapsed time to 1 through

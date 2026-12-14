@@ -73,6 +73,7 @@ jobs:
           python3 -m pip install --target "$RUNNER_TEMP/meson" meson==1.9.1
           export PYTHONPATH="$RUNNER_TEMP/meson" PATH="$RUNNER_TEMP/meson/bin:$PATH"
           npm run lab:workbench
+          make -f web/engine/Makefile check-web-edits
           python3 web/engine/sources.py --workbench
       - name: Build website and documentation
         env:

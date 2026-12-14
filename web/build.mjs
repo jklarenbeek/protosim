@@ -80,10 +80,12 @@ export async function buildSite() {
   const template = await readFile(resolve(root, 'web/index.html'), 'utf8');
   await writeFile(resolve(output, 'index.html'), template
     .replace('./assets/site.css', assets['site.css']).replace('./assets/site.js', assets['site.js'])
-    .replace('<!--APP-->', () => renderToString(siteView({ ...initialState, play }))));
+    .replace('<!--APP-->', () => renderToString(siteView({ ...initialState, play, workbench: play && process.env.PROTOSIM_WORKBENCH === '1' }))));
   await cp(resolve(root, 'web/public'), resolve(output, 'assets'), { recursive: true });
-  await mkdir(resolve(output, 'schemas/protosim-circuit'), { recursive: true });
-  await cp(resolve(root, 'schemas/protosim-circuit.schema.json'), resolve(output, 'schemas/protosim-circuit/0.1'));
+  for (const name of ['protosim-circuit', 'protosim-edit']) {
+    await mkdir(resolve(output, 'schemas', name), { recursive: true });
+    await cp(resolve(root, 'schemas', name + '.schema.json'), resolve(output, 'schemas', name, '0.1'));
+  }
   await cp(resolve(root, 'documents/Protosim_Protoduino_Functional_Technical_Report.pdf'), resolve(output, 'assets/technical-report.pdf'));
   const lessons = play ? await publishLab(root, output, assets) : [];
   const documents = await collectDocuments(root);

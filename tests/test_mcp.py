@@ -17,10 +17,13 @@ VERSION = json.loads((ROOT / "package.json").read_text())["version"]
 
 
 @contextmanager
-def client(command, cwd, override=None):
+def client(command, cwd, override=None, circuit_api=None):
     # No executable override. The installed launcher must find the matching CLI.
     env = os.environ.copy()
     env.pop("PROTOSIM", None)
+    env.pop("PROTOSIM_CIRCUIT_API", None)
+    if circuit_api:
+        env["PROTOSIM_CIRCUIT_API"] = str(circuit_api)
     if override is not None:
         env["PROTOSIM"] = str(override)
     env["PATH"] = str(cwd) + os.pathsep + env["PATH"]
@@ -151,6 +154,28 @@ def parity(rpc, cwd, cli, images):
             compare(rpc, cwd, cli, elf, 50, "startup_error", 1, "--profile")
 
 
+def check_circuit_edits(command, cwd):
+    api = ROOT / "build/web/api.mjs"
+    if not api.exists():
+        return
+    original = json.loads((ROOT / "examples/circuits/feedback.circuit.json").read_text())
+    change = dict(op="set", id="C1", key="value", value=2.2e-7)
+    batch = {"$edit": "0.1", "circuit": original, "commands": [change]}
+    with client(command, cwd, circuit_api=api) as rpc:
+        tool = rpc("tools/list")["tools"][-1]
+        assert tool["name"] == "edit_circuit"
+        assert tool["inputSchema"]["properties"]["commands"]["maxItems"] == 128
+        edited = json.loads(call(rpc, "edit_circuit", **batch))
+        assert edited["circuit"]["components"]["C1"]["value"] == 2.2e-7
+        batch["commands"].append(dict(op="remove", id="missing"))
+        assert "commands[1]" in call(rpc, "edit_circuit", True, **batch)
+        batch["commands"] = [dict(op="undo")]
+        assert "commands[0]" in call(rpc, "edit_circuit", True, **batch)
+        batch["commands"] = [dict(op="set", id="C1", key="path", value="/tmp")]
+        assert "Unsupported setting" in call(rpc, "edit_circuit", True, **batch)
+    print("PASS optional circuit editing for", command[-1])
+
+
 def check(command, cwd, cli, tools, images):
     cwd.mkdir()
     version = subprocess.check_output([cli, "--version"], text=True)
@@ -172,6 +197,7 @@ def check(command, cwd, cli, tools, images):
                      timeout_ms=10, flags=["--uart0-out", "timeout.bin"])
         assert json.loads(timed)["timed_out"], timed[-200:]
         parity(rpc, cwd, cli, images)
+    check_circuit_edits(command, cwd)
     print("PASS tools, projects, batch limits and exact CLI parity for", command[-1])
     return listed
 

@@ -20,7 +20,7 @@ def files(repo, paths):
 with ZipFile(ROOT / "build/web/sources.zip", "w", ZIP_DEFLATED) as archive:
     versions = []
     for name, paths in [
-        (".", ["Makefile", "package.json", "LICENSE", "scripts", "include", "src", "web/engine", "web/lab", "examples", "web/README.md", ".github/workflows/pages.yml"]),
+        (".", ["Makefile", "package.json", "LICENSE", "scripts", "include", "src", "web/engine", "web/lab", "tests/test_circuit_edits.c", "schemas", "documents/circuit-api.md", "examples", "web/README.md", ".github/workflows/pages.yml"]),
         ("libraries/simavr", ["simavr", "COPYING", "Makefile.common", "Makefile"]),
         ("libraries/bramble", ["src", "include", "LICENSE"]),
         ("libraries/protoduino", ["src", "tools", "examples", "library.properties", "LICENSE"]),

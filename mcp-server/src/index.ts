@@ -9,7 +9,8 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
+import editSchema from "../../schemas/protosim-edit.schema.json" with { type: "json" };
 import release from "../../package.json" with { type: "json" };
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -223,14 +224,29 @@ const runSimulationTool: Tool = {
   },
 };
 
+// Only the host chooses a trusted local editor build. Tool arguments are
+// JSON data. Edits never run firmware or touch the caller's files.
+const circuitModule = process.env.PROTOSIM_CIRCUIT_API;
+const circuitTool: Tool = {
+  name: "edit_circuit",
+  description: "Apply an atomic batch of up to 128 edits to a Protosim circuit. Returns the new circuit and change list.",
+  inputSchema: editSchema as Tool["inputSchema"],
+};
+type EditTask = { run(props: { input: unknown }, signal: AbortSignal): unknown };
+let editTask: EditTask | undefined;
+
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return {
-    tools: [initArduinoProjectTool, compileFirmwareTool, runSimulationTool],
+    tools: [initArduinoProjectTool, compileFirmwareTool, runSimulationTool, ...(editTask ? [circuitTool] : [])],
   };
 });
 
 server.setRequestHandler(CallToolRequestSchema, async (request, { signal }) => {
   try {
+    if (editTask && request.params.name === circuitTool.name) {
+      const result = await editTask.run({ input: request.params.arguments }, signal);
+      return { content: [{ type: "text", text: JSON.stringify(result) }] };
+    }
     if (request.params.name === "init_arduino_project") {
       const args = request.params.arguments ?? {};
       const { fullPath, envName } = project(args);
@@ -358,6 +374,13 @@ void loop() {
 
 // Run the server
 async function run() {
+  if (circuitModule) {
+    if (!path.isAbsolute(circuitModule)) throw new Error("PROTOSIM_CIRCUIT_API must be an absolute file path");
+    const api = await import(pathToFileURL(circuitModule).href);
+    const task = await api.createEditTask();
+    if (task.version !== editSchema.properties.$edit.const) throw new Error("Circuit API version mismatch");
+    editTask = task;
+  }
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("Protosim MCP Server is running on stdio");

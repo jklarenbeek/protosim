@@ -68,6 +68,7 @@ web-editor: build/circuit/yyjson.c build/circuit/yyjson.h | web-dirs
 	  --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0 \
 	  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPU8,HEAPF64 \
 	  -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=134217728 -sSTACK_SIZE=524288 -o $(OUT)/editor.mjs
+	cp web/engine/api.mjs $(OUT)/api.mjs
 
 # Reuse the desktop view, its SDL event handlers and its trace parser.
 WORKBENCH_DEPS ?= build/workbench
@@ -87,3 +88,11 @@ web-workbench: build/circuit/yyjson.c build/circuit/yyjson.h | web-dirs
 	  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPU8 \
 	  -sINITIAL_MEMORY=33554432 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=201326592 \
 	  -sSTACK_SIZE=1048576 -sABORTING_MALLOC=0 -o $(OUT)/workbench.mjs
+
+# Host compiler and standalone Emscripten editor, no SDL needed.
+.PHONY: check-web-edits
+check-web-edits: build/circuit/yyjson.c build/circuit/yyjson.h | web-dirs
+	$(CC) -std=gnu11 -Wall -O2 -Iinclude -Isrc/circuit -Ibuild/circuit $(JSON_CFLAGS) \
+	  tests/test_circuit_edits.c src/circuit/edit_core.c src/circuit/document.c build/circuit/yyjson.c \
+	  -lm -o $(OUT)/test-edits
+	node web/engine/compare.mjs

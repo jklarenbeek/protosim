@@ -132,7 +132,9 @@ textarea{width:100%;min-height:70px;resize:vertical;font: .9rem/1.5 var(--mono)}
 #desktop.large{width:1250px;max-width:none}
 #wbHelp{display:block;margin:10px 0}
 @media(max-width:600px){
-  .modes{flex-basis:100%}
+  .actions{width:100%}
+  .modes{flex:1 1 100%}
+  .using-desktop .modes{flex:1 1 auto}
   .modes button{flex:1}
   .wb-tools button{padding:7px 10px;font-size:.86rem}
 }
