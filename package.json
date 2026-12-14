@@ -3,6 +3,7 @@
   "version": "1.0.24",
   "description": "AVR, RP2040 and RP2350 simulator with PTY support (simavr and Bramble)",
   "scripts": {
+    "lab:engine": "make -f web/engine/Makefile BRAMBLE=0 && make -j4 -f web/engine/Makefile BRAMBLE=1",
     "site:build": "node web/build.mjs",
     "site:dev": "node web/serve.mjs",
     "site:check": "node --test web/test/*.test.mjs",

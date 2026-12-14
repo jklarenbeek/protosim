@@ -328,6 +328,13 @@ static void print_result(void) {
          uart_replay_failed ? "true" : "false", report_error ? "true" : "false", exit_code);
 }
 
+#ifdef PROTOSIM_WEB
+/* Each worker owns a fresh instance. Yield between complete backend steps,
+   preserving the MCU clock and all peripheral and UART state. */
+static uint64_t web_run_cycles;
+double protosim_ms(void) { return sim_now_ms(); }
+#endif
+
 int main(int argc, char *argv[]) {
   setbuf(stdout, NULL);
   setbuf(stderr, NULL);
@@ -423,10 +430,21 @@ int main(int argc, char *argv[]) {
   /* ══════════════════════════════════════════════════════════
      Main simulation loop
      ══════════════════════════════════════════════════════════ */
-  uint64_t steps = 0;
-  int failed = 0;
-  uint64_t asleep_cycles = 0;
   reason = "runtime_error";
+#ifdef PROTOSIM_WEB
+  web_run_cycles = run_cycles;
+  return 0;
+}
+
+int protosim_advance(void) {
+  const uint64_t run_cycles = web_run_cycles;
+  const int headless_uart = 1;
+  static uint64_t steps, asleep_cycles;
+  unsigned budget = 32768;
+#else
+  uint64_t steps = 0, asleep_cycles = 0;
+#endif
+  int failed = 0;
 
   while (1) {
     sim_cycles_t asleep = 0;
@@ -481,6 +499,9 @@ int main(int argc, char *argv[]) {
     }
 
     sim->inspect();
+#ifdef PROTOSIM_WEB
+    if (!--budget) return -1;
+#endif
   }
 
   completed_steps = steps;

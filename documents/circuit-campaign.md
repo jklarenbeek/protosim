@@ -72,9 +72,9 @@ of the optional solver in CS11.
 | --- | --- | --- | --- |
 | CS30 | CS29 | Showcase editor recordings on the home page. Link the guide from the main menu and library. Verify search, playback, mobile access and static links. | Verified |
 | CS30a | CS30 | Upgrade a warm mobile cache and keep the preview in the first screen. | Verified |
-| CS31 | CS30a | Run the existing simulator in an isolated Web Worker with optional board and device modules. | Ready |
-| CS32 | CS31 | Package the pinned examples and compare their traces and serial bytes with Linux. | Waiting |
-| CS33 | CS32 | Play every lesson from Pages, vary inputs, measure results and replay. | Waiting |
+| CS31 | CS30a | Run the existing simulator in an isolated Web Worker with optional board and device modules. | Verified |
+| CS32 | CS31 | Package the pinned examples and compare their traces and serial bytes with Linux. | Verified |
+| CS33 | CS32 | Play every lesson from Pages, vary inputs, measure results and replay. | Ready |
 | CS34 | CS33 | Place, move, wire and edit components in the browser. | Waiting |
 | CS35 | CS34 | Drive the serial terminal and inspect analog and digital signals by cycle. | Waiting |
 | CS36 | CS35 | Render display, storage and pixel events at the playhead. | Waiting |
@@ -568,3 +568,16 @@ On a cached upgrade in Chrome, the guide and the homepage kept Circuits.
 At 390 × 664 the video moved from y=614 to y=267. The preview was visible
 at 320, 390, 412, 680, 701, 768 and 1360 pixels. All 19 site tests passed.
 Next take CS31. Keep the existing desktop editor and JSON format usable.
+
+## CS31–CS32 · Run the desktop worker on the web
+
+Each instance owns one board and executes at most 32,768 complete backend
+steps per call. The browser only supplies transport, files and presentation.
+The console still uses the desktop sync protocol. A live echo test accepted
+UTF-8 input bytes through the UART queue. No host PTY or network is opened.
+
+The compact ELF loader keeps the AVR fuse segments. A flash-only conversion
+changed two bytes in the ATtiny85 port response. With the fuses retained,
+`web/engine/verify.mjs` matched both the complete JSONL and UART SHA-256
+digests for 84 AVR and 22 RP2 lessons against native Linux. Use the build
+recipe in [the website guide](../web/README.md). Next take CS33.

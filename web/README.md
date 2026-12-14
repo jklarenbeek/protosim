@@ -160,3 +160,35 @@ Pages source. A local successful build does not itself publish the site.
 Content sources: the root guides, `documents/report/part1.html` through
 `part4.html`, `documents/checks/`, the current CLI in `src/protosim.c`, and the
 pinned Protoduino README, all its Markdown documentation and example notes.
+
+## Browser circuit campaign
+
+CS31 and CS32 keep the desktop models, firmware and JSONL protocol.
+The default documentation build still works without simulator toolchains.
+
+For the full course, initialize all four pinned submodules. Use Linux with
+the native simulator build dependencies, AVR GCC and binutils, the Pico
+SDK 2.2.0 at `PICO_SDK_PATH`, Arm GNU 14.2, Arduino CLI 1.4.1 with the
+arduino:avr 1.8.6 core, Node 24, Python 3 and Emscripten 7.0.5. Put
+`upstream/emscripten` and `upstream/bin` from the SDK on PATH.
+
+```sh
+npm ci --ignore-scripts
+bash web/engine/firmware.sh
+make -C libraries/simavr/simavr -j4
+make -j4 CIRCUIT=1 BRAMBLE=1
+npm run lab:engine
+python3 web/engine/pack.py --verify
+node web/engine/verify.mjs
+python3 web/engine/sources.py
+PROTOSIM_PLAY=1 npm run site:build
+npm run site:check
+```
+
+To rebuild a module from the accompanying source ZIP, run
+`make -f web/engine/Makefile BRAMBLE=0` for AVR or use `BRAMBLE=1` for
+the RP2-capable module. ANALOG, BUS, PIXELS and SD default to 1. A reduced
+AVR course uses the AVR engine and `pack.py --avr-only`. The loader accepts
+the lesson ELF program segments including EEPROM and fuses. It omits DWARF,
+the debugger and native terminal endpoints. Do not mix prebuilt sketches
+from a different revision. The compiler inputs are pinned by the Pages job.
