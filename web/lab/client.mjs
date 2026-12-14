@@ -1,5 +1,5 @@
 import { sketch } from './sketch.mjs';
-import { files } from './files.mjs';
+import { files, download } from './files.mjs';
 import { keyboard } from './terminal.mjs';
 import { createDomRenderer } from '@jarenjs/view';
 import { experiment } from './view.mjs';
@@ -10,8 +10,12 @@ import { instruments } from './devices.mjs';
 
 const $ = (id) => document.getElementById(id);
 const catalog = JSON.parse($('catalog').textContent);
-const directory = document.body.dataset.engine;
 const params = new URLSearchParams(location.search);
+const hasWorkbench = document.body.dataset.workbench === 'on';
+let desktop,
+  usingDesktop = false,
+  openingWorkbench = hasWorkbench && params.get('mode') === 'workbench';
+const directory = document.body.dataset.engine;
 const item = catalog.find((entry) => entry.id === params.get('lesson'));
 let doc, firmware, bundled, resetSketch, original, job, timer, display, devices, selected;
 let editor,
@@ -293,6 +297,7 @@ function show() {
 
 function run(continuous = false) {
   if (!firmware) return;
+  if (usingDesktop) return desktop.open();
   pause();
   stop();
   data = timeline(editor);
@@ -510,8 +515,59 @@ function openDocument(value) {
   selected =
     Object.keys(doc.components).find((id) => doc.components[id].kind === 'capacitor') ||
     Object.keys(doc.components).find((id) => 'value' in doc.components[id]);
-  draw();
+  if (openingWorkbench) return;
+  if (!usingDesktop) draw();
   run();
+}
+async function mode(useDesktop) {
+  if (!hasWorkbench || useDesktop === usingDesktop) return;
+  stop();
+  pause();
+  $('workbench').disabled = $('learn').disabled = true;
+  try {
+    if (useDesktop) {
+      status('Loading Workbench…');
+      const host = await import(new URL(directory + 'workbench-host.mjs', document.baseURI).href);
+      desktop ??= await host.createWorkbench({
+        editor,
+        read: () => ({ firmware, doc }),
+        changed: (value) => {
+          doc = value;
+        },
+        report: status,
+        save: () =>
+          download(item.id + '.circuit.json', JSON.stringify(doc, null, 2) + '\n', 'application/json'),
+      });
+      stop();
+      pause();
+      unbind?.();
+      desktop.open();
+    } else {
+      desktop.close();
+    }
+    usingDesktop = useDesktop;
+    $('wb').hidden = !useDesktop;
+    $('wb').parentElement.classList.toggle('using-desktop', useDesktop);
+    $('workbench').setAttribute('aria-pressed', String(useDesktop));
+    $('learn').setAttribute('aria-pressed', String(!useDesktop));
+    const url = new URL(location.href);
+    if (useDesktop) url.searchParams.set('mode', 'workbench');
+    else url.searchParams.delete('mode');
+    history.replaceState(null, '', url);
+    if (!useDesktop) {
+      if (!Object.hasOwn(doc.components, selected)) selected = Object.keys(doc.components)[0];
+      draw();
+      run();
+    }
+  } catch (error) {
+    desktop?.close();
+    draw();
+    run();
+    $('fileStatus').textContent = 'Workbench unavailable. ' + error.message + ' Continue in Learn.';
+    $('files').open = true;
+  } finally {
+    $('workbench').disabled = $('learn').disabled = false;
+  }
 }
 function reset() {
   window.history.replaceState(null, '', location.pathname + location.search);
@@ -530,7 +586,9 @@ async function load(url, expected) {
 }
 async function start() {
   $('workspace').replaceChildren();
-  render(experiment(item, document.body.dataset.compiler === 'uno' && item.target === 'atmega328p'));
+  render(
+    experiment(item, document.body.dataset.compiler === 'uno' && item.target === 'atmega328p', hasWorkbench),
+  );
   editor = await (await import(new URL(directory + 'api.mjs', document.baseURI).href)).createEditor();
   data = timeline(editor);
   screen = editor.terminal();
@@ -599,6 +657,15 @@ async function start() {
       : 'Select a component on the diagram or in the list. Change a value and run again.';
   const opened = await files({ item, original, directory, get: () => doc, open: openDocument });
   if (!opened) openDocument(structuredClone(original));
+  if (hasWorkbench) {
+    $('workbench').disabled = false;
+    $('learn').onclick = () => mode(false);
+    $('workbench').onclick = () => mode(true);
+    if (openingWorkbench) {
+      openingWorkbench = false;
+      await mode(true);
+    }
+  }
 }
 if (item) start().catch(fail);
 else {

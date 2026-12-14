@@ -21,7 +21,7 @@ static bool submit(desktop *a, yyjson_mut_doc *d) {
   a->confirm = false;
   a->needs_frame = true;
   bool reset = result.effect == EDIT_CIRCUIT || (result.effect == EDIT_TOGGLE && !a->run.process);
-  bool rerun = reset && a->run.count;
+  bool rerun = reset && (a->run.count || a->run.process);
   if (reset) {
     session_stop(a);
     a->wire = -1;

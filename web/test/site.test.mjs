@@ -308,7 +308,10 @@ test('the lab serves every packaged example with its worker, source and firmware
   const entries = JSON.parse(html.match(/id="catalog">(.+?)<\/script>/s)[1]);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   assert.equal(entries.length, entries.some(e => e.target.startsWith('rp')) ? 106 : 84);
-  for (const name of ['avr.wasm','session.mjs','worker.mjs','sources.zip']) assert.ok((await stat(resolve(root,name))).size);
+  for (const name of ['avr.wasm','session.mjs','worker.mjs','sources.zip','editor.mjs','editor.wasm','api.mjs']) assert.ok((await stat(resolve(root,name))).size);
+  const workbench = html.includes('data-workbench="on"');
+  for (const name of ['workbench.mjs','workbench.wasm','workbench-host.mjs','workbench-sources.zip'])
+    assert.equal(existsSync(resolve(root,name)),workbench, name);
   const compiler = html.includes('data-compiler="uno"');
   assert.equal(existsSync(resolve(root, 'compiler.mjs')),compiler);
   for (const entry of entries) {

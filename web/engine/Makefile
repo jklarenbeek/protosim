@@ -68,3 +68,22 @@ web-editor: build/circuit/yyjson.c build/circuit/yyjson.h | web-dirs
 	  --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0 \
 	  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPU8,HEAPF64 \
 	  -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=134217728 -sSTACK_SIZE=524288 -o $(OUT)/editor.mjs
+
+# Reuse the desktop view, its SDL event handlers and its trace parser.
+WORKBENCH_DEPS ?= build/workbench
+GRAPHICS = $(WORKBENCH_DEPS)/install
+FONTS = $(WORKBENCH_DEPS)/dejavu-fonts-ttf-2.37/ttf
+.PHONY: web-workbench
+web-workbench: build/circuit/yyjson.c build/circuit/yyjson.h | web-dirs
+	$(PYTHON) scripts/circuit-deps.py clay.h
+	WORKBENCH_DEPS="$(WORKBENCH_DEPS)" bash web/engine/workbench.sh
+	emcc -Oz -std=gnu11 -Iinclude -Isrc/circuit -idirafter build/circuit $(JSON_CFLAGS) \
+	  -I$(GRAPHICS)/include/cairo -I$(GRAPHICS)/include/pixman-1 -sUSE_FREETYPE=1 -sUSE_ZLIB=1 -sUSE_SDL=3 \
+	  web/engine/workbench.c src/circuit/terminal.c src/circuit/document.c src/circuit/record.c \
+	  src/circuit/view.c src/circuit/editor.c src/circuit/edit_core.c build/circuit/yyjson.c \
+	  $(GRAPHICS)/lib/libcairo.a $(GRAPHICS)/lib/libpixman-1.a \
+	  $(foreach face,DejaVuSans DejaVuSans-Bold DejaVuSansMono,--embed-file $(FONTS)/$(face).ttf@/$(face).ttf) \
+	  --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web \
+	  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPU8 \
+	  -sINITIAL_MEMORY=33554432 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=201326592 \
+	  -sSTACK_SIZE=1048576 -sABORTING_MALLOC=0 -o $(OUT)/workbench.mjs

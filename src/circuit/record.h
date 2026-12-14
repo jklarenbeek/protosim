@@ -14,7 +14,11 @@ typedef struct {
   float amps[CS_PARTS];
 } point;
 typedef struct {
+#ifdef __EMSCRIPTEN__
+  bool process;
+#else
   SDL_Process *process;
+#endif
   char *out;
   size_t sent, length, used;
   char line[8192], diagnostic[CS_ERROR];

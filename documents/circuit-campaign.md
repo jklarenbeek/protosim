@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS43 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS47 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -85,11 +85,11 @@ of the optional solver in CS11.
 | CS41 | CS40 | Validate versioned editor commands in C and expose them to Learn. | Verified |
 | CS42 | CS41 | Share UTF-8 terminal, measurement and cycle cursor rules. | Verified |
 | CS43 | CS42 | Separate trace playback, file I/O and worker transport from window events. | Verified |
-| CS44 | CS43 | Build Clay, SDL3 and Cairo with a reproducible WebAssembly profile. | Ready |
-| CS45 | CS44 | Run real firmware and stream trace and peripheral events into the browser Workbench. | Waiting |
-| CS46 | CS45 | Exercise scoped keyboard, pointer, touch, wheel, paste and text input. | Waiting |
-| CS47 | CS46 | Switch Learn and Workbench without losing edits or history. Keep downloads lazy. | Waiting |
-| CS48 | CS47 | Compare edit sequences, output and browser resource use across hosts. | Waiting |
+| CS44 | CS43 | Build Clay, SDL3 and Cairo with a reproducible WebAssembly profile. | Verified |
+| CS45 | CS44 | Run real firmware and stream trace and peripheral events into the browser Workbench. | Verified |
+| CS46 | CS45 | Exercise scoped keyboard, pointer, touch, wheel, paste and text input. | Verified |
+| CS47 | CS46 | Switch Learn and Workbench without losing edits or history. Keep downloads lazy. | Verified |
+| CS48 | CS47 | Compare edit sequences, output and browser resource use across hosts. | Ready |
 | CS49 | CS48 | Publish a bounded API, schema, Flow adapter and tool examples for agents. | Waiting |
 
 ## CS01 · JSON document
@@ -663,3 +663,22 @@ tests exercised the component and device catalog, rejected connections,
 bounded undo, UTF-8 and probe measurements. Chrome at 390 CSS pixels
 passed the packaged lesson, edit, share, live terminal and RP2 checks.
 Next take CS44 with the optional graphics profile disabled by default.
+
+## CS44–CS47 · Browser Workbench
+
+CS44 builds the native Clay view with SDL3, Pixman, Cairo and FreeType.
+The graphics libraries rebuilt from clean, checksum-verified archives.
+CS45 uses an isolated simulation worker and the C trace reader. Long
+recordings yield between complete records. Live batches wait for a frame
+acknowledgement. Native bounded workers can also accept a switch change
+at their next acknowledgement. A browser file recording restarts for
+that edit. Live browser runs accept the switch in place.
+
+CS46 and CS47 passed in Chrome, Firefox and WebKit on Linux. Tests cover
+dragging, wheel zoom, typing, paste, serial echo on AVR and RP2, switching
+views and undo in both directions. Chrome also passed touch editing at
+390 CSS pixels. Changing C1 to 220 nF reduced the oscillator from six to
+three rises. Undo restored 812 samples. Learn fetched no desktop graphics.
+All 106 lessons ran in Chrome Workbench. The Linux native GUI suite
+passed its paused switch test and 19 trace comparisons after the split.
+See [build and test instructions](../web/README.md). Next take CS48.

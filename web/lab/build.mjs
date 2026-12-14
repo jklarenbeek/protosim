@@ -21,6 +21,12 @@ export async function publishLab(root, output, assets) {
   }
   for (const name of ['editor.mjs', 'editor.wasm']) await add(name, resolve(built, name));
   await add('api.mjs', resolve(root, 'web/engine/api.mjs'));
+  const workbench = process.env.PROTOSIM_WORKBENCH === '1';
+  if (workbench) {
+    for (const name of ['workbench.mjs', 'workbench.wasm', 'workbench-sources.zip'])
+      await add(name, resolve(built, name));
+    await add('workbench-host.mjs', resolve(root, 'web/engine/workbench-host.mjs'));
+  }
   const compiler = process.env.PROTOSIM_COMPILE === '1';
   if (compiler) await add('compiler.mjs', resolve(root, 'web/engine/compiler.mjs'));
   for (const file of ['session.mjs', 'worker.mjs']) await add(file, resolve(root, 'web/engine', file));
@@ -54,7 +60,11 @@ export async function publishLab(root, output, assets) {
     ),
     h(
       'body',
-      { 'data-engine': directory, 'data-compiler': compiler ? 'uno' : 'off' },
+      {
+        'data-engine': directory,
+        'data-workbench': workbench ? 'on' : 'off',
+        'data-compiler': compiler ? 'uno' : 'off',
+      },
       h(
         'header',
         { class: 'lab-top' },
@@ -122,6 +132,18 @@ export async function publishLab(root, output, assets) {
           { href: directory + 'sources.zip', download: 'protosim-web-source.zip' },
           'Engine source, build scripts and licenses',
         ),
+        workbench
+          ? h(
+              'span',
+              {},
+              ' · ',
+              h(
+                'a',
+                { href: directory + 'workbench-sources.zip', download: 'protosim-workbench-source.zip' },
+                'Workbench dependencies and licenses',
+              ),
+            )
+          : null,
       ),
       h('script', { type: 'application/json', id: 'catalog' }, 'CATALOG_DATA'),
       h('script', { type: 'module', src: assets['lab.js'] }),

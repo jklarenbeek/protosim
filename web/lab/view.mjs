@@ -3,7 +3,7 @@ import { h } from '@jarenjs/view';
 const button = (id, label, props = {}) => h('button', { id, type: 'button', ...props }, label);
 const choose = (id) => h('select', { id, 'aria-label': 'Probe ' + id });
 const block = (title, ...content) => h('section', { class: 'panel' }, h('h2', {}, title), ...content);
-export function experiment(item, compiler = false) {
+export function experiment(item, compiler = false, workbench = false) {
   return h(
     'div',
     { class: 'experiment' },
@@ -19,6 +19,14 @@ export function experiment(item, compiler = false) {
       h(
         'div',
         { class: 'actions' },
+        workbench
+          ? h(
+              'div',
+              { class: 'modes', role: 'group', 'aria-label': 'Circuit editor' },
+              button('learn', 'Learn', { 'aria-pressed': true }),
+              button('workbench', 'Workbench', { 'aria-pressed': false, disabled: true }),
+            )
+          : null,
         button('edit', 'Edit circuit', { 'aria-pressed': false }),
         button('connect', 'Connect', { 'aria-pressed': false }),
         button('reset', 'Reset'),
@@ -119,6 +127,55 @@ export function experiment(item, compiler = false) {
       h('output', { id: 'state', role: 'status' }, 'Loading firmware…'),
       h('progress', { id: 'progress', max: 100, value: 0 }),
     ),
+    workbench
+      ? h(
+          'section',
+          { id: 'wb', hidden: true, 'aria-label': 'Desktop Workbench' },
+          h(
+            'div',
+            { class: 'line wb-tools' },
+            button('wbTerminal', 'Terminal', { 'aria-pressed': false }),
+            button('wbLink', 'Connect', { hidden: true }),
+            button('wbUndo', 'Undo'),
+            button('wbRedo', 'Redo'),
+            button('wbPan', 'Pan', { 'aria-pressed': false }),
+            button('wbMinus', '−', { 'aria-label': 'Zoom out' }),
+            button('wbPlus', '+', { 'aria-label': 'Zoom in' }),
+            button('wbFit', 'Actual size'),
+          ),
+          h(
+            'form',
+            { id: 'wbInput', class: 'line', hidden: true },
+            h('input', {
+              id: 'wbText',
+              type: 'text',
+              maxlength: 512,
+              autocomplete: 'off',
+              autocapitalize: 'off',
+              spellcheck: false,
+            }),
+            h('button', { type: 'submit' }, 'Enter'),
+          ),
+          h(
+            'div',
+            { class: 'desktop-frame' },
+            h('canvas', {
+              id: 'desktop',
+              width: 1250,
+              height: 820,
+              tabindex: 0,
+              'aria-label': 'Circuit Workbench. Use Learn for keyboard controls.',
+              'aria-describedby': 'wbHelp',
+            }),
+          ),
+          h('pre', { id: 'wbScreen', class: 'wb-reader', 'aria-label': 'Terminal output' }),
+          h(
+            'small',
+            { id: 'wbHelp' },
+            'Select a part to inspect it. Drag to move. Tap two terminals to wire. F2 opens the terminal, F3 connects. Use Learn for accessible controls.',
+          ),
+        )
+      : null,
     h(
       'div',
       { class: 'columns' },

@@ -180,8 +180,9 @@ make -j4 CC='gcc -ffp-contract=off' CIRCUIT=1 BRAMBLE=1
 npm run lab:engine
 python3 web/engine/pack.py --verify
 node web/engine/verify.mjs
-python3 web/engine/sources.py
-PROTOSIM_PLAY=1 PROTOSIM_COMPILE=1 npm run site:build
+npm run lab:workbench
+python3 web/engine/sources.py --workbench
+PROTOSIM_PLAY=1 PROTOSIM_WORKBENCH=1 PROTOSIM_COMPILE=1 npm run site:build
 npm run site:check
 ```
 
@@ -235,3 +236,29 @@ For a faster editor-only rebuild use
 WebAssembly skip in a documentation-only checkout. The editor uses the
 same circuit parser, edit commands, defaults, terminal and measurements
 as the desktop application. It runs independently of the simulation worker.
+
+### Optional Workbench profile
+
+CS44–CS47 add a lazy desktop view. Install Meson 1.9.1, Ninja, pkg-config,
+curl and GNU tar before the full build above. For Learn alone, skip
+`lab:workbench`, omit `--workbench` and leave `PROTOSIM_WORKBENCH` unset.
+Both interfaces use the same worker. Workbench creates an SDL3 offscreen
+window, feeds DOM input to the native SDL handlers, and blits the Cairo
+surface to a canvas. A single WebAssembly editor owns both undo stacks.
+Only the view and its bounded recording are released on a mode change.
+The graphics module stays available for reuse during the page lifetime.
+
+The page footer links the engine and optional graphics source archives.
+Extract both at the project root. `npm run lab:workbench` builds and
+relinks with static Pixman and Cairo from `build/workbench`, or a directory
+selected by `WORKBENCH_DEPS`. For a modified Cairo build, unpack its tarball
+there, edit the source tree and rerun the target. Emscripten 7.0.5 supplies
+the SDL3, FreeType and zlib ports. Their source archives are included
+alongside the notices. The build embeds DejaVu Sans, Bold and Mono.
+Portions of the software are copyright © The FreeType Project
+(https://www.freetype.org/). All rights reserved.
+
+Run `node web/test/workbench.mjs` with the same Playwright configuration
+as the Learn test. Add `--all` for every lesson. The default is Chrome.
+Set `PROTOSIM_BROWSER=firefox` or `webkit` and, if needed, set
+`PROTOSIM_BROWSER_PATH` to an installed Playwright executable.

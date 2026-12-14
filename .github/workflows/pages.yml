@@ -46,7 +46,7 @@ jobs:
       - name: Build Protosim and Protoduino firmware
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libelf-dev gcc-avr avr-libc
+          sudo apt-get install -y --no-install-recommends libelf-dev gcc-avr avr-libc ninja-build pkg-config
           arm=arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi
           curl -fsSL --retry 3 "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/$arm.tar.xz" -o "$RUNNER_TEMP/$arm.tar.xz"
           echo "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823  $RUNNER_TEMP/$arm.tar.xz" | sha256sum --check
@@ -70,10 +70,14 @@ jobs:
           npm run lab:engine
           python3 web/engine/pack.py --verify
           node web/engine/verify.mjs
-          python3 web/engine/sources.py
+          python3 -m pip install --target "$RUNNER_TEMP/meson" meson==1.9.1
+          export PYTHONPATH="$RUNNER_TEMP/meson" PATH="$RUNNER_TEMP/meson/bin:$PATH"
+          npm run lab:workbench
+          python3 web/engine/sources.py --workbench
       - name: Build website and documentation
         env:
           PROTOSIM_PLAY: '1'
+          PROTOSIM_WORKBENCH: '1'
           PROTOSIM_COMPILE: '1'
         run: npm run site:build
       - name: Check website

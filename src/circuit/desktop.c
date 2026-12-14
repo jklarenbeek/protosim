@@ -90,29 +90,7 @@ int main(int argc, char **argv) {
   }
   SDL_SetWindowMinimumSize(a.window, 1024, 760);
   view_init();
-  a.selected = a.board.count ? 0 : -1;
-  for (int j = 0; j < a.board.count; j++) {
-    cs_kind k = a.board.parts[j].kind;
-    if (k >= NTC || cs_pixel(k)) {
-      a.palette_page = 1;
-      a.selected = j;
-      break;
-    }
-  }
-  if (a.board.screen) a.palette_page = 1;
-  for (int j = 0; j < a.board.device_count; j++)
-    if (a.board.devices[j].kind == CS_SD_SPI) {
-      a.palette_page = 1;
-      if (a.selected < 0 || !a.board.parts[a.selected].lights) {
-        a.selected = -1;
-        a.device = j + 1;
-      }
-      break;
-    }
-  a.probes[0] = a.board.nets > 2 ? 2 : 1;
-  a.probes[1] = a.board.nets > 3 ? 3 : 0;
-  a.needs_frame = true;
-  strcpy(a.status, "Edit mode");
+  view_select(&a);
   if (a.firmware) session_start(&a);
   if (a.console && a.live) SDL_StartTextInput(a.window);
   int result = 0;

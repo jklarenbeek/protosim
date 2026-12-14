@@ -25,6 +25,32 @@ load. Each circuit runs locally, including the two simulated cores on RP2.
    or change the SD palette in
    [Night train](https://jklarenbeek.github.io/protosim/play.html?lesson=marquee).
 
+### Learn and Workbench
+
+**Learn** opens first and works well on phones. **Workbench** loads the same
+Clay, SDL3 and Cairo editor as the desktop application. Try
+[Night train in Workbench](https://jklarenbeek.github.io/protosim/play.html?lesson=marquee&mode=workbench).
+Pause the recording and drag across the scope to watch white move down
+the 144-pixel strip. Select the SD card to change its starting text.
+
+Both modes use the current circuit, firmware and undo history. Switching
+modes stops a live worker and starts a fresh recording. Save a JSON file
+or use **Circuit files & sharing** before leaving. **Reset** restores the
+lesson. Shared links remember the view and circuit and use bundled firmware.
+
+- Drag parts, select two terminals to connect them and select a value in
+  the inspector to replace it. The desktop inspector uses SI units. Type
+  `2.2e-7` for 220 nF, then press Enter.
+- Use the wheel or zoom buttons over the board. On a phone, choose
+  **Actual size** and scroll the canvas to inspect a small detail.
+  **Fit** restores the full diagram. **Pan** moves the board within the view.
+- Select **Terminal** or press F2, then **Connect** or F3. Type or paste
+  while the canvas has focus. On touch screens use the text field.
+  F2 returns to the circuit while the live processor keeps running.
+- Press E to reverse the flow convention, V to hide the dots and Space
+  to pause or resume. Reduced-motion mode starts recordings paused.
+  Choose **Learn** for form controls and keyboard-readable measurements.
+
 A slow device can stop a run. Keep captures within 16 MiB and 90 seconds
 of wall time. The scope retains the latest 16,384 samples. **Replay** moves
 through the capture, while **Run firmware** starts the MCU from reset.

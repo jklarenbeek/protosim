@@ -12,6 +12,9 @@ static Box bar, palette, board, panel, scope;
 static void *arena;
 static int W, H;
 static cairo_t *cr;
+#ifdef __EMSCRIPTEN__
+void workbench_font(cairo_t *cr, int index);
+#endif
 static const Color ink = 0x172b3b, grey = 0x536777, line = 0xd6e0e6, paper = 0xf9fcfd, teal = 0x007e73,
                    bright = 0x41dfbb, blue = 0x3364c4, trace = 0x82adff, white = 0xffffff;
 static const char *names[] = {
@@ -64,8 +67,12 @@ static void roundbox(double x, double y, double w, double h, double r, Color c) 
   cairo_fill(cr);
 }
 static void title(double x, double y, const char *s, double sz, Color c, int bold, int align) {
+#ifdef __EMSCRIPTEN__
+  workbench_font(cr, bold ? 1 : 0);
+#else
   cairo_select_font_face(cr, "sans", CAIRO_FONT_SLANT_NORMAL,
                          bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+#endif
   cairo_set_font_size(cr, sz);
   cairo_text_extents_t ext;
   cairo_text_extents(cr, s, &ext);
@@ -74,6 +81,32 @@ static void title(double x, double y, const char *s, double sz, Color c, int bol
   cairo_show_text(cr, s);
 }
 static void label(double x, double y, const char *s, int size, Color c) { title(x, y, s, size, c, 0, 0); }
+
+void view_select(desktop *a) {
+  a->selected = a->board.count ? 0 : -1;
+  for (int j = 0; j < a->board.count; j++) {
+    cs_kind k = a->board.parts[j].kind;
+    if (k >= NTC || cs_pixel(k)) {
+      a->palette_page = 1;
+      a->selected = j;
+      break;
+    }
+  }
+  if (a->board.screen) a->palette_page = 1;
+  for (int j = 0; j < a->board.device_count; j++)
+    if (a->board.devices[j].kind == CS_SD_SPI) {
+      a->palette_page = 1;
+      if (a->selected < 0 || !a->board.parts[a->selected].lights) {
+        a->selected = -1;
+        a->device = j + 1;
+      }
+      break;
+    }
+  a->probes[0] = a->board.nets > 2 ? 2 : 1;
+  a->probes[1] = a->board.nets > 3 ? 3 : 0;
+  a->needs_frame = true;
+  strcpy(a->status, "Edit mode");
+}
 
 void view_init(void) {
   Clay_SetMaxElementCount(128);
@@ -351,7 +384,11 @@ static void render_terminal(desktop *a) {
   pitch = fmax(7, pitch);
   double height = pitch * 1.82, left = floor((W - TERM_COLS * pitch) / 2), top = 136.;
   roundbox(left - 15, top - 10, TERM_COLS * pitch + 30, TERM_ROWS * height + 20, 10, ansi[0]);
+#ifdef __EMSCRIPTEN__
+  workbench_font(cr, 2);
+#else
   cairo_select_font_face(cr, "monospace", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+#endif
   cairo_set_font_size(cr, pitch * 1.54);
   for (int y = 0; y < TERM_ROWS; y++) {
     double yy = top + y * height;
@@ -1247,12 +1284,14 @@ static void graph(desktop *a, point *cur) {
   cairo_restore(cr);
 }
 
+#ifdef CAIRO_HAS_PNG_FUNCTIONS
 static cairo_status_t png_chunk(void *file, const unsigned char *data, unsigned len) {
   return fwrite(data, 1, len, file) == len ? CAIRO_STATUS_SUCCESS : CAIRO_STATUS_WRITE_ERROR;
 }
 
+#endif
 bool view_frame(desktop *a, const char *png) {
-  SDL_Surface *surface = SDL_GetWindowSurface(a->window);
+  SDL_Surface *surface = a->surface ? a->surface : SDL_GetWindowSurface(a->window);
   if (!surface) return false;
   W = surface->w;
   H = surface->h;
@@ -1275,13 +1314,17 @@ bool view_frame(desktop *a, const char *png) {
             SDL_ConvertPixels(W, H, SDL_PIXELFORMAT_XRGB8888, cairo_image_surface_get_data(buf),
                               cairo_image_surface_get_stride(buf), surface->format, surface->pixels,
                               surface->pitch) &&
-            SDL_UpdateWindowSurface(a->window);
+            (a->surface || SDL_UpdateWindowSurface(a->window));
+#ifdef CAIRO_HAS_PNG_FUNCTIONS
   if (png && ok) {
     FILE *f = fopen(png, "wbx");
     ok = f && cairo_surface_write_to_png_stream(buf, png_chunk, f) == CAIRO_STATUS_SUCCESS;
     if (f && fclose(f)) ok = false;
     if (!ok) strcpy(a->status, "Choose a new writable PNG path");
   }
+#else
+  if (png) ok = false;
+#endif
   cairo_destroy(cr);
   cairo_surface_destroy(buf);
   return ok;

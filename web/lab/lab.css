@@ -119,3 +119,21 @@ textarea{width:100%;min-height:70px;resize:vertical;font: .9rem/1.5 var(--mono)}
 #code{background:#0b1415;color:#e3f5ef;white-space:pre;margin:12px 0}
 #compilerLog{font:.86rem/1.5 var(--mono);max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
 .cards .sketch-name{margin:5px 0 0;color:var(--soft);text-transform:none;letter-spacing:0}
+
+.modes{display:flex;border:1px solid var(--edge);border-radius:9px;padding:3px;gap:3px}
+.modes button{min-height:36px;border-color:transparent;padding-block:6px}
+.modes button[aria-pressed=false]{background:transparent;color:var(--soft)}
+.modes button:hover{border-color:var(--mint)}
+.using-desktop :is(#edit,#connect,#run,#tools,.columns,.transport){display:none}
+.wb-tools,#wbInput{margin:0 0 12px;gap:7px}
+#wbText{flex:1}
+.desktop-frame{width:100%;overflow:auto;border-radius:12px;background:#172b3b}
+#desktop{display:block;width:100%;height:auto;touch-action:none;user-select:none;outline-offset:-3px}
+#desktop.large{width:1250px;max-width:none}
+#wbHelp{display:block;margin:10px 0}
+@media(max-width:600px){
+  .modes{flex-basis:100%}
+  .modes button{flex:1}
+  .wb-tools button{padding:7px 10px;font-size:.86rem}
+}
+.wb-reader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre}

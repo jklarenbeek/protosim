@@ -38,6 +38,7 @@ typedef struct {
   session run;
   const char *path, *firmware, *worker, *ms, *chip, *clock, *snapshot, *capture;
   SDL_Window *window;
+  SDL_Surface *surface; /* optional RGBA buffer for a host-managed canvas */
   char status[CS_ERROR], edit[514];
   field editing;
   cs_history history;
@@ -70,6 +71,7 @@ bool edit_undo(desktop *app);
 bool edit_redo(desktop *app);
 void edit_save(desktop *app);
 void view_init(void);
+void view_select(desktop *a);
 bool view_frame(desktop *app, const char *png);
 void view_event(desktop *app, const SDL_Event *event);
 void view_end(void);
