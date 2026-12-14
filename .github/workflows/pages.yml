@@ -64,7 +64,9 @@ jobs:
           "$sdk/emsdk" activate 7.0.5
           export PATH="$sdk/upstream/emscripten:$sdk/upstream/bin:$PATH"
           make -C libraries/simavr/simavr -j4
-          make -j4 CIRCUIT=1 BRAMBLE=1
+          # x86-64-v3 runners can fuse the solver's multiply and add.
+          # Match Wasm's two roundings for byte-exact current traces.
+          make -j4 CC="gcc -ffp-contract=off" CIRCUIT=1 BRAMBLE=1
           npm run lab:engine
           python3 web/engine/pack.py --verify
           node web/engine/verify.mjs
