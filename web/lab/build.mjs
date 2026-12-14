@@ -19,6 +19,8 @@ export async function publishLab(root, output, assets) {
   for (const core of ['avr', ...(catalog.some((c) => c.target.startsWith('rp')) ? ['rp2'] : [])]) {
     for (const ext of ['mjs', 'wasm']) await add(core + '.' + ext, resolve(built, core + '.' + ext));
   }
+  for (const name of ['editor.mjs', 'editor.wasm']) await add(name, resolve(built, name));
+  await add('api.mjs', resolve(root, 'web/engine/api.mjs'));
   const compiler = process.env.PROTOSIM_COMPILE === '1';
   if (compiler) await add('compiler.mjs', resolve(root, 'web/engine/compiler.mjs'));
   for (const file of ['session.mjs', 'worker.mjs']) await add(file, resolve(root, 'web/engine', file));

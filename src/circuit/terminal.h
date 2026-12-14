@@ -19,6 +19,7 @@ typedef struct {
   uint8_t fg, bg;
   bool reverse, bold, wrap, hide, private_mode, invalid;
   uint64_t bytes;
+  void (*scroll)(const term_cell *line);
 } terminal;
 void term_init(terminal *t);
 void term_feed(terminal *t, uint8_t byte);

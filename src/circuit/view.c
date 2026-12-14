@@ -325,7 +325,7 @@ void view_animate(desktop *a, uint64_t now) {
   if (a->console || a->freeze || a->run.paused) return;
   double speed = a->speed > 0 ? a->speed : 1;
   if (a->replay && a->run.count > 1) {
-    a->cursor = fmod(fmax(0, a->cursor) + dt * speed / 8, 1.);
+    a->cursor = fmod(fmax(0, a->cursor) + cs_progress(dt, speed), 1.);
     a->needs_frame = true;
   }
   if (a->replay || a->run.process) a->elapsed = dt * speed;
@@ -482,7 +482,7 @@ static void chrome(desktop *a, point *cur) {
   button(tool(0), a->run.process ? "Restart" : "Run", bright, ink);
   button(tool(1), a->run.paused || a->freeze ? "Resume" : "Pause", 0x324958,
          a->run.process || a->replay ? white : 0xbac7d3);
-  button(tool(2), "Undo", 0x324958, a->undo_count ? white : 0xbac7d3);
+  button(tool(2), "Undo", 0x324958, a->history.undone ? white : 0xbac7d3);
   button(tool(3), "Save", teal, white);
   if (a->console) return;
   rect(palette.x, palette.y, palette.width, palette.height, white);
@@ -704,16 +704,11 @@ static void transistor(desktop *a, cs_part *c, point *cur, Color fg) {
   cairo_restore(cr);
   title(-12, 30, names[c->kind], 11, teal, 1, 1);
 }
-static point *cursor_point(desktop *a) {
-  session *s = &a->run;
-  if (!s->count) return NULL;
-  int i = s->count - 1;
-  if (a->cursor >= 0) {
-    double t = at(s, 0)->cycle + a->cursor * (at(s, i)->cycle - at(s, 0)->cycle);
-    while (i > 0 && at(s, i)->cycle > t)
-      i--;
-  }
-  return at(s, i);
+static double sample_time(void *data,int i){return at((session *)data,i)->cycle;}
+static point *cursor_point(desktop *a){
+  session *s=&a->run;
+  if(!s->count)return NULL;
+  return at(s,a->cursor<0?s->count-1:cs_seek(s,s->count,a->cursor,sample_time));
 }
 /* Fold a continuous strip into numbered, alternating rows. Use the same
  * geometry to pick an individual die during replay. */
@@ -1176,13 +1171,14 @@ static void graph(desktop *a, point *cur) {
   }
   // Show flyback and undershoot instead of clipping the plot at the rails.
   double bottom = 0, top = a->board.vcc;
-  if (cur && !a->logic)
-    for (int j = 0; j < s->count; j++)
-      for (int k = 0; k < 2; k++) {
-        double v = at(s, j)->v[a->probes[k]];
-        if (v < bottom) bottom = floor(v * 2) * .5;
-        if (v > top) top = ceil(v * 2) * .5;
-      }
+  if(cur&&!a->logic){
+    for(int k=0;k<2;k++){
+      cs_stats bounds=cs_range();
+      for(int j=0;j<s->count;j++)cs_sample(&bounds,at(s,j)->v[a->probes[k]],a->board.vcc);
+      if(bounds.low<bottom)bottom=floor(bounds.low*2)*.5;
+      if(bounds.high>top)top=ceil(bounds.high*2)*.5;
+    }
+  }
   for (int k = 0; k <= 4; k++) {
     double yy = y + h * (1 - k / 4.);
     wire(x, yy, x + w, yy, 1, 0x304350);
@@ -1529,7 +1525,7 @@ void view_event(desktop *a, const SDL_Event *e) {
     } else if (e->key.key == SDLK_S && (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)))
       edit_save(a);
     else if (e->key.key == SDLK_Z && (e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)))
-      edit_undo(a);
+      (e->key.mod & SDL_KMOD_SHIFT) ? edit_redo(a) : edit_undo(a);
     else if (e->key.key == SDLK_DELETE || e->key.key == SDLK_BACKSPACE)
       edit_remove(a);
     else if (e->key.key == SDLK_E)

@@ -149,9 +149,7 @@ int main(void) {
   edit_save(&a);
   assert(cs_load(&a.board, a.path, a.status) && a.board.screen == 2 &&
          a.board.devices[2].temperature == -6.25);
-  for (int j = 0; j < a.undo_count; j++)
-    free(a.undo[j]);
-  a.undo_count = 0;
+  cs_history_clear(&a.history);
   a.ms = NULL;
   assert(cs_load(&a.board, "examples/weather/weather.circuit.json", a.status));
   a.firmware = "examples/weather/weather.elf";
@@ -243,8 +241,7 @@ int main(void) {
   assert(!a.run.process && !a.live);
   printf("PASS UTF-8 terminal, live AVR keys, animated replay and pause\n");
   cs_free(&a.board);
-  for (int i = 0; i < a.undo_count; i++)
-    free(a.undo[i]);
+  cs_history_clear(&a.history);
   view_end();
   printf("PASS %s editor, undo, wiring, save, pause, live switch and logic analyser\n",
          SDL_GetCurrentVideoDriver());

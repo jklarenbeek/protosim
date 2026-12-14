@@ -1,20 +1,9 @@
 import { sketch } from './sketch.mjs';
 import { files } from './files.mjs';
-import { terminal, keyboard } from './terminal.mjs';
+import { keyboard } from './terminal.mjs';
 import { createDomRenderer } from '@jarenjs/view';
 import { experiment } from './view.mjs';
-import {
-  accessories,
-  addDevice,
-  palette,
-  historyStack,
-  addPart,
-  move,
-  coordinates,
-  gestures,
-  attach,
-  nets,
-} from './editor.mjs';
+import { freePosition, coordinates, gestures, nets } from './editor.mjs';
 import { diagram, formatV, formatI, terminals } from './board.mjs';
 import { timeline, decode, levels, scope, measure } from './trace.mjs';
 import { instruments } from './devices.mjs';
@@ -25,7 +14,8 @@ const directory = document.body.dataset.engine;
 const params = new URLSearchParams(location.search);
 const item = catalog.find((entry) => entry.id === params.get('lesson'));
 let doc, firmware, bundled, resetSketch, original, job, timer, display, devices, selected;
-let data = timeline(),
+let editor,
+  data,
   fraction = 0,
   frame,
   last = 0,
@@ -35,7 +25,7 @@ let live = false,
   frozen = false,
   connected = false,
   streamFrame,
-  screen = terminal(),
+  screen,
   total = 0,
   lastPaint = 0;
 function link(open) {
@@ -129,7 +119,7 @@ function bindSerial() {
     serial([]);
   };
 }
-const history = historyStack();
+
 let editing = false,
   unbind;
 function hint(msg) {
@@ -137,27 +127,39 @@ function hint(msg) {
     msg ||
     'Drag parts to grid spaces. Tap a terminal, then the terminal to attach to its net. Use Escape to cancel.';
 }
-function edit(id, operation) {
+function edit(command, refresh = true) {
   try {
-    const updated = structuredClone(doc);
-    const chosen = operation(updated);
-    history.remember(doc);
-    doc = updated;
-    selected = chosen ?? id;
-    change();
+    const result = editor.execute(command);
+    doc = result.document;
+    if (command.op === 'add') selected = result.id;
+    if (result.effect === 'layout' || (connected && result.effect === 'toggle')) {
+      if (result.effect === 'toggle')
+        job.postMessage({ switch: result.id, value: !!doc.components[result.id].value });
+      draw(refresh);
+      seek(fraction);
+    } else change(refresh);
+    return result;
   } catch (e) {
-    hint(e.message);
+    if (editing) hint(e.message);
+    status(e.message, true);
+    settings();
   }
 }
+function setting(obj, key) {
+  if (obj === doc) return { op: 'set', scope: 'board', key };
+  if (obj === doc.lesson) return { op: 'set', scope: 'lesson', key };
+  const device = Object.keys(doc.devices || {}).find((id) => doc.devices[id] === obj);
+  return device ? { op: 'set', scope: 'device', id: device, key } : { op: 'set', id: selected, key };
+}
 function updateButtons() {
-  $('undo').disabled = !history.canUndo;
-  $('redo').disabled = !history.canRedo;
+  $('undo').disabled = !editor.canUndo;
+  $('redo').disabled = !editor.canRedo;
   $('remove').disabled = !Object.keys(doc.components).length;
 }
 function startEditor() {
-  for (const name of Object.keys(palette)) $('kind').add(new Option(name, name));
-  for (const name of Object.keys(accessories)) $('accessory').add(new Option(name, name));
-  $('plug').onclick = () => edit(selected, (d) => addDevice(d, $('accessory').value));
+  for (const name of Object.keys(editor.catalog.components)) $('kind').add(new Option(name, name));
+  for (const name of editor.catalog.devices) $('accessory').add(new Option(name, name));
+  $('plug').onclick = () => edit({ op: 'addDevice', kind: $('accessory').value });
   $('edit').onclick = () => {
     if (!doc) return;
     editing = !editing;
@@ -169,16 +171,9 @@ function startEditor() {
     draw();
     seek(fraction);
   };
-  $('add').onclick = () => edit(selected, (d) => addPart(d, $('kind').value));
-  $('remove').onclick = () =>
-    edit('', (d) => {
-      delete d.components[selected];
-    });
-  for (const action of ['undo', 'redo'])
-    $(action).onclick = () => {
-      doc = history.restore(doc, action === 'redo');
-      change();
-    };
+  $('add').onclick = () => edit({ op: 'add', kind: $('kind').value, ...freePosition(doc) });
+  $('remove').onclick = () => edit({ op: 'remove', id: selected });
+  for (const op of ['undo', 'redo']) $(op).onclick = () => edit({ op });
 }
 
 const render = createDomRenderer($('workspace'));
@@ -249,7 +244,7 @@ function seek(t, dt = 0) {
 function tick(time) {
   const dt = last ? Math.min(80, time - last) : 0;
   last = time;
-  seek(Math.min(1, fraction + dt / 9500), dt);
+  seek(Math.min(1, fraction + editor.advance(dt / 1000, 1)), dt);
   if (fraction < 1) frame = requestAnimationFrame(tick);
   else pause();
 }
@@ -300,10 +295,10 @@ function run(continuous = false) {
   if (!firmware) return;
   pause();
   stop();
-  data = timeline();
+  data = timeline(editor);
   live = continuous === true;
   last = lastPaint = total = 0;
-  screen = terminal();
+  screen = editor.terminal();
   frozen = false;
   link(false);
   serial([]);
@@ -336,7 +331,7 @@ function run(continuous = false) {
 function change(refresh = true) {
   stop();
   pause();
-  data = timeline();
+  data = timeline(editor);
   $('time').textContent = '0 ms';
   $('reading').textContent = '';
   $('stats').textContent = $('snapshot').textContent = '';
@@ -364,8 +359,8 @@ function draw(refresh = true) {
     hint();
     unbind = gestures($('board'), grid, {
       hint,
-      move: (id, x, y) => edit(id, (d) => move(d, id, x, y)),
-      connect: (id, key, from, pin) => edit(id, (d) => attach(d, id, key, d.components[from][pin])),
+      move: (id, x, y) => edit({ op: 'move', id, x, y }),
+      connect: (id, key, from, pin) => edit({ op: 'wire', id, port: key, from, terminal: pin }),
     });
   }
   updateButtons();
@@ -395,10 +390,10 @@ function field(name, obj, key, scale = 1, type = 'number', fallback) {
     input.step = 'any';
     input.value = Number((current * scale).toPrecision(10));
   } else input.value = current ?? '';
+  const cmd = setting(obj, key);
   input.onchange = () => {
     if (type === 'number' && !Number.isFinite(input.valueAsNumber)) return;
-    history.remember(doc);
-    obj[key] =
+    const value =
       type === 'number'
         ? input.valueAsNumber / scale
         : type === 'checkbox'
@@ -406,15 +401,7 @@ function field(name, obj, key, scale = 1, type = 'number', fallback) {
             ? Number(input.checked)
             : input.checked
           : input.value;
-    if (key === 'send' && !obj.send) {
-      delete obj.sendAfterMs;
-      delete obj.send;
-    }
-    if (connected && obj.kind === 'switch' && key === 'value') {
-      job.postMessage({ switch: selected, value: input.checked });
-      draw(false);
-      seek(fraction);
-    } else change(false);
+    edit({ ...cmd, value }, false);
   };
   label.append(input);
   $('settings').append(label);
@@ -425,11 +412,8 @@ function optionsFor(name, p, key, values) {
   label.textContent = name;
   for (const v of values) select.add(new Option(v, v));
   select.value = p[key] ?? values[0];
-  select.onchange = () => {
-    history.remember(doc);
-    p[key] = select.value;
-    change(false);
-  };
+  const cmd = setting(p, key);
+  select.onchange = () => edit({ ...cmd, value: select.value }, false);
   label.append(select);
   $('settings').append(label);
 }
@@ -463,7 +447,7 @@ function settings() {
         input.value = p[key];
         input.maxLength = 31;
         input.setAttribute('list', 'nets');
-        input.onchange = () => edit(selected, (d) => attach(d, selected, key, input.value));
+        input.onchange = () => edit({ op: 'set', id: selected, key, value: input.value });
         label.append(input);
         controls.append(label);
       }
@@ -488,11 +472,7 @@ function settings() {
     if (editing) {
       const remove = document.createElement('button');
       remove.textContent = 'Remove ' + id + ' · ' + d.kind;
-      remove.onclick = () =>
-        edit(selected, (updated) => {
-          delete updated.devices[id];
-          if (!Object.keys(updated.devices).length) delete updated.devices;
-        });
+      remove.onclick = () => edit({ op: 'remove', scope: 'device', id });
       controls.append(remove);
       field(id + ' · port', d, 'port');
       if ('address' in d) field(id + ' · address', d, 'address');
@@ -503,7 +483,7 @@ function settings() {
     if (d.kind === 'sd-spi') {
       field(id + ' · inserted', d, 'inserted', 1, 'checkbox', true);
       field(id + ' · read only', d, 'readOnly', 1, 'checkbox', false);
-      field(id + ' · SD text', d, 'text', 1, 'multiline', accessories['sd-spi'].text);
+      field(id + ' · SD text', d, 'text', 1, 'multiline', editor.catalog.cardText);
     }
   }
   if (editing) {
@@ -523,8 +503,7 @@ function openDocument(value) {
   resetSketch();
   firmware = bundled;
   if ($('compiler')) $('compiler').hidden = (value.lesson.hz || 16000000) !== 16000000;
-  history.clear();
-  doc = value;
+  doc = editor.load(value);
   $('title').textContent = doc.title || item.title;
   $('question').textContent = doc.lesson.question;
   $('observe').textContent = doc.lesson.observe.replaceAll('F2', 'the serial panel');
@@ -552,6 +531,9 @@ async function load(url, expected) {
 async function start() {
   $('workspace').replaceChildren();
   render(experiment(item, document.body.dataset.compiler === 'uno' && item.target === 'atmega328p'));
+  editor = await (await import(new URL(directory + 'api.mjs', document.baseURI).href)).createEditor();
+  data = timeline(editor);
+  screen = editor.terminal();
   startEditor();
   bindSerial();
   document.title = item.title + ' · Protosim';

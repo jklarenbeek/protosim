@@ -113,11 +113,11 @@ GUI_CFLAGS ?= $(shell pkg-config --cflags sdl3 cairo)
 GUI_LIBS ?= $(shell pkg-config --libs sdl3 cairo)
 GUI_COMPILE = $(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit $(JSON_CFLAGS) $(GUI_CFLAGS)
 GUI_TARGET = bin/protosim-circuit$(suffix $(TARGET))
-GUI_SRCS = src/circuit/desktop.c src/circuit/editor.c src/circuit/session.c src/circuit/view.c src/circuit/terminal.c
+GUI_SRCS = src/circuit/edit_core.c src/circuit/desktop.c src/circuit/editor.c src/circuit/session.c src/circuit/record.c src/circuit/view.c src/circuit/terminal.c
 all: $(GUI_TARGET)
 build/circuit/clay.h: scripts/circuit-deps.py
 	$(PYTHON) $< clay.h
-$(GUI_TARGET): $(GUI_SRCS) src/circuit/desktop.h src/circuit/models.h src/circuit/terminal.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
+$(GUI_TARGET): $(GUI_SRCS) src/circuit/instruments.h src/circuit/record.h src/circuit/edit_core.h src/circuit/desktop.h src/circuit/models.h src/circuit/terminal.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
 	$(GUI_COMPILE) $(GUI_SRCS) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o $@
 .PHONY: test-circuit-gui test-circuit-sd
 test-circuit-sd: tests/test_circuit_sd.c src/circuit/sdcard.c src/circuit/sdmedia.c src/circuit/sdcard.h | $(GUI_TARGET)

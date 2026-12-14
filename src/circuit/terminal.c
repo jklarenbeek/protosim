@@ -22,6 +22,7 @@ void term_init(terminal *t) {
 static void down(terminal *t) {
   t->wrap = false;
   if (t->y == t->bottom) {
+    if(t->scroll&&t->top==0&&t->bottom==TERM_ROWS-1)t->scroll(t->grid[0]);
     memmove(t->grid[t->top], t->grid[t->top + 1], (t->bottom - t->top) * sizeof t->grid[0]);
     clear(t, t->bottom, 0, TERM_COLS);
   } else if (t->y < TERM_ROWS - 1)
@@ -206,8 +207,11 @@ void term_feed(terminal *t, uint8_t c) {
       save(t);
     else if (c == '8')
       restore(t);
-    else if (c == 'c')
+    else if (c == 'c'){
+      void (*scroll)(const term_cell *)=t->scroll;
       term_init(t);
+      t->scroll=scroll;
+    }
     return;
   }
   if (t->mode == CHARSET) {

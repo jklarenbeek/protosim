@@ -1,58 +1,5 @@
 import { terminals } from './board.mjs';
 
-// Defaults are expressed in the desktop file's SI units.
-export const palette = {
-  resistor: { value: 1000 },
-  capacitor: { value: 1e-7 },
-  inductor: { value: 0.01 },
-  lamp: { value: 680 },
-  led: {},
-  switch: { value: 0 },
-  source: { value: 1 },
-  clock: { value: 100 },
-  pullup: {},
-  pulldown: {},
-  output: {},
-  input: {},
-  adc: {},
-  drain: {},
-  'tx-bit': { value: 0 },
-  ntc: { value: 25 },
-  diode: { value: 0.62 },
-  schottky: { value: 0.25 },
-  zener: { value: 3.3 },
-  npn: { value: 100 },
-  pnp: { value: 100 },
-  nmos: { value: 1.75 },
-  pmos: { value: 0.7 },
-  schmitt: { value: 2.4 },
-  rgb: { value: 220 },
-  rgbw: { value: 220 },
-  ws2812b: { count: 1 },
-  'sk6812-rgbw': { count: 1, order: 'grbw' },
-};
-export const accessories = {
-  tmp102: { address: 72, temperature: 25 },
-  ssd1306: { address: 60 },
-  'i2c-memory': { address: 80 },
-  'sd-spi': { cs: 'D4', inserted: true, readOnly: false, text: 'Hello from Protosim!\r\n' },
-  'spi-loopback': { xor: 0 },
-  'uart-echo': {},
-};
-export function addDevice(doc, kind) {
-  if (!Object.hasOwn(accessories, kind)) throw Error('Choose a peripheral.');
-  doc.devices ??= {};
-  if (Object.keys(doc.devices).length >= 8) throw Error('The board already has 8 peripherals.');
-  const id = unique([...Object.keys(doc.devices), ...Object.keys(doc.components)], 'Device');
-  doc.devices[id] = { kind, port: 0, ...accessories[kind] };
-  if (kind === 'sd-spi' && doc.lesson.target.startsWith('rp')) doc.devices[id].cs = 'GP17';
-}
-const pair = new Set(
-  'resistor capacitor inductor lamp switch ntc diode schottky zener npn pnp nmos pmos schmitt'.split(' '),
-);
-const triple = new Set(['npn', 'pnp', 'nmos', 'pmos', 'schmitt']);
-const pin = new Set(['output', 'input', 'drain']);
-export const identifier = (name) => typeof name === 'string' && /^[a-zA-Z0-9_-]{1,31}$/.test(name);
 export function nets(doc) {
   return [
     ...new Set([
@@ -62,21 +9,6 @@ export function nets(doc) {
     ]),
   ];
 }
-function unique(names, prefix) {
-  let n = 1;
-  while (names.includes(prefix + n)) n++;
-  return prefix + n;
-}
-export function attach(doc, id, key, net) {
-  const part = doc.components[id];
-  if (!Object.hasOwn(doc.components, id) || !terminals(part).includes(key) || !identifier(net))
-    throw Error('Use 1–31 letters, digits, underscores or hyphens for a net.');
-  if ((key === 'b' && net === part.a) || (key === 'a' && net === part.b))
-    throw Error('Choose different nets for A and B.');
-  if (nets(doc).length >= 64 && !nets(doc).includes(net)) throw Error('The board already has 64 nets.');
-  part[key] = net;
-}
-
 export function coordinates(doc, editing = false) {
   const coords = Object.entries(doc.components).map(([id, p], i) => ({
     id,
@@ -90,80 +22,12 @@ export function coordinates(doc, editing = false) {
   };
   return { coords, xs: axis('x'), ys: axis('y') };
 }
-export function move(doc, id, x, y) {
-  if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > 10000 || Math.abs(y) > 10000)
-    throw Error('Pick a free grid position.');
-  const { coords } = coordinates(doc),
-    source = coords.find((c) => c.id === id);
-  if (!source) throw Error('Select a part to move.');
-  const other = coords.find((c) => c.x === x && c.y === y);
-  if (other) Object.assign(doc.components[other.id], { x: source.x, y: source.y });
-  Object.assign(doc.components[id], { x, y });
-}
-export function addPart(doc, kind) {
-  if (!Object.hasOwn(palette, kind)) throw Error('Choose a component.');
-  const all = Object.values(doc.components);
-  if (all.length >= 96) throw Error('The board already has 96 parts.');
-  const id = unique(
-    [...Object.keys(doc.components), ...Object.keys(doc.devices ?? {})],
-    kind.replaceAll('-', ''),
-  );
+export function freePosition(doc) {
   const { coords, xs, ys } = coordinates(doc, true);
   const cells = ys.flatMap((y) => xs.slice(0, 5).map((x) => ({ x, y })));
   const free = cells.find((c) => !coords.some((t) => t.x === c.x && t.y === c.y));
-  const part = { kind, ...palette[kind], ...free, a: unique(nets(doc), 'net') };
-  if (pair.has(kind)) part.b = 'GND';
-  if (triple.has(kind)) part.control = 'VCC';
-  if (kind === 'rgb' || kind === 'rgbw') {
-    part.a = 'GND';
-    for (const k of ['red', 'green', 'blue', ...(kind === 'rgbw' ? ['white'] : [])])
-      part[k] = unique(nets(doc), k);
-  }
-  if (kind === 'adc')
-    part.channel = Array.from({ length: 16 }, (_, i) => i).find((i) => !all.some((p) => p.channel === i));
-  if (pin.has(kind)) {
-    const prefix = doc.lesson.target.startsWith('rp') ? 'GP' : 'B';
-    part.pin = Array.from({ length: prefix === 'GP' ? 30 : 8 }, (_, i) => prefix + i).find(
-      (name) => !all.some((p) => p.pin === name),
-    );
-    if (!part.pin) throw Error('Free a GPIO pin first.');
-  }
-  if (!free || free.x > 10000 || free.y > 10000 || (kind === 'adc' && part.channel === undefined))
-    throw Error('No free position or channel.');
-  if (new Set([...nets(doc), ...terminals(part).map((k) => part[k])]).size > 64)
-    throw Error('The board has too many nets.');
-  doc.components[id] = part;
-  return id;
-}
-
-export function historyStack() {
-  const undo = [],
-    redo = [];
-  const push = (stack, document) => {
-    stack.push(JSON.stringify(document));
-    if (stack.length > 32) stack.shift();
-  };
-  return {
-    remember(doc) {
-      push(undo, doc);
-      redo.length = 0;
-    },
-    restore(doc, forward = false) {
-      const [from, to] = forward ? [redo, undo] : [undo, redo];
-      if (!from.length) return doc;
-      push(to, doc);
-      return JSON.parse(from.pop());
-    },
-    get canUndo() {
-      return !!undo.length;
-    },
-    get canRedo() {
-      return !!redo.length;
-    },
-    clear() {
-      undo.length = redo.length = 0;
-    },
-  };
+  if (!free) throw Error('No free grid position.');
+  return free;
 }
 
 // A port click copies the first net to the second terminal. The rest of

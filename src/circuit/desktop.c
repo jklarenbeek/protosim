@@ -154,8 +154,7 @@ int main(int argc, char **argv) {
     }
   }
   session_stop(&a);
-  for (int i = 0; i < a.undo_count; i++)
-    free(a.undo[i]);
+  cs_history_clear(&a.history);
   cs_free(&a.board);
   view_end();
   SDL_DestroyWindow(a.window);

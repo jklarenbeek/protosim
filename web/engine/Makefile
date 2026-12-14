@@ -60,3 +60,11 @@ web-dirs:
 web-engine: build/circuit/yyjson.c build/circuit/yyjson.h $(RPOBJ) | web-dirs
 	$(PYTHON) scripts/build-info.py
 	emcc $(FLAGS) $(ENGINE) $(RPOBJ) $(LINK) -o $(OUT)/$(MODULE).mjs
+
+.PHONY: web-editor
+web-editor: build/circuit/yyjson.c build/circuit/yyjson.h | web-dirs
+	emcc -Oz -Iinclude -Isrc/circuit -Ibuild/circuit $(JSON_CFLAGS) \
+	  web/engine/editor.c src/circuit/edit_core.c src/circuit/terminal.c src/circuit/document.c build/circuit/yyjson.c \
+	  --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0 \
+	  -sEXPORTED_FUNCTIONS=_malloc,_free -sEXPORTED_RUNTIME_METHODS=UTF8ToString,HEAPU8,HEAPF64 \
+	  -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=134217728 -sSTACK_SIZE=524288 -o $(OUT)/editor.mjs

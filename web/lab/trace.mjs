@@ -6,12 +6,14 @@ export function decode(trace) {
     .map((line) => JSON.parse(line));
 }
 
-export function timeline() {
+export function timeline(editor) {
   const samples = [],
     events = [],
     bytes = [];
-  let header;
+  let header,
+    revision = 0;
   return {
+    editor,
     samples,
     events,
     bytes,
@@ -19,6 +21,7 @@ export function timeline() {
       return header;
     },
     append(batch) {
+      revision++;
       for (const row of batch) {
         if (row.$trace) header = row;
         else if (Array.isArray(row)) samples.push(row);
@@ -26,20 +29,12 @@ export function timeline() {
         else events.push(row);
       }
       // The desktop worker and the browser share a bounded history.
-      if (samples.length > 16384) samples.splice(0, samples.length - 16384);
+      if (samples.length > editor.capacity) samples.splice(0, samples.length - editor.capacity);
       if (bytes.length > 16384) bytes.splice(0, bytes.length - 16384);
       if (events.length > 2048) events.splice(0, events.length - 2048);
     },
     at(fraction) {
-      const cycle = samples[0][0] + fraction * (samples.at(-1)[0] - samples[0][0]);
-      let i = 0,
-        end = samples.length;
-      while (i + 1 < end) {
-        const mid = (i + end) >> 1;
-        if (samples[mid][0] <= cycle) i = mid;
-        else end = mid;
-      }
-      return samples[i];
+      return editor.cursor(samples, fraction, revision);
     },
   };
 }
@@ -54,20 +49,7 @@ export function levels(header, row) {
 
 export function measure(data, net, vcc) {
   const i = data.header.nets.indexOf(net) + 1;
-  let min = Infinity,
-    max = -Infinity,
-    rises = 0,
-    was = null;
-  for (const row of data.samples) {
-    const v = row[i];
-    if (v !== null) {
-      min = Math.min(min, v);
-      max = Math.max(max, v);
-      if (was !== null && was < vcc / 2 && v >= vcc / 2) rises++;
-    }
-    was = v;
-  }
-  return { min, max, rises };
+  return data.editor.measure(data.samples, i, vcc);
 }
 
 // Draw the expensive traces only on data, probe or size changes. The

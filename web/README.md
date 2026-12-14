@@ -225,3 +225,13 @@ if needed. Set `PROTOSIM_SITE` to a different base URL with a trailing
 slash to test a deployment. Omit `--all` for a short run or `--compile`
 to skip the external download. The tests cover phone layout, editing,
 sharing, UART input and the effect of changing the capacitor.
+
+### Shared editing engine
+
+`npm run lab:engine` also builds `editor.mjs` and `editor.wasm`.
+For a faster editor-only rebuild use
+`make -f web/engine/Makefile web-editor`. Run
+`node web/test/lab.test.mjs` after building it. The tests that exercise
+WebAssembly skip in a documentation-only checkout. The editor uses the
+same circuit parser, edit commands, defaults, terminal and measurements
+as the desktop application. It runs independently of the simulation worker.

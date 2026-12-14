@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS38 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS43 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -80,6 +80,17 @@ of the optional solver in CS11.
 | CS36 | CS35 | Render display, storage and pixel events at the playhead. | Verified |
 | CS37 | CS36 | Round-trip circuit files, save locally and share a link. | Verified |
 | CS38 | CS37 | Offer optional local firmware compilation in the browser. | Verified |
+| CS39 | CS38 | Share component and peripheral definitions, defaults and pin allocation. Preserve explicit values. | Verified |
+| CS40 | CS39 | Isolate transactions and bounded undo and redo from platform services. | Verified |
+| CS41 | CS40 | Validate versioned editor commands in C and expose them to Learn. | Verified |
+| CS42 | CS41 | Share UTF-8 terminal, measurement and cycle cursor rules. | Verified |
+| CS43 | CS42 | Separate trace playback, file I/O and worker transport from window events. | Verified |
+| CS44 | CS43 | Build Clay, SDL3 and Cairo with a reproducible WebAssembly profile. | Ready |
+| CS45 | CS44 | Run real firmware and stream trace and peripheral events into the browser Workbench. | Waiting |
+| CS46 | CS45 | Exercise scoped keyboard, pointer, touch, wheel, paste and text input. | Waiting |
+| CS47 | CS46 | Switch Learn and Workbench without losing edits or history. Keep downloads lazy. | Waiting |
+| CS48 | CS47 | Compare edit sequences, output and browser resource use across hosts. | Waiting |
+| CS49 | CS48 | Publish a bounded API, schema, Flow adapter and tool examples for agents. | Waiting |
 
 ## CS01 · JSON document
 
@@ -630,3 +641,25 @@ First load still needs the site. Browser tests are in
 [the build guide](../web/README.md). Every course row links directly to
 its packaged circuit. Keep CS11 as a separate solver decision. A future
 Clay build can reuse the engine, file format and worker interface.
+
+## CS39–CS43 · Shared editing and playback
+
+CS39 now derives the add menu, defaults, bus addresses and free pins from
+the same C definitions as the desktop editor. Existing values survive
+loading. CS40 commits a change only after the circuit parser accepts the
+whole candidate. Each open editor keeps up to `CS_HISTORY` snapshots
+(default 32). A rejected edit leaves both stacks intact.
+
+CS41 exposes the transactions to Learn in a separate WebAssembly module.
+Use `$edit` version `0.1` for serialized commands. The in-process command
+form can omit it. Layout changes keep the trace, live switch changes go to
+the running worker and electrical edits invalidate the trace. CS42 shares
+the cycle cursor, probe statistics, playback rate and UTF-8/CSI decoder.
+CS43 feeds both transports through a bounded C trace reader for the
+desktop view. Subprocesses and trace capture stay in the native adapter.
+
+Linux dummy-video GUI tests matched 19 headless traces. The eight lab
+tests exercised the component and device catalog, rejected connections,
+bounded undo, UTF-8 and probe measurements. Chrome at 390 CSS pixels
+passed the packaged lesson, edit, share, live terminal and RP2 checks.
+Next take CS44 with the optional graphics profile disabled by default.
