@@ -1,5 +1,5 @@
 import { h } from '@jarenjs/view';
-import { repo, protoduino, targets, recipes, availableRecipes, commandFor, setups, examples, flags, filterFlags } from './model.mjs';
+import { repo, protoduino, circuitReplays, targets, recipes, availableRecipes, commandFor, setups, examples, flags, filterFlags } from './model.mjs';
 
 const el = h;
 const textLink = (href, text, props = {}) => el('a', { href, ...props }, text);
@@ -20,7 +20,7 @@ export function header(state, docs = false) {
   return el('header', { class: 'site-header' }, el('div', { class: 'header-inner wrap' }, logo(),
     button(state.menu ? 'Close' : 'Menu', 'menu', null, { class: 'menu-button', 'aria-expanded': state.menu, 'aria-controls': 'site-nav' }),
     el('nav', { id: 'site-nav', class: state.menu ? 'nav is-open' : 'nav', 'aria-label': 'Main navigation' },
-      textLink(`${prefix}#explore`, 'Explore'), textLink(`${prefix}#targets`, 'Targets'), textLink('./docs.html', 'Documentation'),
+      textLink(`${prefix}#explore`, 'Explore'), textLink('./circuits.html', 'Circuits'), textLink(`${prefix}#targets`, 'Targets'), textLink('./docs.html', 'Documentation'),
       textLink(repo, 'GitHub', { class: 'nav-github' }), textLink(`${prefix}#start`, 'Get started', { class: 'button button-small' }))));
 }
 
@@ -54,25 +54,51 @@ function circuit(target) {
     el('div', { class: 'circuit-bottom' }, el('span', {}, 'Illustrated signal flow'), el('span', {}, 'No board required')));
 }
 
+function circuitShowcase(state) {
+  const clip = circuitReplays[state.replay];
+  const src = `./assets/circuit-${state.replay}.mp4`;
+  return el('figure', { id: 'protosim-circuit', class: 'hero-visual replay-panel', 'aria-label': 'protosim-circuit desktop editor' },
+    el('div', { class: 'replay-heading' },
+      textLink('./circuits.html', 'protosim-circuit'),
+      el('span', {}, 'Recorded · 0:08')),
+    el('video', {
+      key: state.replay, src, poster: `./assets/repository/protosim/documents/circuit-${clip.poster}.png`,
+      controls: true, playsinline: true, preload: 'none', width: 1250, height: 820,
+      'aria-label': `${clip.label} in protosim-circuit`, 'aria-describedby': 'replay-summary',
+    }, textLink(src, 'Open recording')),
+    el('div', { class: 'replay-picker', role: 'group', 'aria-label': 'Circuit recording' },
+      Object.entries(circuitReplays).map(([id, item]) =>
+        button(item.label, 'replay', id, { key: id, 'aria-pressed': state.replay === id }))),
+    el('figcaption', { 'aria-live': 'polite' },
+      el('span', { id: 'replay-summary' }, clip.caption),
+      textLink(clip.lesson, 'Try this circuit →')));
+}
+
 function hero(state) {
   return el('section', { class: 'hero wrap', 'aria-labelledby': 'hero-title' },
     el('div', { class: 'hero-copy' },
       label('THE FIRMWARE WORKBENCH'),
       el('h1', { id: 'hero-title' }, 'Small chips.', el('br'), el('span', {}, 'Big insight.')),
-      el('p', { class: 'hero-description' }, 'Your firmware. A virtual chip. A clearer picture. Run, debug and explore embedded systems from your terminal, before you reach for a board.'),
-      el('div', { class: 'hero-actions' }, textLink('#start', 'Start simulating', { class: 'button' }), textLink('#explore', 'Explore the workbench', { class: 'button button-outline' })),
+      el('p', { class: 'hero-description' }, 'Run AVR and RP2 firmware on your computer. Wire up a virtual board in ',
+        textLink('./circuits.html', 'protosim-circuit'), ', watch current flow and probe voltages as your code runs.'),
+      el('div', { class: 'hero-actions' }, textLink('#start', 'Start simulating', { class: 'button' }),
+        textLink('./circuits.html', 'Circuit editor guide', { class: 'button button-outline' })),
       el('p', { class: 'hero-footnote' }, 'Built for ', textLink(protoduino, 'Protoduino'), '. ', textLink(`${repo}/releases`, 'Download Linux packages'), '.')),
-    el('div', { class: 'hero-visual' }, circuit(state.target),
-      el('div', { class: 'target-switch', role: 'group', 'aria-label': 'Illustrated chip' }, Object.entries(targets).map(([id, target]) => button(target.name, 'target', id, { key: id, 'aria-pressed': state.target === id, class: state.target === id ? 'selected' : '' }))),
-      el('p', { class: 'target-caption', 'aria-live': 'polite' }, targets[state.target].note)));
+    circuitShowcase(state));
 }
 
-function introduction() {
-  return el('section', { class: 'intro-strip' }, el('div', { class: 'wrap intro-inner' },
-    el('p', {}, 'Less guessing.', el('br'), el('strong', {}, 'More understanding.')),
-    el('div', {}, el('strong', {}, 'Run the real build'), el('span', {}, 'ELF, HEX and UF2 firmware')),
-    el('div', {}, el('strong', {}, 'Bring the outside in'), el('span', {}, 'Serial, pin and analog inputs')),
-    el('div', {}, el('strong', {}, 'Observe what happens'), el('span', {}, 'Traces, timing and AVR reports'))));
+function circuitGuides() {
+  const guides = [
+    ['circuits.html#desktop-circuit-editor', 'Build the editor', 'Linux, macOS and Windows'],
+    ['circuit-lessons.html', '106 circuit lessons', 'Run AVR and Pico examples'],
+    ['circuit-components.html', 'Components & datasheets', 'Sensors, displays, LEDs and storage'],
+    ['circuit-labs.html', '21 hands-on labs', 'Touch, robotics and machine learning'],
+  ];
+  return el('nav', { class: 'intro-strip', 'aria-label': 'Circuit guides' }, el('div', { class: 'wrap intro-inner' },
+    guides.map(([url, name, summary]) => textLink(`./${url}`, [
+      el('strong', {}, name, el('span', { 'aria-hidden': 'true' }, ' ↗')),
+      el('span', {}, summary),
+    ], { key: url }))));
 }
 
 function explorer(state) {
@@ -96,7 +122,7 @@ function explorer(state) {
       el('article', {}, label('FAST-FORWARD'), el('h3', {}, 'Skip the quiet parts.'), el('p', {}, 'Use --warp to jump over idle time, then inspect pin behavior and the reported sleep share. Simulated sleep time is not a power measurement.'))));
 }
 
-function targetMatrix() {
+function targetMatrix(state) {
   const rows = [
     ['Emulator', 'simavr', 'Bramble', 'Bramble'],
     ['Firmware', '.elf · .hex', '.elf · .uf2', '.elf · .uf2'],
@@ -108,7 +134,12 @@ function targetMatrix() {
     ['Host builds', 'Linux · macOS · Windows', 'Linux · macOS · Windows⁴', 'Linux · macOS · Windows⁴'],
   ];
   return el('section', { id: 'targets', class: 'section targets-section' }, el('div', { class: 'wrap' },
-    el('div', { class: 'section-heading' }, el('div', {}, label('KNOW YOUR TARGET'), el('h2', {}, 'One workbench.', el('br'), 'Different silicon.')), el('p', {}, 'Protosim chooses an emulator from your firmware, or you choose it with --target. Capabilities follow the backend.')),
+    el('div', { class: 'target-intro' },
+      el('div', {}, label('KNOW YOUR TARGET'), el('h2', {}, 'One workbench.', el('br'), 'Different silicon.'),
+        el('p', {}, 'Protosim chooses an emulator from your firmware. Pick a chip to see its signals and update the ', textLink('#commands', 'command builder'), '.'),
+        el('div', { class: 'target-switch', role: 'group', 'aria-label': 'Illustrated chip' }, Object.entries(targets).map(([id, target]) => button(target.name, 'target', id, { key: id, 'aria-pressed': state.target === id, class: state.target === id ? 'selected' : '' }))),
+        el('p', { class: 'target-caption', 'aria-live': 'polite' }, targets[state.target].note)),
+      circuit(state.target)),
     el('div', { class: 'table-scroll', tabindex: '0', role: 'region', 'aria-label': 'Target capabilities comparison' },
       el('table', { class: 'target-table' }, el('caption', { class: 'sr-only' }, 'Protosim support by target'),
         el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, 'CAPABILITY'), el('th', { scope: 'col' }, el('strong', {}, 'AVR'), el('span', {}, 'ATmega / ATtiny')), el('th', { scope: 'col' }, el('strong', {}, 'RP2040'), el('span', {}, 'Cortex-M0+')), el('th', { scope: 'col' }, el('strong', {}, 'RP2350'), el('span', { class: 'experimental' }, 'Experimental · Arm')))),
@@ -117,7 +148,7 @@ function targetMatrix() {
       el('p', {}, '¹ Simavr groups some sleep modes together and cannot show ATtiny timer 1 PWM at the pin. RP2 traces cover SIO and free-running PWM. PIO pin routing remains unsupported.'),
       el('p', {}, '² RP2350 Arm tests cover SDK startup, TIMER0 and TIMER1 alarms, sleep with --warp, UART0 IRQ 33, SIO pin traces, core 0 edge interrupts and two cores sharing byte locks. RISC-V images remain unsupported.'),
       el('p', {}, '³ Named reports need ELF symbols. Interrupt attribution and symbol table limits can affect the results. ', textLink('./optimization.html', 'See measurements and limits.')),
-      el('p', {}, '⁴ The Windows RP2 executable passed simulation tests under Wine. ', textLink('./windows.html', 'Build and test on Windows.')))));
+      el('p', {}, '⁴ Native tests cover Windows 11 Arm64 and Windows Server 2025 x64. ', textLink('./windows.html', 'Build and test on Windows.')))));
 }
 
 function commandBuilder(state) {
@@ -145,7 +176,7 @@ function ecosystem() {
 function quickstart(state) {
   const setup = setups[state.os];
   return el('section', { id: 'start', class: 'start-section section' }, el('div', { class: 'wrap start-grid' },
-    el('div', {}, label('FROM SOURCE TO SIGNAL'), el('h2', {}, 'Your first run', el('br'), 'starts here.'), el('p', {}, 'Build Protosim locally, compile a firmware example, then let the virtual chip do its work.'),
+    el('div', {}, label('FROM SOURCE TO SIGNAL'), el('h2', {}, 'Your first run', el('br'), 'starts here.'), el('p', {}, 'Build Protosim for the terminal or ', textLink('./circuits.html#desktop-circuit-editor', 'add the protosim-circuit desktop editor', { class: 'underlined' }), '.'),
       el('ol', { class: 'start-steps' }, el('li', {}, el('strong', {}, 'Prepare your toolchain'), el('p', {}, 'A C toolchain builds the simulator. An AVR or Arm toolchain builds firmware.')), el('li', {}, el('strong', {}, 'Clone and build'), el('p', {}, 'The emulator sources are pinned as Git submodules.')), el('li', {}, el('strong', {}, 'Try the AVR demo'), el('p', {}, 'Build examples/demo, then run its ELF with a finite step budget.')))),
     el('div', {}, el('div', { class: 'segment-control os-tabs', role: 'group', 'aria-label': 'Installation platform' }, Object.entries(setups).map(([id, item]) => button(item.label, 'os', id, { key: id, 'aria-pressed': state.os === id }))),
       el('div', { class: 'install-code' }, el('div', { class: 'code-top' }, el('span', {}, setup.shell), button(state.copied === 'install' ? 'Copied' : 'Copy commands', 'copy', 'install', { class: 'copy-button' })), el('pre', { tabindex: '0' }, el('code', {}, setup.command))),
@@ -167,7 +198,7 @@ function reference(state) {
 function documents() {
   const docs = [['guide.html', 'The complete guide', 'CLI capabilities, real output, supported targets and troubleshooting.', 'REFERENCE'], ['onboarding.html', 'Start from the beginning', 'Toolchains, dependencies and a first firmware project.', 'ONBOARDING'], ['windows.html', 'Windows setup', 'Build Protosim on x64 or Arm64 with MSYS2 and connect over TCP.', 'PLATFORM'], ['report.html', 'Inside the engineering', 'The technical report: evidence, known limits and future design.', 'DEEP DIVE']];
   return el('section', { id: 'docs', class: 'section wrap docs-section' }, label('GO A LITTLE DEEPER'), el('h2', {}, 'Built to be understood.'),
-    el('p', { class: 'doc-lede' }, 'The guides, APIs and examples from Protosim and Protoduino, together in one ', textLink('./docs.html', 'searchable documentation library', { class: 'underlined' }), '.'),
+    el('p', { class: 'doc-lede' }, 'Find the ', textLink('./circuits.html', 'protosim-circuit guide', { class: 'underlined' }), ' and all Protosim and Protoduino examples in the ', textLink('./docs.html', 'searchable documentation library', { class: 'underlined' }), '.'),
     el('div', { class: 'doc-links' }, docs.map(([href, title, description, kind]) => textLink(`./${href}`, [el('span', { class: 'eyebrow' }, kind), el('h3', {}, title), el('p', {}, description), el('span', { class: 'doc-link-label' }, 'Read the document')], { key: href, class: 'doc-link' }))),
     el('div', { class: 'closing' }, el('h2', {}, 'Curiosity is a good', el('br'), 'place to start.'), el('div', {}, el('p', {}, 'Bring a sketch. Follow a signal. Find out what happens.'), textLink(repo, 'Explore the source', { class: 'button' }))));
 }
@@ -179,6 +210,6 @@ export function footer(state, docs = false) {
 
 export function siteView(state) {
   return el('div', { class: state.paused ? 'site motion-paused' : 'site' }, textLink('#main', 'Skip to content', { class: 'skip-link' }), header(state),
-    el('main', { id: 'main' }, hero(state), introduction(), explorer(state), targetMatrix(), commandBuilder(state), ecosystem(), quickstart(state), reference(state), documents()),
+    el('main', { id: 'main' }, hero(state), circuitGuides(), explorer(state), targetMatrix(state), commandBuilder(state), ecosystem(), quickstart(state), reference(state), documents()),
     footer(state), el('div', { class: 'sr-only', role: 'status', id: 'copy-status' }, state.copied === 'failed' ? 'Copy unavailable. Select the command text to copy it.' : state.copied ? 'Copied to clipboard.' : ''));
 }

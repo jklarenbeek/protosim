@@ -24,7 +24,7 @@ export const repositories = {
 // Metadata supplies navigation, never a second copy of the documentation.
 const descriptions = {
   'Protosim:README.md': ['guide.html', 'The complete Protosim guide', 'Guides', 'Build, run and inspect firmware. Targets, CLI flags, debugging, profiling and worked examples.'],
-  'Protosim:documents/circuits.md': ['circuits.html', 'Simulating circuits', 'Guides', 'Run a circuit with AVR or RP2 firmware and exchange JSON schematics and traces.'],
+  'Protosim:documents/circuits.md': ['circuits.html', 'protosim-circuit', 'Guides', 'Build the desktop circuit simulator, wire components and inspect voltage, current and serial output. Run the same circuit on the command line.'],
   'Protosim:documents/circuit-components.md': ['circuit-components.html', 'Circuit components and datasheets', 'Reference', 'Load a palette from an SD card, animate 144 RGBW LEDs, wire transistors and drive an I²C OLED on AVR or RP2.'],
   'Protosim:documents/circuit-labs.md': ['circuit-labs.html', 'Touch, robotics and machine learning', 'Examples', 'Explore 21 simulations. Correct a slipped wheel step, measure a touch sensor and train a neural network on the Uno.'],
   'Protosim:documents/circuit-lessons.md': ['circuit-lessons.html', 'Circuit lessons', 'Examples', 'Explore 106 circuit experiments with the circuit editor, serial terminal and headless lesson runner.'],
@@ -105,7 +105,7 @@ export async function collectDocuments(root) {
       });
     }
   }
-  const rank = file => ['guide.html', 'onboarding.html', 'windows.html', 'protoduino.html', 'protoduino-examples.html'].indexOf(file);
+  const rank = file => ['guide.html', 'circuits.html', 'onboarding.html', 'windows.html', 'protoduino.html', 'protoduino-examples.html'].indexOf(file);
   documents.sort((a, b) => (rank(a.file) < 0 ? 99 : rank(a.file)) - (rank(b.file) < 0 ? 99 : rank(b.file)) || a.project.localeCompare(b.project) || a.title.localeCompare(b.title) || a.source.localeCompare(b.source));
   if (new Set(documents.map(doc => doc.file)).size !== documents.length) throw new Error('Documentation URLs must be unique');
   return documents;

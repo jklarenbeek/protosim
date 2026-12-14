@@ -56,7 +56,8 @@ export function libraryLayout(documents, versions) {
         h('div', { class: 'library-source-note' }, h('span', { class: 'library-count' }, String(documents.length).padStart(2, '0')), h('span', {}, 'documents, straight from source'), h('p', {}, `Protosim v${versions.protosim}`, h('br'), `Protoduino v${versions.protoduino}`))),
       h('div', { class: 'library-starts' },
         link('./onboarding.html', [h('span', {}, '01 / START'), h('strong', {}, 'Run your first firmware'), h('span', { 'aria-hidden': 'true' }, '↗')]),
-        link('./protoduino-scheduler.html', [h('span', {}, '02 / UNDERSTAND'), h('strong', {}, 'Inside the scheduler'), h('span', { 'aria-hidden': 'true' }, '↗')]),
-        link('./protoduino-examples.html', [h('span', {}, '03 / EXPERIMENT'), h('strong', {}, 'Learn through examples'), h('span', { 'aria-hidden': 'true' }, '↗')])),
+        link('./circuits.html', [h('span', {}, '02 / CIRCUITS'), h('strong', {}, 'protosim-circuit'), h('span', { 'aria-hidden': 'true' }, '↗')]),
+        link('./protoduino-scheduler.html', [h('span', {}, '03 / UNDERSTAND'), h('strong', {}, 'Inside the scheduler'), h('span', { 'aria-hidden': 'true' }, '↗')]),
+        link('./protoduino-examples.html', [h('span', {}, '04 / EXPERIMENT'), h('strong', {}, 'Learn through examples'), h('span', { 'aria-hidden': 'true' }, '↗')])),
       h('div', { id: 'docs-library' }, libraryView(documents, libraryState))), footer(initialState, true));
 }

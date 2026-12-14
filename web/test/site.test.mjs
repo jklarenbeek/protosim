@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { availableRecipes, commandFor, filterFlags, flags, initialState, selectTarget, setups, targets } from '../src/model.mjs';
+import { renderToString } from '@jarenjs/view';
+import { siteView } from '../src/view.mjs';
+import { availableRecipes, circuitReplays, commandFor, filterFlags, flags, initialState, selectTarget, setups, targets } from '../src/model.mjs';
 import { verifyJarenSources } from '../build.mjs';
 import { collectDocuments, resolveDocumentLink, reportPage, repositories } from '../docs.mjs';
 import { filterDocuments, libraryState } from '../src/docs-library.mjs';
@@ -107,7 +109,7 @@ test('all generated internal links, assets and fragment identifiers exist under 
     assert.equal([...html.matchAll(/<h1(?:\s|>)/g)].length, 1, `${file} must have one primary heading`);
     const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
     if (new Set(ids).size !== ids.length) failures.push(`${file} has duplicate IDs: ${ids.filter((id, index) => ids.indexOf(id) !== index).join(', ')}`);
-    for (const [, url] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    for (const [, url] of html.matchAll(/(?:href|src|poster)="([^"]+)"/g)) {
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) continue;
       assert.ok(!url.startsWith('/'), `Root-absolute URL breaks project Pages: ${url}`);
       const parsed = new URL(url, 'https://example.test/protosim/' + file.split(/[\\/]/).at(-1));
@@ -154,6 +156,43 @@ test('documentation search finds body text and combines repository and topic fil
   assert.ok(found.every(doc => doc.project === 'Protoduino' && doc.topic === 'Runtime'));
   assert.equal(filterDocuments(documents, { ...state, query: 'no-such-doc-8675309' }).length, 0);
   assert.equal(filterDocuments(documents, libraryState).length, documents.length);
+});
+
+test('the editor guide is visible on the homepage, in the library and in reader navigation', async () => {
+  const page = name => readFile(resolve(output, name), 'utf8');
+  const home = await page('index.html');
+  for (const html of [home, await page('docs.html'), await page('guide.html')]) {
+    const menu = html.match(/<nav [^>]*id="site-nav"[^>]*>(.*?)<\/nav>/s)?.[1];
+    assert.match(menu, /href="\.\/circuits\.html">Circuits<\/a>/);
+  }
+  assert.match(home, /href="\.\/circuits\.html"[^>]*>Circuit editor guide<\/a>/);
+  for (const url of ['circuits.html#desktop-circuit-editor', 'circuit-lessons.html', 'circuit-components.html', 'circuit-labs.html']) {
+    assert.ok(home.includes(`href="./${url}"`), url);
+  }
+  assert.match(await page('docs.html'), /class="library-starts".*?href="\.\/circuits\.html".*?<strong>protosim-circuit<\/strong>/s);
+  const documents = await collectDocuments(fileURLToPath(new URL('../../', import.meta.url)));
+  for (const query of ['protosim-circuit', 'protosim circuit', 'circuit', 'circuit editor', 'circuit simulator']) {
+    assert.equal(filterDocuments(documents, { ...libraryState, query })[0]?.file, 'circuits.html', query);
+  }
+});
+
+test('each recording has a poster, native playback controls and a working lesson link', async () => {
+  const home = await readFile(resolve(output, 'index.html'), 'utf8');
+  assert.ok(home.includes(`src="./assets/circuit-${initialState.replay}.mp4"`));
+  assert.deepEqual(Object.keys(circuitReplays).sort(), ['cartographer', 'marquee', 'replay']);
+  for (const [id, clip] of Object.entries(circuitReplays)) {
+    const html = renderToString(siteView({ ...initialState, replay: id }));
+    const video = html.match(/<video [^>]+>/)?.[0];
+    assert.match(video, /\bcontrols\b/);
+    assert.doesNotMatch(video, /\bautoplay\b/);
+    assert.ok(video.includes(`src="./assets/circuit-${id}.mp4"`));
+    const poster = video.match(/poster="([^"]+)"/)[1];
+    assert.ok((await stat(resolve(output, poster))).size > 0);
+    assert.ok((await stat(resolve(output, 'assets', `circuit-${id}.mp4`))).size > 0);
+    const [file, fragment] = clip.lesson.split('#');
+    assert.ok(html.includes(`href="${clip.lesson}"`));
+    assert.ok((await readFile(resolve(output, file), 'utf8')).includes(`id="${fragment}"`));
+  }
 });
 
 test('Protoduino release guides are accessible from the home page and by API name', async () => {

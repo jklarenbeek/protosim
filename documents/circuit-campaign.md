@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS29 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS30 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -65,6 +65,12 @@ of the optional solver in CS11.
 | CS27 | CS26 | Compare temperature gradient, pressure and load in a Knudsen pump model. | Verified |
 | CS28 | CS27 | Train a network, decode seven segments and steer a light-avoiding robot. | Verified |
 | CS29 | CS23–CS28 | Verify signal changes, memory limits, module switches and cross-host replay, then publish. | Verified |
+
+## Circuit guide and homepage
+
+| Order | Depends on | Acceptance gate | Status |
+| --- | --- | --- | --- |
+| CS30 | CS29 | Showcase editor recordings on the home page. Link the guide from the main menu and library. Verify search, playback, mobile access and static links. | Verified |
 
 ## CS01 · JSON document
 
@@ -522,6 +528,22 @@ private Wine 11.23 Staging prefix. Live foil and shell input worked.
 The separate Arduino core build gave the same three pin timing counts.
 Using the same local ELFs, all 106 UART recordings and all 106 JSONL
 traces matched Linux byte for byte. Native Windows 11 x64 remains untested.
+
+## CS30 · Discover the editor
+
+The homepage shows recordings from [protosim-circuit](circuits.md) for
+Night train, Cartographer and the feedback oscillator. Each recording
+opens the matching instructions. The main navigation and documentation
+library link directly to the guide. The former guide URL and section
+links still resolve.
+
+Use `npm run site:build` and `npm run site:check` to check the rendered
+homepage, media, links and search order. The 51-page build passed all
+18 tests. Chrome played and scrubbed each eight-second clip. Switching
+chips retained the playback position. The menu, library searches, bookmarked
+queries and guide links passed at widths of 320, 390, 680, 701, 768, 820,
+1101 and 1360 pixels. The guide opened without JavaScript at 390 pixels.
+The first lesson ran with `python3 scripts/circuit-examples.py --example marquee --run`.
 
 The next independent decision is CS11, the optional solver adapter.
 Physical measurements stay in the board campaign.

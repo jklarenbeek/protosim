@@ -2,7 +2,7 @@
 
 **Run AVR, RP2040 and RP2350 Arm firmware on a desktop.**
 
-Use the [circuit simulator](documents/circuits.md) to connect virtual parts
+Use [protosim-circuit](documents/circuits.md), the desktop circuit simulator, to connect virtual parts
 to firmware, exchange versioned JSON schematics and record voltage and
 current traces. The [106 circuit lessons](documents/circuit-lessons.md)
 include an animated scope and an interactive UART terminal. Try the
@@ -35,6 +35,7 @@ Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github
 6. [UART / Serial Output](#uart--serial-output)
 7. [Troubleshooting](#troubleshooting)
 8. [MCP and Linux packages](#mcp-and-linux-packages)
+9. [protosim-circuit desktop editor](documents/circuits.md#desktop-circuit-editor)
 
 ---
 

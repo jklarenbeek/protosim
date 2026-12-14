@@ -32,7 +32,7 @@ The root `npm run build` remains the native simulator build.
 
 ## Source and rendering
 
-- `src/view.mjs`: the site as Jaren vnodes, including the SVG chip illustration.
+- `src/view.mjs` renders the site as Jaren vnodes, including the circuit editor recordings and SVG chip illustration.
 - `src/model.mjs`: target capabilities, command recipes, recorded examples,
   install commands and searchable CLI reference.
 - `src/client.mjs`: interactions using Jaren's keyed DOM renderer and hydration.
@@ -82,6 +82,14 @@ offers its verbatim Markdown download and a link to the source repository.
 The technical report uses its four HTML source parts and offers the original
 PDF. It is identified as a revision-specific review and proposal, not a feature
 list. Roadmaps and historical session notes are also labeled separately.
+
+The homepage features [protosim-circuit](../documents/circuits.md).
+Define each recording in `circuitReplays` in `src/model.mjs`. Its key
+selects a silent MP4 from `web/public/circuit-<key>.mp4`. Its poster
+uses a screenshot published by the Markdown reader. Link each clip to
+the steps for reproducing it. Native video controls keep playback
+user-initiated. The first recording and all four guide links work with
+JavaScript disabled.
 
 The browser does **not** run the native simulator. Recorded outputs are labeled
 as examples; the command builder prepares commands to run locally. Target

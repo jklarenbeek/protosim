@@ -28,7 +28,7 @@ export function libraryView(documents, state = libraryState) {
   return h('section', { class: 'library-browser', 'aria-label': 'Document library' },
     h('div', { class: 'library-controls js-controls' },
       h('label', { class: 'library-search' }, h('span', {}, 'Find something in the docs'),
-        h('input', { id: 'docs-search', type: 'search', placeholder: 'Try “sleep”, “UART” or “process_post”…', value: state.query, on: { input: 'docs-search' }, 'aria-controls': 'document-results' })),
+        h('input', { id: 'docs-search', type: 'search', placeholder: 'Try “protosim-circuit”, “UART” or “process_post”…', value: state.query, on: { input: 'docs-search' }, 'aria-controls': 'document-results' })),
       h('label', { class: 'library-topic' }, h('span', {}, 'Topic'),
         h('select', { 'aria-label': 'Topic', value: state.topic, on: { change: 'docs-topic' } }, ['All', ...topics].map(topic => h('option', { key: topic, value: topic, selected: state.topic === topic }, topic === 'All' ? 'All topics' : topic)))),
       h('div', { class: 'library-projects', role: 'group', 'aria-label': 'Repository' }, ['All', 'Protosim', 'Protoduino'].map(project => h('button', { type: 'button', key: project, 'aria-pressed': state.project === project, on: { click: { action: 'docs-project', value: project } } }, project === 'All' ? 'Both repositories' : project)))),

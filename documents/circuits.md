@@ -1,12 +1,32 @@
 # Simulating circuits
 
-Build the optional circuit worker to load a schematic alongside a firmware
-image. Each simulation owns an MCU clock and a circuit. No board is needed.
-Start with [106 circuit lessons](circuit-lessons.md) to choose an experiment,
-or follow the [campaign](circuit-campaign.md) for measurements and host coverage.
+Use **protosim-circuit** to connect virtual parts to AVR or RP2 firmware.
+The desktop editor and the [headless worker](#run-the-feedback-oscillator)
+share a circuit file and an MCU clock. No board is required.
 
-Open the [component guide and datasheets](circuit-components.md) for
-semiconductors, RGB and RGBW LEDs, temperature sensors and the OLED.
+- [Build the desktop editor](#desktop-circuit-editor) on Linux, macOS or [Windows](../WINDOWS.md#optional-circuit-editor).
+- [Browse all 106 lessons](circuit-lessons.md) or start with [21 touch and robotics labs](circuit-labs.md).
+- [Find a component or datasheet](circuit-components.md), [read the scope](#see-current-and-voltage) or [connect the serial terminal](#talk-to-firmware).
+- [Read the circuit JSON reference](#circuit-json-01) or [check test results and host coverage](circuit-campaign.md).
+
+## Open your first circuit
+
+[Watch the eight-second recording](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4)
+of a simulated Uno reading four colors from an SD card and lighting 144 RGBW LEDs.
+After [building the editor](#desktop-circuit-editor), run these commands
+from the repository root with the AVR toolchain and Python 3 installed.
+
+```sh
+make -C examples marquee
+python3 scripts/circuit-examples.py --example marquee --open
+```
+
+On Windows use `mingw32-make` and `python`. Click the last LED to inspect
+its white channel. Press F2 to read the palette, then F2 again to return
+to the scope. [Change the palette](circuit-components.md#sd-cards-and-rgbw-strips)
+or try the [mapping car](circuit-labs.md#start-with-the-missing-step).
+
+![Night train running in protosim-circuit with the last LED selected](circuit-marquee.png)
 
 ## Run the feedback oscillator
 
