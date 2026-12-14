@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -302,12 +303,16 @@ test('the lab serves every packaged example with its worker, source and firmware
   }
   assert.match(home, /play.html\?lesson=marquee/);
   const html = await readFile(resolve(output, 'play.html'), 'utf8');
+  const guide = await readFile(resolve(output, 'circuit-lessons.html'), 'utf8');
   const root = resolve(output, html.match(/data-engine="([^"]+)"/)[1]);
   const entries = JSON.parse(html.match(/id="catalog">(.+?)<\/script>/s)[1]);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   assert.equal(entries.length, entries.some(e => e.target.startsWith('rp')) ? 106 : 84);
   for (const name of ['avr.wasm','session.mjs','worker.mjs','sources.zip']) assert.ok((await stat(resolve(root,name))).size);
+  const compiler = html.includes('data-compiler="uno"');
+  assert.equal(existsSync(resolve(root, 'compiler.mjs')),compiler);
   for (const entry of entries) {
+    assert.ok(guide.includes('href="./play.html?lesson=' + entry.id + '"'),entry.id);
     assert.ok(html.includes('href="./play.html?lesson=' + entry.id + '"'));
     const doc = JSON.parse(await readFile(resolve(root,entry.id+'.json')));
     assert.equal(doc.lesson.target,entry.target);

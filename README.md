@@ -5,6 +5,7 @@
 [Play a circuit](https://jklarenbeek.github.io/protosim/play.html) with the actual
 example firmware. Try the [feedback oscillator](https://jklarenbeek.github.io/protosim/play.html?lesson=feedback)
 and change C1 from 100 to 220 nF. Choose **Edit circuit** to wire a new branch or **Connect** for a live serial terminal.
+Open **Write Uno firmware** to compile a C++ sketch on a 16 MHz ATmega328P.
 The WebAssembly worker runs on your device.
 
 Use [protosim-circuit](documents/circuits.md), the desktop circuit simulator, to connect virtual parts

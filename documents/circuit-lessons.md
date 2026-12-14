@@ -55,6 +55,27 @@ to scrub the latest samples. Tap the scope to read both probes at a cycle.
 **Logic** shows high and low levels using half the supply as the threshold.
 Simulation speed depends on your device.
 
+### Compile an Uno sketch
+
+In the [feedback lesson](https://jklarenbeek.github.io/protosim/play.html?lesson=feedback),
+open **Write Uno firmware**. Choose **Compile & run** to replace the bundled
+firmware with the Arduino example. Try changing the upper threshold from
+682 to 800. How far does the capacitor charge before PB1 switches? Compare
+the result with **Use bundled firmware**. The starter uses Arduino calls,
+so the timing can differ from the original register-level code.
+
+The optional compiler accepts one C++11 translation unit for a 16 MHz
+ATmega328P. Use Arduino setup and loop with Arduino.h, or select bare AVR
+and supply main. Declare functions before calling them. The Arduino core,
+SPI and Wire are available. For Protoduino headers, other libraries and
+other chips, use the normal desktop toolchains. You can still run the
+prebuilt firmware on all five targets.
+
+Compilation downloads about 11 MB from npm on first use. Your code runs
+through the compiler locally. Save the C++ and ELF separately before
+leaving. The ELF includes debugging information, so its file size differs
+from flash use. Files and share links reopen with bundled firmware.
+
 ### Keep a circuit
 
 **Circuit files & sharing** can save one copy per lesson in this browser,

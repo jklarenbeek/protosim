@@ -74,6 +74,7 @@ jobs:
       - name: Build website and documentation
         env:
           PROTOSIM_PLAY: '1'
+          PROTOSIM_COMPILE: '1'
         run: npm run site:build
       - name: Check website
         run: npm run site:check

@@ -181,7 +181,7 @@ npm run lab:engine
 python3 web/engine/pack.py --verify
 node web/engine/verify.mjs
 python3 web/engine/sources.py
-PROTOSIM_PLAY=1 npm run site:build
+PROTOSIM_PLAY=1 PROTOSIM_COMPILE=1 npm run site:build
 npm run site:check
 ```
 
@@ -205,3 +205,23 @@ unbounded stream of samples. The browser keeps 16,384 samples, 2,048
 peripheral events and the most recent 16,384 UART bytes. The text view
 has a 24-line screen with 200 lines of scrollback. For device histories
 longer than the buffer, restart with a shorter run.
+
+CS38 is opt-in. Omit `PROTOSIM_COMPILE` for prebuilt firmware only.
+The optional compiler worker downloads
+[@horang-corp/avr-gcc-wasm 0.2.0](https://github.com/horang-corp/avr-gcc-wasm)
+from npm on request. The browser checks the compressed archive's SHA-512
+before opening it. Tool binaries stay out of Pages. See the upstream
+[component notices](https://github.com/horang-corp/avr-gcc-wasm/blob/main/THIRD_PARTY_NOTICES.md).
+A separate worker runs the C++ compiler, assembler and linker with
+an in-memory filesystem and a 90-second limit. Each simulation consumes
+the resulting ELF through the same session API. Links cannot trigger a
+build or supply code.
+
+For browser acceptance, start `PROTOSIM_PLAY=1 PROTOSIM_COMPILE=1 npm run site:dev`
+in one terminal. With Chrome and playwright-core available, run
+`node web/test/browser.mjs --all --compile` in another. Set
+`PLAYWRIGHT_MODULE` to an external installation's absolute index.mjs path
+if needed. Set `PROTOSIM_SITE` to a different base URL with a trailing
+slash to test a deployment. Omit `--all` for a short run or `--compile`
+to skip the external download. The tests cover phone layout, editing,
+sharing, UART input and the effect of changing the capacitor.

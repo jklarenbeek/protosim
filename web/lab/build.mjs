@@ -19,6 +19,8 @@ export async function publishLab(root, output, assets) {
   for (const core of ['avr', ...(catalog.some((c) => c.target.startsWith('rp')) ? ['rp2'] : [])]) {
     for (const ext of ['mjs', 'wasm']) await add(core + '.' + ext, resolve(built, core + '.' + ext));
   }
+  const compiler = process.env.PROTOSIM_COMPILE === '1';
+  if (compiler) await add('compiler.mjs', resolve(root, 'web/engine/compiler.mjs'));
   for (const file of ['session.mjs', 'worker.mjs']) await add(file, resolve(root, 'web/engine', file));
   for (const item of catalog) {
     if (!/^[\w-]+$/.test(item.id)) throw Error('Unexpected lesson name');
@@ -50,7 +52,7 @@ export async function publishLab(root, output, assets) {
     ),
     h(
       'body',
-      { 'data-engine': directory },
+      { 'data-engine': directory, 'data-compiler': compiler ? 'uno' : 'off' },
       h(
         'header',
         { class: 'lab-top' },
@@ -98,6 +100,7 @@ export async function publishLab(root, output, assets) {
               { 'data-id': item.id },
               h('small', {}, item.project + ' · ' + item.target),
               h('h2', {}, item.title),
+              h('small', { class: 'sketch-name' }, item.source.split('/').at(-1)),
               h('p', {}, item.question),
               h(
                 'a',
@@ -126,4 +129,5 @@ export async function publishLab(root, output, assets) {
     resolve(output, 'play.html'),
     '<!doctype html>\n' + renderToString(html).replace('CATALOG_DATA', () => script),
   );
+  return catalog;
 }

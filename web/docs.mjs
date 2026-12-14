@@ -172,12 +172,17 @@ function vnodeText(node) {
   return node.slice(2).map(vnodeText).join('');
 }
 
-export async function renderDocument(page, documents, root, output) {
+export async function renderDocument(page, documents, root, output, lessons = []) {
+  const playable = new Map();
   const doc = parseMarkdown(page.markdown, { plugins });
   const assets = [];
   walkAst(doc.ast, node => {
     if (node.type !== 'link' && node.type !== 'image') return;
     const resolved = resolveDocumentLink(node.url, page, documents);
+    if (node.type === 'link' && resolved.target?.endsWith('.circuit.json')) {
+      const match = lessons.find(entry => entry.project === resolved.project && entry.circuit === resolved.target);
+      if (match) playable.set(resolved.url, match);
+    }
     if (node.type === 'image' && resolved.target && existsSync(resolve(root, repositories[resolved.project].directory, resolved.target))) {
       const asset = `assets/repository/${resolved.project.toLowerCase()}/${resolved.target}`;
       assets.push([resolve(root, repositories[resolved.project].directory, resolved.target), resolve(output, asset)]);
@@ -197,6 +202,11 @@ export async function renderDocument(page, documents, root, output) {
       const level = Math.max(2, Number(tag[1]));
       if (level <= 3) headings.push({ id: props.id, title: vnodeText(node), level });
       return [`h${level}`, props, ...children];
+    }
+    const lesson = tag === 'a' && playable.get(props.href);
+    if (lesson) {
+      return h('span', {}, [tag, props, ...children.map(prepare)], ' ',
+        h('a', { class: 'doc-play', href: './play.html?lesson=' + lesson.id, 'aria-label': 'Play circuit · ' + lesson.title }, 'Play circuit →'));
     }
     return [tag, props, ...children.map(prepare)];
   }

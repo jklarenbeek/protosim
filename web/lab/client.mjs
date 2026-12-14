@@ -1,3 +1,4 @@
+import { sketch } from './sketch.mjs';
 import { files } from './files.mjs';
 import { terminal, keyboard } from './terminal.mjs';
 import { createDomRenderer } from '@jarenjs/view';
@@ -23,7 +24,7 @@ const catalog = JSON.parse($('catalog').textContent);
 const directory = document.body.dataset.engine;
 const params = new URLSearchParams(location.search);
 const item = catalog.find((entry) => entry.id === params.get('lesson'));
-let doc, firmware, original, job, timer, display, devices, selected;
+let doc, firmware, bundled, resetSketch, original, job, timer, display, devices, selected;
 let data = timeline(),
   fraction = 0,
   frame,
@@ -519,6 +520,9 @@ function settings() {
   controls.append(apply);
 }
 function openDocument(value) {
+  resetSketch();
+  firmware = bundled;
+  if ($('compiler')) $('compiler').hidden = (value.lesson.hz || 16000000) !== 16000000;
   history.clear();
   doc = value;
   $('title').textContent = doc.title || item.title;
@@ -547,7 +551,7 @@ async function load(url, expected) {
 }
 async function start() {
   $('workspace').replaceChildren();
-  render(experiment(item));
+  render(experiment(item, document.body.dataset.compiler === 'uno' && item.target === 'atmega328p'));
   startEditor();
   bindSerial();
   document.title = item.title + ' · Protosim';
@@ -598,7 +602,15 @@ async function start() {
     load(base + '.elf', item.sha256),
   ]);
   original = JSON.parse(new TextDecoder().decode(json));
-  firmware = elf;
+  bundled = elf;
+  resetSketch = sketch({
+    item,
+    directory,
+    apply: (elf) => {
+      firmware = elf ?? bundled;
+      run();
+    },
+  });
   $('tip').textContent =
     item.id === 'feedback'
       ? 'Try 220 nF. Compare the number of rising edges on drive.'

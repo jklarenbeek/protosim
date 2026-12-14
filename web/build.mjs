@@ -85,7 +85,7 @@ export async function buildSite() {
   await mkdir(resolve(output, 'schemas/protosim-circuit'), { recursive: true });
   await cp(resolve(root, 'schemas/protosim-circuit.schema.json'), resolve(output, 'schemas/protosim-circuit/0.1'));
   await cp(resolve(root, 'documents/Protosim_Protoduino_Functional_Technical_Report.pdf'), resolve(output, 'assets/technical-report.pdf'));
-  if (play) await publishLab(root, output, assets);
+  const lessons = play ? await publishLab(root, output, assets) : [];
   const documents = await collectDocuments(root);
   const pages = [...documents, reportPage];
   const catalog = pages.map(({ markdown, ...page }) => page);
@@ -102,7 +102,7 @@ export async function buildSite() {
     page.sourceUrl = `${repo.url}/blob/${repo.ref}/${page.source}`;
     const rendered = page.file === 'report.html'
       ? { html: (await Promise.all([1, 2, 3, 4].map(n => readFile(resolve(root, `documents/report/part${n}.html`), 'utf8')))).join('\n').replace(/<(\/?)h1>/g, '<$1h2>'), headings: [] }
-      : await renderDocument(page, pages, root, output);
+      : await renderDocument(page, pages, root, output, lessons);
     rendered.html = rendered.html.replace(/<table\b/g, '<div class="doc-table-wrap" tabindex="0" role="region" aria-label="Documentation table"><table').replace(/<\/table>/g, '</table></div>');
     await writeFile(resolve(output, page.file), shell(assets, page, documentLayout(page, pages, rendered, play)).replace('DOCUMENT_BODY_PLACEHOLDER', () => rendered.html));
   }

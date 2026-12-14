@@ -3,7 +3,7 @@ import { h } from '@jarenjs/view';
 const button = (id, label, props = {}) => h('button', { id, type: 'button', ...props }, label);
 const choose = (id) => h('select', { id, 'aria-label': 'Probe ' + id });
 const block = (title, ...content) => h('section', { class: 'panel' }, h('h2', {}, title), ...content);
-export function experiment(item) {
+export function experiment(item, compiler = false) {
   return h(
     'div',
     { class: 'experiment' },
@@ -26,6 +26,54 @@ export function experiment(item) {
       ),
     ),
     h('p', { id: 'question' }, item.question),
+    compiler
+      ? h(
+          'details',
+          { id: 'compiler', class: 'notes' },
+          h('summary', {}, 'Write Uno firmware · C++'),
+          h(
+            'p',
+            {},
+            'Start from a small example or paste one C++ file. Include Arduino.h and declare functions before use. The sketch runs at 16 MHz.',
+          ),
+          h('textarea', {
+            id: 'code',
+            rows: 10,
+            'aria-label': 'Source code',
+            maxlength: 65536,
+            spellcheck: false,
+            autocorrect: 'off',
+            autocapitalize: 'off',
+          }),
+          h(
+            'div',
+            { class: 'line' },
+            h(
+              'select',
+              { id: 'core', 'aria-label': 'Program entry point' },
+              h('option', { value: 'arduino' }, 'Arduino setup / loop'),
+              h('option', { value: 'avr' }, 'Bare AVR main'),
+            ),
+            button('compile', 'Compile & run', { class: 'primary' }),
+            button('bundled', 'Use bundled firmware'),
+            button('saveCode', 'Save C++'),
+            button('saveElf', 'Save ELF'),
+          ),
+          h('pre', { id: 'compilerLog', role: 'status' }),
+          h(
+            'small',
+            {},
+            'Compile downloads the ',
+            h('a', { href: 'https://github.com/horang-corp/avr-gcc-wasm' }, 'Uno toolchain'),
+            ' (about 11 MB from npm). Your code stays in this tab. Save it before leaving. Reset and opening a file restore bundled firmware.',
+          ),
+        )
+      : null,
+    h(
+      'small',
+      { id: 'custom', hidden: true },
+      'Running your compiled firmware · links and JSON use the bundled firmware',
+    ),
     h(
       'details',
       { id: 'files', class: 'notes' },

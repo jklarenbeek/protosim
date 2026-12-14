@@ -113,6 +113,9 @@ export async function files({ item, original, directory, get, open }) {
           }
         }
       });
+  window.addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#c=')) perform(() => load(fromLink(location.hash)));
+  });
   if (location.hash.startsWith('#c=')) return perform(() => load(fromLink(location.hash)));
   return false;
 }

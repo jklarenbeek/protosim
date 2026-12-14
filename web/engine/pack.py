@@ -25,7 +25,8 @@ def package(job):
     dest = OUT / "lessons" / (key + ".elf")
     subprocess.run(["avr-objcopy" if avr else "llvm-objcopy", "--strip-all", image, dest], check=True)
     shutil.copyfile(path, dest.with_suffix(".json"))
-    row = dict(id=key, project=project, source=source, title=doc["title"],
+    repo = ROOT if project == "Protosim" else ROOT / "libraries/protoduino"
+    row = dict(id=key, project=project, source=source, circuit=path.relative_to(repo).as_posix(), title=doc["title"],
                target=doc["lesson"]["target"], question=doc["lesson"]["question"],
                sha256=digest(dest), document=digest(path))
     reference = {}
