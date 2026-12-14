@@ -8,7 +8,7 @@ editor a separate executable. The MCU and electrical state share the
 worker's cycle clock. The same document and firmware must work headless.
 Do not require a board. Distinguish Linux, Wine and native Windows or macOS.
 
-CS01–CS10 and CS12–CS30 passed their software checks. CS11 remains
+CS01–CS10 and CS12–CS33 passed their software checks. CS11 remains
 a separate solver decision and is independent of these work orders.
 Physical board measurements stay in the
 [board verification campaign](../libraries/protoduino/docs/board-verification.md).
@@ -74,8 +74,8 @@ of the optional solver in CS11.
 | CS30a | CS30 | Upgrade a warm mobile cache and keep the preview in the first screen. | Verified |
 | CS31 | CS30a | Run the existing simulator in an isolated Web Worker with optional board and device modules. | Verified |
 | CS32 | CS31 | Package the pinned examples and compare their traces and serial bytes with Linux. | Verified |
-| CS33 | CS32 | Play every lesson from Pages, vary inputs, measure results and replay. | Ready |
-| CS34 | CS33 | Place, move, wire and edit components in the browser. | Waiting |
+| CS33 | CS32 | Play every lesson from Pages, vary inputs, measure results and replay. | Verified |
+| CS34 | CS33 | Place, move, wire and edit components in the browser. | Ready |
 | CS35 | CS34 | Drive the serial terminal and inspect analog and digital signals by cycle. | Waiting |
 | CS36 | CS35 | Render display, storage and pixel events at the playhead. | Waiting |
 | CS37 | CS36 | Round-trip circuit files, save locally and share a link. | Waiting |
@@ -581,3 +581,13 @@ changed two bytes in the ATtiny85 port response. With the fuses retained,
 `web/engine/verify.mjs` matched both the complete JSONL and UART SHA-256
 digests for 84 AVR and 22 RP2 lessons against native Linux. Use the build
 recipe in [the website guide](../web/README.md). Next take CS33.
+
+## CS33 · Play every example
+
+The Pages build adds a lab when PROTOSIM_PLAY=1. Each lesson has a
+stable query parameter, a question and a measurement challenge. The
+homepage recordings open the corresponding experiments. With Chrome
+at phone width, all 106 lessons ran with no page overflow. Changing
+C1 from 100 nF to 220 nF halved the number of rising edges in 8 ms
+from six to three. Test mobile playback, desktop measurements, reset,
+and the documentation-only build separately. Next take CS34.

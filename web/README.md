@@ -31,7 +31,7 @@ npm run site:build
 npm run site:check
 ```
 
-The site build does not compile firmware or require the emulator submodules.
+The default documentation build does not compile firmware or require the emulator submodules.
 The root `npm run build` remains the native simulator build.
 
 ## Source and rendering
@@ -95,7 +95,7 @@ the steps for reproducing it. Native video controls keep playback
 user-initiated. The first recording and all four guide links work with
 JavaScript disabled.
 
-The browser does **not** run the native simulator. Recorded outputs are labeled
+The optional browser lab executes the simulator in WebAssembly. Homepage videos and command outputs are labeled
 as examples; the command builder prepares commands to run locally. Target
 selection prevents incompatible recipes, including AVR profiling on RP targets.
 The default landing-page content and the documentation work without JavaScript; interactive

@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto';
 import { family, session } from './session.mjs';
 
 const root = new URL('../../build/web/', import.meta.url);
-const file = path => readFileSync(new URL(path, root));
-const hash = data => createHash('sha256').update(data).digest('hex');
+const file = (path) => readFileSync(new URL(path, root));
+const hash = (data) => createHash('sha256').update(data).digest('hex');
 const refs = JSON.parse(file('reference.json'));
 const entries = JSON.parse(file('catalog.json'));
 assert.equal(entries.length, Object.keys(refs).length);
@@ -18,7 +18,9 @@ for (const { id, target, document, sha256 } of entries) {
   assert.equal(hash(firmware), sha256);
   const sim = await session(factory, JSON.parse(raw), firmware);
   let result;
-  do { result = sim.advance(); } while (!result.done);
+  do {
+    result = sim.advance();
+  } while (!result.done);
   assert.equal(hash(result.uart), refs[id].uart, id + ' UART');
   assert.equal(hash(result.trace), refs[id].trace, id + ' trace');
   console.log('PASS', id, target);

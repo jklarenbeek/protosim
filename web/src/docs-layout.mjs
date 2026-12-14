@@ -22,7 +22,7 @@ function navigation(page, pages) {
           pages.filter(doc => doc.project === project).map(doc => link(`./${doc.file}`, doc.title, { 'aria-current': doc.file === page.file ? 'page' : null })))))));
 }
 
-export function documentLayout(page, pages, rendered) {
+export function documentLayout(page, pages, rendered, play = false) {
   const isReport = page.file === 'report.html';
   return h('div', {},
     h('a', { href: '#document', class: 'skip-link' }, 'Skip to document'),
@@ -32,6 +32,8 @@ export function documentLayout(page, pages, rendered) {
         h('div', { class: 'doc-breadcrumb' }, link('./docs.html', 'Documentation'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', {}, page.project), h('span', { 'aria-hidden': 'true' }, '/'), h('span', {}, page.topic)),
         page.status ? h('span', { class: 'tag doc-status' }, page.status) : null,
         h('h1', { id: rendered.titleId || 'document-title' }, page.title), h('p', { class: 'doc-lede' }, page.summary),
+        play && /^(circuits?|circuit-.*|protoduino-examples)\.html$/.test(page.file)
+          ? link('./play.html', 'Play circuits in your browser →', { class: 'button button-small' }) : null,
         h('div', { class: 'doc-toolbar' }, h('p', { class: 'doc-source' }, h('span', {}, page.project), h('code', {}, page.source)),
           h('div', {}, link(page.sourceUrl, 'View on GitHub ↗'), rendered.raw ? link(rendered.raw, 'Download Markdown', { download: page.source.split('/').at(-1) }) : link('./assets/technical-report.pdf', 'Download PDF'))),
         h('p', { class: 'doc-snapshot' }, page.project === 'Protoduino' ? 'From the Protoduino revision bundled with Protosim. Hardware support in this guide does not imply simulator support; see the ' : isReport ? 'Rendered from the report’s HTML source in this build.' : 'Rendered from the repository Markdown in this build. ',

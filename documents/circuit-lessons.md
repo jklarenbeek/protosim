@@ -7,6 +7,30 @@ and compare the results.
 [Watch eight seconds of current reversing in the feedback oscillator](https://jklarenbeek.github.io/protosim/assets/circuit-replay.mp4).
 The clip uses the editor's renderer and 812 samples from the simulated AVR.
 
+## Play in the browser
+
+[Choose a lesson](https://jklarenbeek.github.io/protosim/play.html) by chip,
+sketch or question. Only the chosen document, firmware and engine need to
+load. Each circuit runs locally, including the two simulated cores on RP2.
+
+1. Open the [oscillator](https://jklarenbeek.github.io/protosim/play.html?lesson=feedback).
+   Predict how changing the capacitor will affect the output.
+2. Select C1 and enter 220 nF. Choose **Run with changes**. The drive
+   rises three times in 8 ms, compared with six at 100 nF.
+3. Pause and scrub the recording. The dots follow conventional branch
+   current. Probe A and B show net voltages. The rising edge count uses half
+   the supply voltage. A floating reading or an unknown current is a dash.
+4. Reset to restore the original experiment. Try the
+   [Pico 2 thermometer](https://jklarenbeek.github.io/protosim/play.html?lesson=rp-pico_weather)
+   or change the SD palette in
+   [Night train](https://jklarenbeek.github.io/protosim/play.html?lesson=marquee).
+
+A slow device can stop a run. Keep captures within 16 MiB and 90 seconds
+of wall time. The scope retains the latest 16,384 samples. **Replay** moves
+through the capture, while **Run firmware** starts the MCU from reset.
+The bundled source archive includes the simulator, build instructions and
+licenses. The desktop editor remains available for local workflows.
+
 ## Try a circuit
 
 [Teach an Uno to recognise digits or correct a missed wheel step](circuit-labs.md).

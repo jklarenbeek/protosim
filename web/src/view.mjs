@@ -71,7 +71,8 @@ function circuitShowcase(state) {
         button(item.label, 'replay', id, { key: id, 'aria-pressed': state.replay === id }))),
     el('figcaption', { 'aria-live': 'polite' },
       el('span', { id: 'replay-summary' }, clip.caption),
-      textLink(clip.lesson, 'Try this circuit →')));
+      state.play ? textLink('./play.html?lesson=' + (state.replay === 'replay' ? 'feedback' : state.replay), 'Play circuit →', { class: 'play-link' })
+        : textLink(clip.lesson, 'Try this circuit →')));
 }
 
 function hero(state) {
@@ -81,7 +82,7 @@ function hero(state) {
       el('h1', { id: 'hero-title' }, 'Small chips.', el('br'), el('span', {}, 'Big insight.')),
       el('p', { class: 'hero-description' }, 'Run AVR and RP2 firmware on your computer. Wire up a virtual board in ',
         textLink('./circuits.html', 'protosim-circuit'), ', watch current flow and probe voltages as your code runs.'),
-      el('div', { class: 'hero-actions' }, textLink('#start', 'Start simulating', { class: 'button' }),
+      el('div', { class: 'hero-actions' }, state.play ? textLink('./play.html', 'Play all circuits', { class: 'button' }) : textLink('#start', 'Start simulating', { class: 'button' }),
         textLink('./circuits.html', 'Circuit editor guide', { class: 'button button-outline' })),
       el('p', { class: 'hero-footnote' }, 'Built for ', textLink(protoduino, 'Protoduino'), '. ', textLink(`${repo}/releases`, 'Download Linux packages'), '.')),
     circuitShowcase(state));

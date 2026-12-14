@@ -14,9 +14,14 @@ export async function session(factory, doc, firmware, live = false) {
   if (json.length > 1048576 || !firmware.length || firmware.length > 4194304)
     throw Error('Check the circuit or firmware size.');
   if (!Number.isInteger(ms) || ms < 1 || ms > 60000) throw Error('Choose 1 to 60000 ms.');
-  let events = [], room = 0;
-  const queue = [], switches = new Map(), errors = [];
-  const report = line => { if (errors.length < 8) errors.push(line.slice(0, 256)); };
+  let events = [],
+    room = 0;
+  const queue = [],
+    switches = new Map(),
+    errors = [];
+  const report = (line) => {
+    if (errors.length < 8) errors.push(line.slice(0, 256));
+  };
   const sim = await factory({
     printErr: report,
     print(line) {
@@ -38,7 +43,15 @@ export async function session(factory, doc, firmware, live = false) {
   const fs = sim.FS;
   fs.writeFile('lesson.elf', firmware);
   fs.writeFile('board.json', json);
-  const args = ['lesson.elf', '--warp', '--circuit', 'board.json', '--circuit-flow', '--circuit-trace', live ? '-' : 'trace'];
+  const args = [
+    'lesson.elf',
+    '--warp',
+    '--circuit',
+    'board.json',
+    '--circuit-flow',
+    '--circuit-trace',
+    live ? '-' : 'trace',
+  ];
   if (core === 'avr') args.push('-m', target, '-f', String(hz || 16000000));
   if (soft) args.push('--soft-uart', 'B0,B1,' + baud);
   if (live) args.push('--uart0-baud', String(baud), '--circuit-console');
@@ -54,7 +67,8 @@ export async function session(factory, doc, firmware, live = false) {
       queue.push(...bytes);
     },
     toggle(id, value) {
-      if (live && Object.hasOwn(doc.components, id) && doc.components[id].kind === 'switch') switches.set(id, !!value);
+      if (live && Object.hasOwn(doc.components, id) && doc.components[id].kind === 'switch')
+        switches.set(id, !!value);
     },
     // Negative means yield, zero means a clean stop. Native steps are never split.
     advance() {
@@ -66,8 +80,11 @@ export async function session(factory, doc, firmware, live = false) {
         events = [];
         return { done: !code, elapsed, batch };
       }
-      if (fs.stat('trace').size > 16777216) throw Error('Trace exceeds 16 MiB. Shorten the run or increase tickUs.');
-      return code ? { elapsed } : { done: true, elapsed, trace: fs.readFile('trace'), uart: fs.readFile('uart') };
+      if (fs.stat('trace').size > 16777216)
+        throw Error('Trace exceeds 16 MiB. Shorten the run or increase tickUs.');
+      return code
+        ? { elapsed }
+        : { done: true, elapsed, trace: fs.readFile('trace'), uart: fs.readFile('uart') };
     },
   };
 }

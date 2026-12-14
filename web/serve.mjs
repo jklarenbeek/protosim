@@ -4,7 +4,7 @@ import { resolve, extname, sep } from 'node:path';
 import { buildSite, output } from './build.mjs';
 
 await buildSite();
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.json': 'application/json', '.xml': 'application/xml' };
+const types = { '.wasm': 'application/wasm', '.mjs': 'text/javascript; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.json': 'application/json', '.xml': 'application/xml' };
 const port = Number(process.env.PORT || 4173);
 const server = createServer(async (req, res) => {
   try {

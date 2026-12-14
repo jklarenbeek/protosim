@@ -20,7 +20,9 @@ function advance() {
     else if (!live) schedule();
     // Live batches wait for acknowledgement. Background tabs cannot
     // accumulate trace data while painting is suspended.
-  } catch (error) { fail(error); }
+  } catch (error) {
+    fail(error);
+  }
 }
 function schedule() {
   if (!pending) {
@@ -42,5 +44,7 @@ self.onmessage = async ({ data }) => {
       paused = data.pause;
       if (!paused) schedule();
     } else if (data.next) schedule();
-  } catch (error) { fail(error); }
+  } catch (error) {
+    fail(error);
+  }
 };
