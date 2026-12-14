@@ -71,6 +71,15 @@ of the optional solver in CS11.
 | Order | Depends on | Acceptance gate | Status |
 | --- | --- | --- | --- |
 | CS30 | CS29 | Showcase editor recordings on the home page. Link the guide from the main menu and library. Verify search, playback, mobile access and static links. | Verified |
+| CS30a | CS30 | Upgrade a warm mobile cache and keep the preview in the first screen. | Verified |
+| CS31 | CS30a | Run the existing simulator in an isolated Web Worker with optional board and device modules. | Ready |
+| CS32 | CS31 | Package the pinned examples and compare their traces and serial bytes with Linux. | Waiting |
+| CS33 | CS32 | Play every lesson from Pages, vary inputs, measure results and replay. | Waiting |
+| CS34 | CS33 | Place, move, wire and edit components in the browser. | Waiting |
+| CS35 | CS34 | Drive the serial terminal and inspect analog and digital signals by cycle. | Waiting |
+| CS36 | CS35 | Render display, storage and pixel events at the playhead. | Waiting |
+| CS37 | CS36 | Round-trip circuit files, save locally and share a link. | Waiting |
+| CS38 | CS37 | Offer optional local firmware compilation in the browser. | Waiting |
 
 ## CS01 · JSON document
 
@@ -545,5 +554,17 @@ queries and guide links passed at widths of 320, 390, 680, 701, 768, 820,
 1101 and 1360 pixels. The guide opened without JavaScript at 390 pixels.
 The first lesson ran with `python3 scripts/circuit-examples.py --example marquee --run`.
 
-The next independent decision is CS11, the optional solver adapter.
+CS11, the optional solver adapter, remains independent.
 Physical measurements stay in the board campaign.
+
+## CS30a · Keep mobile navigation consistent across releases
+
+With v1.0.22 in the browser cache, new HTML loaded the old site.js,
+which restored the previous illustration and menu. Documentation had
+its own newer script. Each generated page now references its matching
+content-hashed CSS and JS. Links remain usable while scripts load.
+
+On a cached upgrade in Chrome, the guide and the homepage kept Circuits.
+At 390 × 664 the video moved from y=614 to y=267. The preview was visible
+at 320, 390, 412, 680, 701, 768 and 1360 pixels. All 19 site tests passed.
+Next take CS31. Keep the existing desktop editor and JSON format usable.

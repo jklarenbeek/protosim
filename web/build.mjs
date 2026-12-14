@@ -38,10 +38,10 @@ export function verifyJarenSources() {
   return [...seen].sort();
 }
 
-function shell(page, content, catalog = null) {
-  const html = '<!doctype html>\n' + renderToString(h('html', { lang: 'en', 'data-theme': 'dark' }, docsHead(page),
+function shell(assets, page, content, catalog = null) {
+  const html = '<!doctype html>\n' + renderToString(h('html', { lang: 'en', 'data-theme': 'dark' }, docsHead(page, assets['docs.css']),
     h('body', {}, content, catalog ? h('script', { type: 'application/json', id: 'document-catalog' }, 'DOCUMENT_CATALOG_PLACEHOLDER') : null,
-      h('script', { type: 'module', src: './assets/docs.js' }))));
+      h('script', { type: 'module', src: assets['docs.js'] }))));
   return catalog ? html.replace('DOCUMENT_CATALOG_PLACEHOLDER', () => JSON.stringify(catalog).replace(/</g, '\\u003c')) : html;
 }
 
@@ -53,12 +53,32 @@ export async function buildSite() {
     await rm(output, { recursive: true });
   }
   await mkdir(resolve(output, 'assets'), { recursive: true });
-  await build({ entryPoints: { site: resolve(root, 'web/src/client.mjs'), docs: resolve(root, 'web/src/docs-client.mjs') }, outdir: resolve(output, 'assets'), bundle: true, minify: true, format: 'esm', platform: 'browser', target: ['es2022'], logLevel: 'info', metafile: true }).then(async result => {
-    await writeFile(resolve(output, 'build-manifest.json'), JSON.stringify({ framework: 'JarenJS', sources, inputs: Object.keys(result.metafile.inputs).sort() }, null, 2));
-  });
-  await build({ entryPoints: { site: resolve(root, 'web/src/styles.css'), docs: resolve(root, 'web/src/docs.css') }, outdir: resolve(output, 'assets'), bundle: true, minify: true, logLevel: 'info' });
+  // The client hydrates the whole page. An older client can overwrite newer HTML.
+  const assets = {};
+  const inputs = new Set();
+  for (const [ext, entries] of Object.entries({
+    js: { site: 'client.mjs', docs: 'docs-client.mjs' },
+    css: { site: 'styles.css', docs: 'docs.css' },
+  })) {
+    const result = await build({
+      entryPoints: Object.entries(entries).map(([out, file]) => ({ out, in: resolve(root, 'web/src', file) })),
+      outdir: resolve(output, 'assets'), entryNames: '[name]-[hash]', bundle: true,
+      minify: true, format: 'esm', platform: 'browser', target: ['es2022'], metafile: true,
+    });
+    for (const input of Object.keys(result.metafile.inputs)) inputs.add(input);
+    for (const [file, info] of Object.entries(result.metafile.outputs)) {
+      const name = Object.keys(entries).find(key => resolve(info.entryPoint) === resolve(root, 'web/src', entries[key]));
+      if (!name) throw new Error('Unmapped entry point ' + file);
+      assets[name + '.' + ext] = './' + relative(output, file).split(sep).join('/');
+    }
+  }
+  await writeFile(resolve(output, 'build-manifest.json'), JSON.stringify({
+    framework: 'JarenJS', sources, assets, inputs: [...inputs].sort(),
+  }, null, 2));
   const template = await readFile(resolve(root, 'web/index.html'), 'utf8');
-  await writeFile(resolve(output, 'index.html'), template.replace('<!--APP-->', () => renderToString(siteView(initialState))));
+  await writeFile(resolve(output, 'index.html'), template
+    .replace('./assets/site.css', assets['site.css']).replace('./assets/site.js', assets['site.js'])
+    .replace('<!--APP-->', () => renderToString(siteView(initialState))));
   await cp(resolve(root, 'web/public'), resolve(output, 'assets'), { recursive: true });
   await mkdir(resolve(output, 'schemas/protosim-circuit'), { recursive: true });
   await cp(resolve(root, 'schemas/protosim-circuit.schema.json'), resolve(output, 'schemas/protosim-circuit/0.1'));
@@ -72,7 +92,7 @@ export async function buildSite() {
     protoduino: /^version=(\S+)/m.exec(properties)?.[1],
   };
   if (!versions.protosim || !versions.protoduino) throw new Error('Missing documentation source version');
-  await writeFile(resolve(output, 'docs.html'), shell(libraryPage, libraryLayout(catalog, versions), catalog));
+  await writeFile(resolve(output, 'docs.html'), shell(assets, libraryPage, libraryLayout(catalog, versions), catalog));
   await writeFile(resolve(output, 'docs-manifest.json'), JSON.stringify(catalog.map(({ text, ...page }) => page), null, 2));
   for (const page of pages) {
     const repo = repositories[page.project];
@@ -81,7 +101,7 @@ export async function buildSite() {
       ? { html: (await Promise.all([1, 2, 3, 4].map(n => readFile(resolve(root, `documents/report/part${n}.html`), 'utf8')))).join('\n').replace(/<(\/?)h1>/g, '<$1h2>'), headings: [] }
       : await renderDocument(page, pages, root, output);
     rendered.html = rendered.html.replace(/<table\b/g, '<div class="doc-table-wrap" tabindex="0" role="region" aria-label="Documentation table"><table').replace(/<\/table>/g, '</table></div>');
-    await writeFile(resolve(output, page.file), shell(page, documentLayout(page, pages, rendered)).replace('DOCUMENT_BODY_PLACEHOLDER', () => rendered.html));
+    await writeFile(resolve(output, page.file), shell(assets, page, documentLayout(page, pages, rendered)).replace('DOCUMENT_BODY_PLACEHOLDER', () => rendered.html));
   }
   await writeFile(resolve(output, '.nojekyll'), '');
   await writeFile(resolve(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'docs.html', ...pages.map(p => p.file)].map(file => `<url><loc>https://jklarenbeek.github.io/protosim/${file}</loc></url>`).join('')}</urlset>`);

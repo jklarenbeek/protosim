@@ -6,11 +6,11 @@ import { libraryState, libraryView } from './docs-library.mjs';
 const link = (href, title, props = {}) => h('a', { href, ...props }, title);
 export const libraryPage = { file: 'docs.html', title: 'The documentation library', summary: 'Explore the Protosim and Protoduino guides, APIs, examples and engineering notes. Search the Markdown from both repositories in one place.' };
 
-export function docsHead(page) {
+export function docsHead(page, stylesheet) {
   return h('head', {}, h('meta', { charset: 'utf-8' }), h('meta', { name: 'viewport', content: 'width=device-width, initial-scale=1' }),
     h('meta', { name: 'theme-color', content: '#101415' }), h('meta', { name: 'description', content: page.summary }),
     h('title', {}, `${page.title} — Protosim`), h('link', { rel: 'canonical', href: `https://jklarenbeek.github.io/protosim/${page.file}` }),
-    h('link', { rel: 'icon', href: './assets/favicon.svg', type: 'image/svg+xml' }), h('link', { rel: 'stylesheet', href: './assets/docs.css' }));
+    h('link', { rel: 'icon', href: './assets/favicon.svg', type: 'image/svg+xml' }), h('link', { rel: 'stylesheet', href: stylesheet }));
 }
 
 function navigation(page, pages) {

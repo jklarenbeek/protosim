@@ -63,12 +63,12 @@
   .intro-inner>a>span{font-size:.8125rem}
   .hero-actions .button{flex:1 1 auto}
 }
-@media(max-width:700px) and (scripting:none){
-  .site-header{position:static}
-  .header-inner{height:auto;flex-wrap:wrap;gap:4px;padding-block:12px}
-  .menu-button{display:none}
-  .nav{display:flex;position:static;flex-wrap:wrap;border:0;background:none;padding:0;gap:4px 16px}
-  .nav .button{margin-top:0}
+@media(max-width:700px){
+  :root:not(.js) .site-header{position:static}
+  :root:not(.js) .header-inner{height:auto;flex-wrap:wrap;gap:4px;padding-block:12px}
+  :root:not(.js) .menu-button{display:none}
+  :root:not(.js) .nav{display:flex;position:static;flex-wrap:wrap;border:0;background:none;padding:0;gap:4px 16px}
+  :root:not(.js) .nav .button{margin-top:0}
 }
 @media(max-width:375px){
   .hero h1{font-size:15vw}
@@ -76,4 +76,17 @@
   .intro-inner>a{border-left:0;padding:0}
   .intro-inner strong{margin-bottom:3px}
   .replay-picker button{font-size:.75rem}
+}
+
+/* Keep the demonstration within reach before the longer introduction. */
+@media(max-width:800px){
+  .hero{gap:16px;padding-block:24px 32px;min-height:0}
+  .hero-copy{display:contents}
+  .hero .eyebrow,.hero h1{order:-2;margin:0}
+  .hero h1{font-size:clamp(2.5rem,10vw,3.8rem)}
+  .hero-visual{order:-1;margin:0}
+  .hero-description,.hero-footnote{margin:0}
+}
+@media(max-width:700px){
+  .nav.is-open{max-height:calc(100dvh - 70px);overflow-y:auto}
 }

@@ -5,6 +5,10 @@ publishes that directory through the repository's existing Pages deployment.
 It uses **JarenJS from `libraries/jarenjs`**, pinned by the Git submodule.
 No JarenJS package is downloaded from npm.
 
+Each HTML page references the content-hashed bundles listed in
+`build-manifest.json`. Check a release with a previous page in the browser
+cache. On phones the recording follows the headline.
+
 ## Develop
 
 Use Node.js 24 or newer. From the repository root:

@@ -241,7 +241,7 @@ test('the reader renders syntax colors, Mermaid SVG and section navigation in st
   const library = await readFile(resolve(output, 'docs.html'), 'utf8');
   assert.match(library, /href="\.\/protoduino-scheduler.html"/);
   assert.match(library, /id="document-catalog"/);
-  const styles = await readFile(resolve(output, 'assets/docs.css'), 'utf8');
+  const styles = await readFile(resolve(output, library.match(/rel="stylesheet" href="([^"]+)"/)[1]), 'utf8');
   assert.ok(styles.includes('.site-header') && styles.includes('.md-anchor') && styles.includes('.tok-kw'), 'The reader must include the site and Markdown component styles');
   assert.doesNotMatch(styles, /@import/, 'Package styles must be bundled into the deployed stylesheet');
 });
@@ -277,4 +277,18 @@ test('the first render contains real content without requiring JavaScript', asyn
   const manifest = JSON.parse(await readFile(resolve(output, 'build-manifest.json'), 'utf8'));
   assert.ok(manifest.inputs.some(path => path.includes('libraries/jarenjs/packages/view/')));
   assert.ok(manifest.inputs.every(path => !path.includes('node_modules/@jarenjs/')));
+});
+
+test('every page uses its matching content-addressed client and stylesheet', async () => {
+  const { assets } = JSON.parse(await readFile(resolve(output, 'build-manifest.json')));
+  for (const name of (await readdir(output)).filter(name => name.endsWith('.html'))) {
+    const group = name === 'index.html' ? 'site' : 'docs';
+    const html = await readFile(resolve(output, name), 'utf8');
+    for (const ext of ['css', 'js']) {
+      const url = assets[group + '.' + ext];
+      assert.match(url, /^\.\/assets\/(site|docs)-[A-Z0-9]+\.(css|js)$/);
+      assert.ok(html.includes('="' + url + '"'), name);
+    }
+    assert.match(html, /id="site-nav".*?href="\.\/circuits.html">Circuits<\/a>/s);
+  }
 });
