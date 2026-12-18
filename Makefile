@@ -60,90 +60,12 @@ ifeq ($(BRAMBLE),1)
     LDFLAGS += -lm
 endif
 
-GUI ?= 0
-CIRCUIT ?= $(GUI)
-ANALOG ?= 1
-BUS ?= 1
-SD ?= 1
-PIXELS ?= 1
-# Circuits use strict JSON and whole documents. Preserve UTF-8 validation
-# and fast decimal conversions for the live trace reader.
-JSON_CFLAGS = -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_UTILS=1 -DYYJSON_DISABLE_NON_STANDARD=1
-ifeq ($(CIRCUIT),1)
-    CFLAGS += -DPROTOSIM_CIRCUIT -Ibuild/circuit -Isrc/circuit $(JSON_CFLAGS)
-    CS_OBJS = src/circuit/document.o build/circuit/yyjson.o src/circuit/worker.o src/circuit/digital.o src/circuit/current.o src/circuit/avr_pwm.o
-    ifeq ($(PIXELS),1)
-        CFLAGS += -DCS_PIXEL_DECODER
-        CS_OBJS += src/circuit/pixels.o
-    endif
-    ifeq ($(ANALOG),1)
-        CFLAGS += -DCS_ANALOG
-        CS_OBJS += src/circuit/analog.o
-    endif
-    ifeq ($(BUS),1)
-        CFLAGS += -DCS_BUS
-        ifeq ($(SD),1)
-            CFLAGS += -DCS_SD
-            CS_OBJS += src/circuit/sdcard.o src/circuit/sdmedia.o
-        endif
-        CS_OBJS += src/circuit/bus.o src/circuit/bus_avr.o src/circuit/oled.o
-        ifeq ($(BRAMBLE),1)
-            CS_OBJS += src/circuit/bus_rp.o
-        endif
-    endif
-    LDFLAGS += -lm
-endif
-OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o $(CS_OBJS)
+# The circuit simulator, editor and lab moved to protocircuit. The
+# PROTOSIM_CIRCUIT hooks in protosim.c and uart_replay.c stay until a plugin
+# interface replaces them: protocircuit compiles them from its vendor/protosim.
+OBJS = $(SRCS:.c=.o) build/sim_gdb_local.o
 
 all: $(TARGET)
-
-ifeq ($(GUI),1)
-ifneq ($(CIRCUIT),1)
-    $(error GUI=1 requires CIRCUIT=1)
-endif
-# Linux SDK fallback for hosts with an SDL3 runtime and unpacked headers.
-# Use the normal pkg-config package wherever it is available.
-ifneq ($(OS),Windows_NT)
-ifeq ($(shell test -f build/circuit/SDL3/SDL.h && ! pkg-config --exists sdl3 && uname -s),Linux)
-GUI_CFLAGS ?= $(shell pkg-config --cflags cairo)
-GUI_LIBS ?= -l:libSDL3.so.0 $(shell pkg-config --libs cairo)
-endif
-endif
-GUI_CFLAGS ?= $(shell pkg-config --cflags sdl3 cairo)
-GUI_LIBS ?= $(shell pkg-config --libs sdl3 cairo)
-GUI_COMPILE = $(CC) -std=gnu11 -O2 -Wall -Iinclude -Ibuild/circuit $(JSON_CFLAGS) $(GUI_CFLAGS)
-GUI_TARGET = bin/protosim-circuit$(suffix $(TARGET))
-GUI_SRCS = src/circuit/edit_core.c src/circuit/desktop.c src/circuit/editor.c src/circuit/session.c src/circuit/record.c src/circuit/view.c src/circuit/terminal.c
-all: $(GUI_TARGET)
-build/circuit/clay.h: scripts/circuit-deps.py
-	$(PYTHON) $< clay.h
-$(GUI_TARGET): $(GUI_SRCS) src/circuit/instruments.h src/circuit/record.h src/circuit/edit_core.h src/circuit/desktop.h src/circuit/models.h src/circuit/terminal.h build/circuit/clay.h src/circuit/document.o build/circuit/yyjson.o | $(TARGET)
-	$(GUI_COMPILE) $(GUI_SRCS) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o $@
-.PHONY: test-circuit-gui test-circuit-sd
-test-circuit-sd: tests/test_circuit_sd.c src/circuit/sdcard.c src/circuit/sdmedia.c src/circuit/sdcard.h | $(GUI_TARGET)
-	$(CC) -std=gnu11 -Wall -O2 -Isrc/circuit $(filter %.c,$^) -o build/circuit/test-sd$(suffix $(TARGET))
-	$(if $(filter Windows_NT,$(OS)),build\circuit\test-sd.exe,build/circuit/test-sd)
-test-circuit-gui: test-circuit-sd $(GUI_TARGET) tests/test_circuit_gui.c tests/test_circuit_oled.c tests/test_circuit_pixels.c src/circuit/pixels.c
-	$(GUI_COMPILE) -Isrc/circuit tests/test_circuit_gui.c tests/test_circuit_oled.c tests/test_circuit_pixels.c src/circuit/pixels.c src/circuit/oled.c $(filter-out src/circuit/desktop.c,$(GUI_SRCS)) src/circuit/document.o build/circuit/yyjson.o $(GUI_LIBS) -lm -o build/circuit/test-editor$(suffix $(TARGET))
-	$(if $(filter Windows_NT,$(OS)),build\circuit\test-editor.exe,build/circuit/test-editor)
-	$(PYTHON) tests/test_circuit_gui.py
-endif
-
-build/circuit/yyjson.h: scripts/circuit-deps.py
-	$(PYTHON) $< yyjson.h
-build/circuit/yyjson.c: scripts/circuit-deps.py
-	$(PYTHON) $< yyjson.c
-build/circuit/yyjson.o: build/circuit/yyjson.c build/circuit/yyjson.h
-	$(CC) -O2 $(JSON_CFLAGS) -c $< -o $@
-ifeq ($(CIRCUIT),1)
-src/protosim.o $(filter src/circuit/%,$(CS_OBJS)): include/circuit.h build/circuit/yyjson.h src/circuit/worker.h include/sim.h
-src/circuit/analog.o src/circuit/current.o: src/circuit/models.h
-src/circuit/worker.o src/circuit/digital.o src/circuit/current.o src/circuit/bus.o: FORCE
-src/circuit/worker.o src/circuit/bus.o src/circuit/bus_avr.o src/circuit/bus_rp.o src/circuit/oled.o: src/circuit/bus.h
-src/circuit/worker.o src/circuit/bus.o src/circuit/sdcard.o src/circuit/sdmedia.o: src/circuit/sdcard.h
-src/circuit/bus_rp.o: src/circuit/bus_rp.c build/bramble/include/emulator.h
-	$(CC) -O2 -Wall -Iinclude -Ibuild/circuit $(BRAMBLE_INC) $(JSON_CFLAGS) -c src/circuit/bus_rp.c -o $@
-endif
 
 $(OBJS) $(BRAMBLE_OBJS): Makefile
 # BRAMBLE can change between invocations without touching the Makefile.
@@ -275,12 +197,10 @@ endif
 
 clean:
 ifeq ($(OS),Windows_NT)
-	-del /Q src\circuit\*.o build\circuit\*.o bin\protosim-circuit.exe 2>nul
 	-del /Q src\*.o bin\protosim.exe build\sim_gdb_local.* build\version.h 2>nul
 	@if exist build\bramble rmdir /S /Q build\bramble
 	@echo Cleanup complete.
 else
-	rm -f src/circuit/*.o build/circuit/*.o bin/protosim-circuit
 	rm -f src/*.o $(TARGET) build/sim_gdb_local.* build/version.h
 	rm -rf build/bramble
 	rm -rf *.elf *.hex

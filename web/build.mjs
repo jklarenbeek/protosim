@@ -1,4 +1,3 @@
-import { publishLab } from './lab/build.mjs';
 import { build } from 'esbuild';
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { realpathSync, existsSync } from 'node:fs';
@@ -55,12 +54,11 @@ export async function buildSite() {
   }
   await mkdir(resolve(output, 'assets'), { recursive: true });
   // The client hydrates the whole page. An older client can overwrite newer HTML.
-  const play = process.env.PROTOSIM_PLAY === '1';
   const assets = {};
   const inputs = new Set();
   for (const [ext, entries] of Object.entries({
-    js: { site: 'client.mjs', docs: 'docs-client.mjs', ...(play && {lab: '../lab/client.mjs'}) },
-    css: { site: 'styles.css', docs: 'docs.css', ...(play && {lab: '../lab/lab.css'}) },
+    js: { site: 'client.mjs', docs: 'docs-client.mjs' },
+    css: { site: 'styles.css', docs: 'docs.css' },
   })) {
     const result = await build({
       entryPoints: Object.entries(entries).map(([out, file]) => ({ out, in: resolve(root, 'web/src', file) })),
@@ -80,14 +78,14 @@ export async function buildSite() {
   const template = await readFile(resolve(root, 'web/index.html'), 'utf8');
   await writeFile(resolve(output, 'index.html'), template
     .replace('./assets/site.css', assets['site.css']).replace('./assets/site.js', assets['site.js'])
-    .replace('<!--APP-->', () => renderToString(siteView({ ...initialState, play, workbench: play && process.env.PROTOSIM_WORKBENCH === '1' }))));
+    .replace('<!--APP-->', () => renderToString(siteView(initialState))));
   await cp(resolve(root, 'web/public'), resolve(output, 'assets'), { recursive: true });
+  // The circuit schemas' $ids still point here (protocircuit P12), so Pages keeps serving them.
   for (const name of ['protosim-circuit', 'protosim-edit']) {
     await mkdir(resolve(output, 'schemas', name), { recursive: true });
     await cp(resolve(root, 'schemas', name + '.schema.json'), resolve(output, 'schemas', name, '0.1'));
   }
   await cp(resolve(root, 'documents/Protosim_Protoduino_Functional_Technical_Report.pdf'), resolve(output, 'assets/technical-report.pdf'));
-  const lessons = play ? await publishLab(root, output, assets) : [];
   const documents = await collectDocuments(root);
   const pages = [...documents, reportPage];
   const catalog = pages.map(({ markdown, ...page }) => page);
@@ -104,13 +102,13 @@ export async function buildSite() {
     page.sourceUrl = `${repo.url}/blob/${repo.ref}/${page.source}`;
     const rendered = page.file === 'report.html'
       ? { html: (await Promise.all([1, 2, 3, 4].map(n => readFile(resolve(root, `documents/report/part${n}.html`), 'utf8')))).join('\n').replace(/<(\/?)h1>/g, '<$1h2>'), headings: [] }
-      : await renderDocument(page, pages, root, output, lessons);
+      : await renderDocument(page, pages, root, output);
     rendered.html = rendered.html.replace(/<table\b/g, '<div class="doc-table-wrap" tabindex="0" role="region" aria-label="Documentation table"><table').replace(/<\/table>/g, '</table></div>');
-    await writeFile(resolve(output, page.file), shell(assets, page, documentLayout(page, pages, rendered, play)).replace('DOCUMENT_BODY_PLACEHOLDER', () => rendered.html));
+    await writeFile(resolve(output, page.file), shell(assets, page, documentLayout(page, pages, rendered)).replace('DOCUMENT_BODY_PLACEHOLDER', () => rendered.html));
   }
   await writeFile(resolve(output, '.nojekyll'), '');
-  await writeFile(resolve(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'docs.html', ...(play ? ['play.html'] : []), ...pages.map(p => p.file)].map(file => `<url><loc>https://jklarenbeek.github.io/protosim/${file}</loc></url>`).join('')}</urlset>`);
-  console.log(`Built ${pages.length + 2 + Number(play)} pages in dist/site using ${sources.join(', ')} from the JarenJS submodule.`);
+  await writeFile(resolve(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'docs.html', ...pages.map(p => p.file)].map(file => `<url><loc>https://jklarenbeek.github.io/protosim/${file}</loc></url>`).join('')}</urlset>`);
+  console.log(`Built ${pages.length + 2} pages in dist/site using ${sources.join(', ')} from the JarenJS submodule.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildSite();

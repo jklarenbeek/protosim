@@ -53,21 +53,9 @@ if ($LASTEXITCODE) { throw 'Protosim build failed' }
 .\bin\protosim.exe --version`,
   },
 };
-export const circuitReplays = {
-  marquee: {
-    label: 'RGBW strip', poster: 'marquee', lesson: './circuit-components.html#sd-cards-and-rgbw-strips',
-    caption: 'An Uno reads a color palette from an SD card and lights 144 LEDs.',
-  },
-  cartographer: {
-    label: 'Mapping car', poster: 'cartographer', lesson: './circuit-labs.html#start-with-the-missing-step',
-    caption: 'The car corrects a missed wheel step as it draws a map on the OLED.',
-  },
-  replay: {
-    label: 'Oscillator', poster: 'editor', lesson: './circuits.html#run-the-feedback-oscillator',
-    caption: 'Current reverses as a capacitor charges and discharges.',
-  },
-};
-export const initialState = { replay: 'marquee', target: 'avr', recipe: 'profile', os: 'linux', example: 'profile', query: '', category: 'All', menu: false, paused: false, copied: '' };
+// The circuit simulator, editor and lessons moved to protocircuit.
+export const protocircuit = 'https://jipinx.nl/protocircuit/';
+export const initialState = { target: 'avr', recipe: 'profile', os: 'linux', example: 'profile', query: '', category: 'All', menu: false, paused: false, copied: '' };
 export const examples = {
   profile: { label: 'Profiling', title: 'Find the work behind the wait.', description: 'The demo spends most of its cycles in uart_tx. The report makes the cost of serial output visible alongside the compute function.', command: 'bin/protosim examples/demo/demo.elf --profile --max-steps 1000000', caption: 'Excerpt from the README’s recorded AVR demo. Sample results, not a live browser simulation.', lines: ['[PROF] Flat performance profile', 'Function       Self cycles    Calls', 'uart_tx          1,645,845       92', 'compute             16,330       71', 'main                 1,002        1', 'uart_send              248        1', 'uart_init               15        1', '', 'Simulated time: 103.987 ms @ 16 MHz'], bars: [['uart_tx', '98.92%', 98.92], ['compute', '0.98%', 0.98], ['main', '0.06%', 0.06]] },
   coverage: { label: 'Coverage', title: 'Know which code you reached.', description: 'A never-reached function is a useful question. Is it dead code, or does the scenario need more input or a larger step budget?', command: 'bin/protosim examples/demo/demo.elf --coverage --max-steps 1000000', caption: 'Per-function excerpt from the README’s AVR demo. Coverage is executed flash words, not source-line coverage.', lines: ['[COV] Code coverage report', 'Function             Words   Hit    Coverage', 'uart_init               12     8       66.7%', 'uart_tx                  7     5       71.4%', 'uart_send               12    11       91.7%', 'compute                 13    13      100.0%', 'unused_handler           4     0        0.0%', '', 'unused_handler: NEVER REACHED'], bars: [['compute', '100%', 100], ['uart_send', '91.7%', 91.7], ['unused_handler', '0%', 0]] },

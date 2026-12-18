@@ -23,6 +23,9 @@
 #include "stimulus.h"
 #include "uart_replay.h"
 #include "version.h"
+/* Circuit hooks. Protosim no longer builds them: protocircuit compiles this
+ * file with PROTOSIM_CIRCUIT and its own circuit.h. They stay until a plugin
+ * interface replaces them. */
 #ifdef PROTOSIM_CIRCUIT
 #include "circuit.h"
 #include "worker.h"

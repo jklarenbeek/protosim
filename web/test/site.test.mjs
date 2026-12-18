@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToString } from '@jarenjs/view';
 import { siteView } from '../src/view.mjs';
-import { availableRecipes, circuitReplays, commandFor, filterFlags, flags, initialState, selectTarget, setups, targets } from '../src/model.mjs';
+import { availableRecipes, commandFor, filterFlags, flags, initialState, protocircuit, selectTarget, setups, targets } from '../src/model.mjs';
 import { verifyJarenSources } from '../build.mjs';
 import { collectDocuments, resolveDocumentLink, reportPage, repositories } from '../docs.mjs';
 import { filterDocuments, libraryState } from '../src/docs-library.mjs';
@@ -102,7 +102,7 @@ test('all generated links to Protoduino source match files in the pinned checkou
 test('all generated internal links, assets and fragment identifiers exist under the project subpath', async () => {
   const files = (await readdir(output)).filter(name => name.endsWith('.html'));
   const manifest = JSON.parse(await readFile(resolve(output, 'docs-manifest.json'), 'utf8'));
-  assert.equal(files.length, manifest.length + (files.includes('play.html') ? 3 : 2));
+  assert.equal(files.length, manifest.length + 2);
   const cache = new Map(await Promise.all(files.map(async file => [resolve(output, file), await readFile(resolve(output, file), 'utf8')])));
   const failures = [];
   for (const [file, html] of cache) {
@@ -159,41 +159,15 @@ test('documentation search finds body text and combines repository and topic fil
   assert.equal(filterDocuments(documents, libraryState).length, documents.length);
 });
 
-test('the editor guide is visible on the homepage, in the library and in reader navigation', async () => {
-  const page = name => readFile(resolve(output, name), 'utf8');
-  const home = await page('index.html');
-  for (const html of [home, await page('docs.html'), await page('guide.html')]) {
-    const menu = html.match(/<nav [^>]*id="site-nav"[^>]*>(.*?)<\/nav>/s)?.[1];
-    assert.match(menu, /href="\.\/circuits\.html">Circuits<\/a>/);
-  }
-  assert.match(home, /href="\.\/circuits\.html"[^>]*>Circuit editor guide<\/a>/);
-  for (const url of ['circuits.html#desktop-circuit-editor', 'circuit-lessons.html', 'circuit-components.html', 'circuit-labs.html']) {
-    assert.ok(home.includes(`href="./${url}"`), url);
-  }
-  assert.match(await page('docs.html'), /class="library-starts".*?href="\.\/circuits\.html".*?<strong>protosim-circuit<\/strong>/s);
-  const documents = await collectDocuments(fileURLToPath(new URL('../../', import.meta.url)));
-  for (const query of ['protosim-circuit', 'protosim circuit', 'circuit', 'circuit editor', 'circuit simulator']) {
-    assert.equal(filterDocuments(documents, { ...libraryState, query })[0]?.file, 'circuits.html', query);
-  }
-});
-
-test('each recording has a poster, native playback controls and a working lesson link', async () => {
+test('the homepage says where circuits went, and no page links the moved guides', async () => {
   const home = await readFile(resolve(output, 'index.html'), 'utf8');
-  assert.ok(home.includes(`src="./assets/circuit-${initialState.replay}.mp4"`));
-  assert.deepEqual(Object.keys(circuitReplays).sort(), ['cartographer', 'marquee', 'replay']);
-  for (const [id, clip] of Object.entries(circuitReplays)) {
-    const html = renderToString(siteView({ ...initialState, replay: id }));
-    const video = html.match(/<video [^>]+>/)?.[0];
-    assert.match(video, /\bcontrols\b/);
-    assert.doesNotMatch(video, /\bautoplay\b/);
-    assert.ok(video.includes(`src="./assets/circuit-${id}.mp4"`));
-    const poster = video.match(/poster="([^"]+)"/)[1];
-    assert.ok((await stat(resolve(output, poster))).size > 0);
-    assert.ok((await stat(resolve(output, 'assets', `circuit-${id}.mp4`))).size > 0);
-    const [file, fragment] = clip.lesson.split('#');
-    assert.ok(html.includes(`href="${clip.lesson}"`));
-    assert.ok((await readFile(resolve(output, file), 'utf8')).includes(`id="${fragment}"`));
+  assert.match(home, /id="moved-title"[^>]*>protocircuit</);
+  assert.ok(home.includes(`href="${protocircuit}"`));
+  for (const name of (await readdir(output)).filter(name => name.endsWith('.html'))) {
+    const html = await readFile(resolve(output, name), 'utf8');
+    assert.doesNotMatch(html, /href="\.\/(circuits?|circuit-[a-z-]+|play)\.html/, name);
   }
+  assert.ok(!existsSync(resolve(output, 'play.html')));
 });
 
 test('Protoduino release guides are accessible from the home page and by API name', async () => {
@@ -283,44 +257,13 @@ test('the first render contains real content without requiring JavaScript', asyn
 test('every page uses its matching content-addressed client and stylesheet', async () => {
   const { assets } = JSON.parse(await readFile(resolve(output, 'build-manifest.json')));
   for (const name of (await readdir(output)).filter(name => name.endsWith('.html'))) {
-    const group = name === 'index.html' ? 'site' : name === 'play.html' ? 'lab' : 'docs';
+    const group = name === 'index.html' ? 'site' : 'docs';
     const html = await readFile(resolve(output, name), 'utf8');
     for (const ext of ['css', 'js']) {
       const url = assets[group + '.' + ext];
-      assert.match(url, /^\.\/assets\/(site|docs|lab)-[A-Z0-9]+\.(css|js)$/);
+      assert.match(url, /^\.\/assets\/(site|docs)-[A-Z0-9]+\.(css|js)$/);
       assert.ok(html.includes('="' + url + '"'), name);
     }
-    if (group !== 'lab') assert.match(html, /id="site-nav".*?href="\.\/circuits.html">Circuits<\/a>/s);
   }
 });
 
-test('the lab serves every packaged example with its worker, source and firmware', async () => {
-  const { assets } = JSON.parse(await readFile(resolve(output, 'build-manifest.json')));
-  const home = await readFile(resolve(output, 'index.html'), 'utf8');
-  if (!assets['lab.js']) {
-    assert.ok(!home.includes('play.html'));
-    return;
-  }
-  assert.match(home, /play.html\?lesson=marquee/);
-  const html = await readFile(resolve(output, 'play.html'), 'utf8');
-  const guide = await readFile(resolve(output, 'circuit-lessons.html'), 'utf8');
-  const root = resolve(output, html.match(/data-engine="([^"]+)"/)[1]);
-  const entries = JSON.parse(html.match(/id="catalog">(.+?)<\/script>/s)[1]);
-  assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
-  assert.equal(entries.length, entries.some(e => e.target.startsWith('rp')) ? 106 : 84);
-  for (const name of ['avr.wasm','session.mjs','worker.mjs','sources.zip','editor.mjs','editor.wasm','api.mjs']) assert.ok((await stat(resolve(root,name))).size);
-  const workbench = html.includes('data-workbench="on"');
-  assert.equal(home.includes('class="workbench-link"'),workbench);
-  if(workbench) assert.match(home,/lesson=marquee&amp;mode=workbench/);
-  for (const name of ['workbench.mjs','workbench.wasm','workbench-host.mjs','workbench-sources.zip'])
-    assert.equal(existsSync(resolve(root,name)),workbench, name);
-  const compiler = html.includes('data-compiler="uno"');
-  assert.equal(existsSync(resolve(root, 'compiler.mjs')),compiler);
-  for (const entry of entries) {
-    assert.ok(guide.includes('href="./play.html?lesson=' + entry.id + '"'),entry.id);
-    assert.ok(html.includes('href="./play.html?lesson=' + entry.id + '"'));
-    const doc = JSON.parse(await readFile(resolve(root,entry.id+'.json')));
-    assert.equal(doc.lesson.target,entry.target);
-    assert.ok((await stat(resolve(root,entry.id+'.elf'))).size);
-  }
-});

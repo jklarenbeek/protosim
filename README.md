@@ -1,30 +1,10 @@
 # protosim 🚀
 
-**Run AVR, RP2040 and RP2350 Arm firmware on a desktop or in a browser.**
+**Run AVR, RP2040 and RP2350 Arm firmware on your computer.**
 
-[Play a circuit](https://jklarenbeek.github.io/protosim/play.html) with the actual
-example firmware. Try the [feedback oscillator](https://jklarenbeek.github.io/protosim/play.html?lesson=feedback)
-and change C1 from 100 to 220 nF. Choose **Edit circuit** to wire a new branch or **Connect** for a live serial terminal.
-Switch to [Workbench](https://jklarenbeek.github.io/protosim/play.html?lesson=marquee&mode=workbench) to use the desktop editor in your browser. The circuit and undo history follow you between modes.
-Open **Write Uno firmware** to compile a C++ sketch on a 16 MHz ATmega328P.
-The WebAssembly worker runs on your device.
-
-Use [protosim-circuit](documents/circuits.md), the desktop circuit simulator, to connect virtual parts
-to firmware, exchange versioned JSON schematics and record voltage and
-current traces. The [106 circuit lessons](documents/circuit-lessons.md)
-include an animated scope and an interactive UART terminal. Try the
-[weather station](examples/weather/weather.circuit.json) with a TMP102, an
-RGB indicator and a 128 × 64 OLED, or the [switched coil](examples/terrarium/terrarium.circuit.json).
-[Night train](examples/marquee/marquee.circuit.json) reads a colour palette
-from a simulated FAT32 SD card and animates a 144 LED/m RGBW strip.
-[Watch the replay](https://jklarenbeek.github.io/protosim/assets/circuit-marquee.mp4)
-or try the [Arduino sketch](documents/circuit-components.md#use-arduino-libraries).
-The [21 touch and robotics labs](documents/circuit-labs.md) include a mapping
-car, a self-balancing robot, eight autonomous circuits and a neural network
-that trains on the simulated Uno. [Watch the car draw its map](https://jklarenbeek.github.io/protosim/assets/circuit-cartographer.mp4).
-The [component guide](documents/circuit-components.md) includes datasheets and measured examples.
-After building simavr, use `make CIRCUIT=1` for the headless worker or
-`make GUI=1` for the worker and separate Clay, SDL3 and Cairo editor.
+The circuit simulator, its desktop editor and the circuit lessons moved
+to [protocircuit](https://jipinx.nl/protocircuit/). Protosim keeps running
+the firmware: protocircuit builds its circuit worker on Protosim's core.
 
 Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github.com/Night-Traders-Dev/Bramble) runs [RP2040 and RP2350 Arm firmware](#rp2040-and-rp2350) from `.elf` or `.uf2` files. Both backends support UART, GPIO, ADC, sleep and simulated time limits. Breakpoints, watches, register dumps, profiling, call graphs and coverage are AVR features. The [optimization campaign](documents/optimization-campaign.md) tracks tests, limitations and remaining work.
 
@@ -42,7 +22,6 @@ Protosim runs AVR `.elf` and `.hex` images with simavr. [Bramble](https://github
 6. [UART / Serial Output](#uart--serial-output)
 7. [Troubleshooting](#troubleshooting)
 8. [MCP and Linux packages](#mcp-and-linux-packages)
-9. [protosim-circuit desktop editor](documents/circuits.md#desktop-circuit-editor)
 
 ---
 
@@ -760,9 +739,9 @@ In an MCP client, use `node` as the command and the absolute path to
 package, use `protosim-mcp` directly. It runs the packaged server with
 the simulator beside the launcher. Set `PROTOSIM` to override that choice.
 The MCP handshake reports the Protosim package version.
-To enable the optional [circuit editing API](documents/circuit-api.md),
-build the headless editor and set `PROTOSIM_CIRCUIT_API` to the absolute
-path of the resulting `build/web/api.mjs` on the server.
+To enable the optional circuit editing tool, set `PROTOSIM_CIRCUIT_API`
+to the absolute path of a protocircuit editor module (`build/web/api.mjs`
+in a protocircuit checkout). Protosim no longer builds it.
 
 | Tool | Behavior |
 |---|---|
