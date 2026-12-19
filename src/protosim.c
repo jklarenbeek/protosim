@@ -12,14 +12,19 @@
 
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "sim.h"
+#include "plugins.h"
 #include "stimulus.h"
 #include "uart_replay.h"
 #include "version.h"
@@ -65,30 +70,13 @@ static void on_stop_signal(int sig) { stop_requested = sig; }
    Choosing the target
    ═══════════════════════════════════════════════════════════════ */
 
-static const sim_backend_t *const backends[] = {
-    &sim_backend_avr,
-#ifdef PROTOSIM_BRAMBLE
-    &sim_backend_bramble,
-#endif
-};
-#define N_BACKENDS (sizeof(backends) / sizeof(backends[0]))
-
-/* --target names a backend, or a chip family it runs */
-static const sim_backend_t *backend_named(const char *name) {
-  if (!strcmp(name, "avr") || !strcmp(name, "simavr")) return &sim_backend_avr;
-#ifdef PROTOSIM_BRAMBLE
-  if (!strcmp(name, "bramble") || !strcmp(name, "rp2040") || !strcmp(name, "rp2350")) return &sim_backend_bramble;
-#endif
-  return NULL;
-}
+/* The backends are the built-in ones and the plugins (plugins.c). */
 
 static void version(void) {
-  printf("protosim %s (revision %s)\nsimavr %s\n", PROTOSIM_VERSION, PROTOSIM_REVISION, SIMAVR_REVISION);
-#ifdef PROTOSIM_BRAMBLE
-  printf("bramble %s\n", BRAMBLE_REVISION);
-#else
-  printf("bramble disabled\n");
-#endif
+  printf("protosim %s (revision %s)\n", PROTOSIM_VERSION, PROTOSIM_REVISION);
+  if (!plugins_has_backend("simavr")) printf("simavr disabled\n");
+  plugins_versions(stdout);
+  if (!plugins_has_backend("bramble")) printf("bramble disabled\n");
 }
 
 static void usage(FILE *out, const char *self) {
@@ -99,18 +87,29 @@ static void usage(FILE *out, const char *self) {
   fprintf(out, "Circuit: %s --circuit-check FILE [--save FILE]\n", self);
   fprintf(out, "  --circuit FILE [--circuit-trace NEW_FILE]   Attach a schematic and record net voltages\n");
 #endif
+  int builds = plugins_has_toolchain();
+  fprintf(out, "Usage: %s <firmware.elf|hex|ihex|uf2> [options]\n", self);
+  if (builds) fprintf(out, "       %s <source.c|cpp|S|ino> [options]\n", self);
   fprintf(out,
-          "Usage: %s <firmware.elf|hex|ihex|uf2> [options]\n"
           "       %s --help | --version\n"
           "\nTargets (chosen by the file; --target to choose yourself):\n",
-          self, self);
-  for (unsigned i = 0; i < N_BACKENDS; i++) fprintf(out, "  %-22s %s\n", backends[i]->name, backends[i]->chips);
-#ifndef PROTOSIM_BRAMBLE
-  fprintf(out, "  %-22s RP2040 and RP2350: not in this build (make BRAMBLE=1)\n", "bramble");
-#endif
+          self);
+  plugins_usage(out);
+  if (!plugins_has_backend("simavr"))
+    fprintf(out, "  %-22s AVR parts: not in this build (make, or plugins/simavr.so)\n", "simavr");
+  if (!plugins_has_backend("bramble"))
+    fprintf(out, "  %-22s RP2040 and RP2350: not in this build (make BRAMBLE=1)\n", "bramble");
   fprintf(
       out,
-      "  --target <name>        avr | rp2040 | rp2350 (or the backend: simavr | bramble)\n"
+      "  --target <name>        avr | rp2040 | rp2350 (or the backend: simavr | bramble)\n");
+  if (builds)
+    fprintf(out,
+            "\nBuilding from source (a toolchain plugin runs the installed compiler):\n"
+            "  --build-out <file>     Keep the built ELF there (default: a temporary file)\n"
+            "  --build-only           Build and stop (needs --build-out)\n"
+            "                         -m and -f choose the part and the F_CPU it is built for\n");
+  fprintf(
+      out,
       "\nCore options:\n"
       "  -m <mcu>               MCU type (default: atmega328p; on Bramble: rp2040 or rp2350, by the file)\n"
       "  -f <freq>              CPU frequency Hz (default: 16000000; on Bramble: 125 MHz, 150 MHz on the RP2350)\n"
@@ -177,7 +176,8 @@ static int takes_value(const char *option) {
     "--reset-cause", "--reset-at", "--reset-vector", "--soft-uart", "--pin-set",
     "--pin-wave", "--pin-pull", "--pin-log", "--pin-duty", "--adc", "--vcc",
     "--run-ms", "--dump-eeprom", "--dump-sram", "--max-steps", "--uart0-in",
-    "--uart0-in-file", "--uart0-baud", "--uart0-out", "--exit-on-uart", "--profile-out"
+    "--uart0-in-file", "--uart0-baud", "--uart0-out", "--exit-on-uart", "--profile-out",
+    "--build-out"
   };
   for (size_t i = 0; i < sizeof(names) / sizeof(*names); ++i)
     if (!strcmp(option, names[i])) return 1;
@@ -192,7 +192,7 @@ static const sim_backend_t *choose_backend(int argc, char *argv[]) {
         fprintf(stderr, "ERROR: --target requires one target name\n");
         exit(1);
       }
-      selected = backend_named(argv[++i]);
+      selected = plugins_backend_named(argv[++i]);
       if (!selected) {
         fprintf(stderr, "ERROR: --target %s: no such target in this build\n", argv[i]);
         exit(1);
@@ -200,10 +200,12 @@ static const sim_backend_t *choose_backend(int argc, char *argv[]) {
     } else if (takes_value(argv[i])) ++i;
   }
   if (selected) return selected;
-  for (unsigned i = 0; i < N_BACKENDS; i++)
-    if (backends[i]->probe(argv[1])) return backends[i];
+  if ((selected = plugins_probe(argv[1]))) return selected;
   /* what it was before targets: an AVR */
-  return &sim_backend_avr;
+  if ((selected = plugins_fallback())) return selected;
+  fprintf(stderr, "ERROR: no backend in this build runs %s (plugins folder: %s)\n", argv[1],
+          *plugins_folder() ? plugins_folder() : "none");
+  exit(1);
 }
 
 /* a shared option the target does not serve ends the run before it starts */
@@ -224,8 +226,9 @@ static char *option_arg(int *index, int argc, char *argv[]) {
 
 static void parse_options(int argc, char *argv[]) {
   for (int i = 2; i < argc; i++) {
-    if (!strcmp(argv[i], "--target")) {
+    if (!strcmp(argv[i], "--target") || !strcmp(argv[i], "--build-out")) {
       i++;
+    } else if (!strcmp(argv[i], "--build-only")) {
 #ifdef PROTOSIM_CIRCUIT
     } else if (!strcmp(argv[i], "--circuit")) {
       opt_circuit = option_arg(&i, argc, argv);
@@ -338,9 +341,112 @@ static uint64_t web_run_cycles;
 double protosim_ms(void) { return sim_now_ms(); }
 #endif
 
+/* ═══════════════════════════════════════════════════════════════
+   Building from source with a toolchain plugin
+   ═══════════════════════════════════════════════════════════════ */
+
+static char built[PATH_MAX];
+static void remove_built(void) {
+  if (*built) remove(built);
+}
+
+/* the value of a shared option, skipping the values of others */
+static const char *option_value(int argc, char *argv[], const char *name) {
+  for (int i = 2; i < argc; i++) {
+    if (!strcmp(argv[i], name)) return i + 1 < argc ? argv[i + 1] : NULL;
+    if (takes_value(argv[i]) || !strcmp(argv[i], "--target")) ++i;
+  }
+  return NULL;
+}
+static int option_flag(int argc, char *argv[], const char *name) {
+  for (int i = 2; i < argc; i++) {
+    if (!strcmp(argv[i], name)) return 1;
+    if (takes_value(argv[i]) || !strcmp(argv[i], "--target")) ++i;
+  }
+  return 0;
+}
+
+/* Builds argv[1] when a toolchain takes its extension and points argv[1]
+   at the ELF. Returns -1 to go on, or the exit code. */
+/* Source files no emulator runs: without a toolchain they are an error. */
+static int looks_like_source(const char *path) {
+  static const char *const ext[] = {".c", ".cc", ".cpp", ".cxx", ".S", ".s", ".ino", NULL};
+  const char *dot = strrchr(path, '.');
+  if (!dot || strchr(dot, '/')) return 0;
+  for (int i = 0; ext[i]; i++)
+    if (!strcmp(dot, ext[i])) return 1;
+  return 0;
+}
+
+static int build_source(int argc, char *argv[]) {
+  const char *name = NULL;
+  const protosim_toolchain_t *tc = plugins_toolchain_for(argv[1], &name);
+  const char *out = option_value(argc, argv, "--build-out");
+  int only = option_flag(argc, argv, "--build-only");
+  if (!tc) {
+    if (looks_like_source(argv[1])) {
+      fprintf(stderr, "ERROR: no toolchain plugin builds %s (plugins folder: %s)\n", argv[1],
+              *plugins_folder() ? plugins_folder() : "none");
+      return 1;
+    }
+    if (out || only) {
+      fprintf(stderr, "ERROR: --build-out and --build-only need a source file that a toolchain plugin builds\n");
+      return 1;
+    }
+    return -1;
+  }
+  const char *target = option_value(argc, argv, "-m");
+  if (!target) target = tc->targets[0];
+  int known = 0;
+  for (const char *const *t = tc->targets; *t; t++) known |= !strcmp(*t, target);
+  if (!known) {
+    fprintf(stderr, "ERROR: %s does not build for %s; it builds for:", name, target);
+    for (const char *const *t = tc->targets; *t; t++) fprintf(stderr, " %s", *t);
+    fputc('\n', stderr);
+    return 1;
+  }
+  const char *f = option_value(argc, argv, "-f");
+  uint32_t hz = f ? (uint32_t)strtoul(f, NULL, 10) : 16000000u;
+  if (!hz) {
+    fprintf(stderr, "ERROR: -f %s is not a frequency in Hz\n", f);
+    return 1;
+  }
+  if (only && !out) {
+    fprintf(stderr, "ERROR: --build-only needs --build-out <file>\n");
+    return 1;
+  }
+  if (!out) {
+#ifdef _WIN32
+    fprintf(stderr, "ERROR: give --build-out <file> for the built firmware\n");
+    return 1;
+#else
+    const char *tmp = getenv("TMPDIR");
+    snprintf(built, sizeof(built), "%s/protosim-XXXXXX.elf", tmp && *tmp ? tmp : "/tmp");
+    int fd = mkstemps(built, 4);
+    if (fd < 0) {
+      *built = 0;
+      fprintf(stderr, "ERROR: no temporary file for the build: %s\n", strerror(errno));
+      return 1;
+    }
+    close(fd);
+    atexit(remove_built);
+    out = built;
+#endif
+  }
+  const char *sources[] = {argv[1]};
+  if (tc->build(sources, 1, target, hz, out)) {
+    fprintf(stderr, "ERROR: %s could not build %s\n", name, argv[1]);
+    return 1;
+  }
+  if (only) return 0;
+  argv[1] = (char *)out;
+  return -1;
+}
+
 int main(int argc, char *argv[]) {
   setbuf(stdout, NULL);
   setbuf(stderr, NULL);
+  plugins_load();
 
   if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
     usage(stdout, argv[0]);
@@ -353,12 +459,16 @@ int main(int argc, char *argv[]) {
 #ifdef PROTOSIM_CIRCUIT
   if (argc >= 2 && !strcmp(argv[1], "--circuit-check")) return cs_check(argc, argv);
 #endif
+  /* A source file is built first; a failed or --build-only build ends here. */
+  if (argc >= 2 && argv[1][0] != '-') {
+    int built_code = build_source(argc, argv);
+    if (built_code >= 0) return built_code;
+  }
   if (atexit(print_result)) return 1;
   if (argc < 2 || argv[1][0] == '-') {
     usage(stderr, argv[0]);
     return 1;
   }
-
   sim = choose_backend(argc, argv);
   parse_options(argc, argv);
 #ifdef PROTOSIM_CIRCUIT

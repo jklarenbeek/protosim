@@ -37,7 +37,11 @@ enum { SIM_RUNNING = 0, SIM_SLEEPING, SIM_DONE, SIM_CRASHED, SIM_SEMIHOST_EXIT, 
 #define SIM_ANALOG_SUPPLY (-1)
 #define SIM_ANALOG_TEMP   (-2)
 
+#define SIM_BACKEND_ABI 1
+
 typedef struct sim_backend {
+  uint16_t abi;       /* SIM_BACKEND_ABI */
+  uint16_t size;      /* sizeof(sim_backend_t) */
   const char *name;   /* simavr, bramble */
   const char *chips;  /* for the usage text */
 
@@ -92,12 +96,15 @@ typedef struct sim_backend {
 /* the backend of this run */
 extern const sim_backend_t *sim;
 
+/* The backend tables, for code linked together with them. A backend reads
+   the options below through protosim_host_t (protosim_plugin.h), never
+   directly, so that it also works as a plugin. */
 extern const sim_backend_t sim_backend_avr;
 #ifdef PROTOSIM_BRAMBLE
 extern const sim_backend_t sim_backend_bramble;
 #endif
 
-/* shared options the backends read */
+/* shared options, owned by the driver */
 extern int verbose;
 extern int opt_warp;
 extern int opt_wait_tcp;

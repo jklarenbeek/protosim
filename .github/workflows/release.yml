@@ -43,6 +43,9 @@ jobs:
         npm run setup
         npm run build
 
+    - name: Test the plugin loader and building from source
+      run: bash tests/test_plugins.sh
+
     - name: Verify the tagged source and compiled revisions
       if: github.ref_type == 'tag'
       run: python3 tests/test_release.py "$GITHUB_REF_NAME"

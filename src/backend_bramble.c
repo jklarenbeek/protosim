@@ -42,6 +42,11 @@
 
 #include "sim.h"
 #include "pty_line.h"
+#include "protosim_plugin.h"
+#include "version.h"
+
+/* the shared options and services, from the driver or the plugin loader */
+static const protosim_host_t *host;
 
 /* ═══════════════════════════════════════════════════════════════
    Options
@@ -809,8 +814,8 @@ static uint32_t quiet_rounds(uint32_t step) {
   /* PWM continues during WFI. Even a masked wrap can change the pins. */
   if (sim_pwm_next <= now) return 0;
   if (sim_pwm_next - now < limit) limit = sim_pwm_next - now;
-  if (opt_run_ms > 0) {
-    sim_cycles_t end = sim_ms_to_cycles(opt_run_ms);
+  if (*host->run_ms > 0) {
+    sim_cycles_t end = (sim_cycles_t)(*host->run_ms * bramble_hz() / 1000.0);
     if (end <= now) return 0;
     if (end - now < limit) limit = end - now;
   }
@@ -879,7 +884,7 @@ static void reboot(void) {
   cpu_reset_core(CORE0);
   core1_in_bootrom();
   timing_config.cycle_accumulator = 0;
-  printf("[RST] watchdog reset at %.3f ms\n", sim_now_ms());
+  printf("[RST] watchdog reset at %.3f ms\n", ((double)bramble_now() * 1000.0 / bramble_hz()));
   for (int i = 0; i < n_reset_hooks; i++) reset_hooks[i]();
   /* End a high pulse at reset, including in the duty accumulator. */
   if (watched_mask) check_watches();
@@ -893,7 +898,7 @@ static int bramble_step(uint64_t steps, sim_cycles_t *asleep) {
   int sleeping = all_asleep();
   sim_cycles_t before = bramble_now();
 
-  if (sleeping && opt_warp) {
+  if (sleeping && *host->warp) {
     uint32_t rounds = quiet_rounds(step);
     if (rounds) {
       jump(rounds);
@@ -938,7 +943,7 @@ static int bramble_step(uint64_t steps, sim_cycles_t *asleep) {
 
 static void bramble_inspect(void) {}
 static void bramble_at_max_steps(void) {
-  printf("[DBG] time %.3f ms\n", sim_now_ms());
+  printf("[DBG] time %.3f ms\n", ((double)bramble_now() * 1000.0 / bramble_hz()));
   for (int c = 0; c < NUM_CORES; c++)
     printf("[DBG] core %d PC=0x%08x SP=0x%08x %s\n", c, cores[c].r[15], cores[c].r[13],
            cores[c].is_halted ? "halted" : cores[c].is_wfi ? "asleep" : "running");
@@ -959,6 +964,8 @@ static void bramble_stop(int hl) {
 }
 
 const sim_backend_t sim_backend_bramble = {
+    .abi = SIM_BACKEND_ABI,
+    .size = sizeof(sim_backend_t),
     .name = "bramble",
     .chips = "RP2040 and RP2350 (Arm cores), from .uf2 or .elf",
     .probe = bramble_probe,
@@ -987,4 +994,22 @@ const sim_backend_t sim_backend_bramble = {
     .analog = bramble_analog,
     .uart_send = bramble_uart_send,
     .uart_listen = bramble_uart_listen,
+};
+
+static const sim_backend_t *bramble_backend(const protosim_host_t *h) {
+  host = h;
+  return &sim_backend_bramble;
+}
+
+static const char *const bramble_targets[] = {"bramble", "rp2040", "rp2350", NULL};
+
+const protosim_plugin_t protosim_plugin_bramble = {
+    .magic = PROTOSIM_PLUGIN_MAGIC,
+    .abi = PROTOSIM_PLUGIN_ABI,
+    .size = sizeof(protosim_plugin_t),
+    .name = "bramble",
+    .revision = BRAMBLE_REVISION,
+    .licence = "MIT",
+    .targets = bramble_targets,
+    .backend = bramble_backend,
 };

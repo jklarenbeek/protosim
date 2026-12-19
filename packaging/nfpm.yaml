@@ -11,6 +11,8 @@ license: "MIT"
 contents:
   - src: ./bin/protosim
     dst: /usr/bin/protosim
+  - src: ./bin/plugins/avr-gcc.so
+    dst: /usr/lib/protosim/plugins/avr-gcc.so
   - src: ./mcp-server/build/protosim-mcp.mjs
     dst: /usr/lib/protosim/mcp/index.mjs
   - src: ./scripts/protosim-mcp.sh

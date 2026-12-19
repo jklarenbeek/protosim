@@ -65,6 +65,11 @@ and build. Both look for simavr in `obj-$(cc -dumpmachine)` under
 
 `make BRAMBLE=0` builds without Bramble. Without the submodule it is left out by itself.
 
+`make` also builds `bin/plugins/avr-gcc.so`, which lets protosim build
+firmware from C, C++, assembly and Arduino sources (see [Plugins](#plugins)).
+`make PLUGINS=1` builds simavr and Bramble as plugins in `bin/plugins/`
+instead of linking them into `bin/protosim`.
+
 ### Windows
 
 Install the [MSYS2 packages for your PC](WINDOWS.md#step-1--install-msys2).
@@ -104,7 +109,8 @@ bin\protosim.exe --version
 
 Use `-h`, `--help` or `--version` as the first argument without firmware.
 The version includes the package version and the Protosim, simavr and
-Bramble revisions. A tracked change adds `-dirty`. A missing backend
+Bramble revisions, then one line per toolchain plugin with the compiler
+it found. A tracked change adds `-dirty`. A missing backend
 shows `disabled`. A source tree without Git metadata shows `unknown`.
 When building from verified archives, supply `PROTOSIM_REVISION`,
 `SIMAVR_REVISION` and `BRAMBLE_REVISION` in the build environment.
@@ -367,13 +373,61 @@ and it does not make the PWM of timer 1 of an ATtiny at its pin.
 
 ---
 
+## Plugins
+
+At startup protosim loads the plugins in one folder:
+- `plugins/` beside the executable, as in `bin/plugins/` of a build;
+- otherwise `../lib/protosim/plugins/` from an executable in a `bin/`
+  folder, as in `/usr/lib/protosim/plugins/` of a Linux package;
+- or the absolute path in `PROTOSIM_PLUGIN_DIR`, which replaces both.
+
+A plugin is a shared library (`.so`, or `.dylib` on macOS) that exports
+one function, `protosim_plugin_v1`. It returns a descriptor with a magic
+number, an ABI version, a name, a revision and an SPDX licence
+([include/protosim_plugin.h](include/protosim_plugin.h)). A library that
+fails these checks, or repeats a name already loaded, is skipped with
+one line on stderr. A built-in backend wins over a plugin of the same
+name. `--version` lists every plugin with its path and licence.
+Windows builds have no plugin loader yet.
+
+A plugin offers an emulator backend, a toolchain, or both:
+
+| Plugin | Kind | Licence | Built by |
+|---|---|---|---|
+| `simavr.so` | AVR backend | GPL-3.0-or-later, like simavr | `make PLUGINS=1` |
+| `bramble.so` | RP2040 and RP2350 backend | MIT | `make PLUGINS=1` |
+| `avr-gcc.so` | toolchain for AVR sources | MIT | `make` |
+
+The avr-gcc plugin runs the compiler you installed as a separate process
+and adds no compiler code to protosim. It builds `.c`, `.cpp`, `.cc` and
+`.S` files with `avr-gcc` and `.ino` sketches with `arduino-cli` and its
+`arduino:avr` core (Uno, Mega and Leonardo, at 16 MHz). `AVR_GCC` and
+`ARDUINO_CLI` choose other programs.
+
+By default simavr and Bramble stay linked in. As a plugin the AVR
+backend used about 15 to 25% more CPU time on the demo; Bramble showed
+no cost. The plugin build is for distributing the emulators separately.
+
+---
+
 ## Worked Examples
 
 All output below was captured from a real `protosim.exe` run against `examples/demo/demo.elf`
 (ATmega328P, 16 MHz, 5 named functions: `uart_init`, `uart_tx`, `uart_send`, `compute`, `main`
 plus `unused_handler` which is dead code).
 
-Compile the demo yourself with avr-gcc:
+Run the demo straight from its source; protosim builds it with the
+avr-gcc plugin into a temporary ELF and removes that after the run:
+
+```bash
+bin/protosim examples/demo/demo.c --run-ms 300
+bin/protosim examples/demo/demo.c -m atmega2560 --build-only --build-out mega.elf
+```
+
+`-m` and `-f` choose the part and `F_CPU` (default `atmega328p` at 16 MHz),
+`--build-out` keeps the ELF and `--build-only` stops after building.
+
+Or compile the demo yourself with avr-gcc:
 
 ```bash
 # Linux/macOS

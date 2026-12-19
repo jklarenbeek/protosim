@@ -26,9 +26,13 @@ def revision(directory, override):
 
 
 Path("build").mkdir(exist_ok=True)
-with Path("build/version.h").open("w", encoding="utf-8") as out:
-    version = json.loads(Path("package.json").read_text(encoding="utf-8"))["version"]
-    print("#define PROTOSIM_VERSION", json.dumps(version), file=out)
-    for name, path in (("PROTOSIM", "."), ("SIMAVR", "libraries/simavr"), ("BRAMBLE", "libraries/bramble")):
-        key = name + "_REVISION"
-        print("#define", key, json.dumps(revision(path, key)), file=out)
+version = json.loads(Path("package.json").read_text(encoding="utf-8"))["version"]
+lines = ["#define PROTOSIM_VERSION " + json.dumps(version)]
+for name, path in (("PROTOSIM", "."), ("SIMAVR", "libraries/simavr"), ("BRAMBLE", "libraries/bramble")):
+    key = name + "_REVISION"
+    lines.append("#define " + key + " " + json.dumps(revision(path, key)))
+text = "\n".join(lines) + "\n"
+# Rewrite only on a change, so that the backends that include it rebuild only then.
+target = Path("build/version.h")
+if not target.is_file() or target.read_text(encoding="utf-8") != text:
+    target.write_text(text, encoding="utf-8")
