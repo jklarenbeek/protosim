@@ -154,11 +154,26 @@ def parity(rpc, cwd, cli, images):
             compare(rpc, cwd, cli, elf, 50, "startup_error", 1, "--profile")
 
 
+# The feedback oscillator from protocircuit's examples/circuits, inlined: the
+# circuit files and the editor that edit_circuit loads now live in protocircuit.
+FEEDBACK = {
+    "$circuit": "0.1", "title": "ATmega328P feedback oscillator", "vcc": 5, "tickUs": 10,
+    "components": {
+        "PB1": {"kind": "output", "pin": "B1", "a": "drive", "x": 1, "y": 2},
+        "R1": {"kind": "resistor", "a": "drive", "b": "sense", "value": 10000, "x": 4, "y": 2},
+        "C1": {"kind": "capacitor", "a": "sense", "b": "GND", "value": 1e-7, "x": 7, "y": 4},
+        "ADC0": {"kind": "adc", "channel": 0, "a": "sense", "x": 1, "y": 4},
+    },
+}
+
+
 def check_circuit_edits(command, cwd):
-    api = ROOT / "build/web/api.mjs"
-    if not api.exists():
+    # Set PROTOSIM_CIRCUIT_API to a protocircuit build/web/api.mjs to run this check.
+    api = os.environ.get("PROTOSIM_CIRCUIT_API")
+    if not api:
+        print("SKIP optional circuit editing: PROTOSIM_CIRCUIT_API is not set")
         return
-    original = json.loads((ROOT / "examples/circuits/feedback.circuit.json").read_text())
+    original = json.loads(json.dumps(FEEDBACK))
     change = dict(op="set", id="C1", key="value", value=2.2e-7)
     batch = {"$edit": "0.1", "circuit": original, "commands": [change]}
     with client(command, cwd, circuit_api=api) as rpc:

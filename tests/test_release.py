@@ -32,8 +32,12 @@ def verify(tag):
         f"bramble {git('rev-parse', 'HEAD:libraries/bramble')}",
     ]
     actual = subprocess.check_output(["bin/protosim", "--version"], text=True).splitlines()
-    if actual != expected:
-        raise ValueError(f"expected {expected}, got {actual}")
+    # The toolchain line names the host's avr-gcc, so check its frame only.
+    toolchain = f"toolchain avr-gcc {version}: "
+    plugin = f"(plugin {Path('bin/plugins/avr-gcc.so').resolve()}, MIT)"
+    if (actual[:3] != expected or len(actual) != 4
+            or not actual[3].startswith(toolchain) or not actual[3].endswith(plugin)):
+        raise ValueError(f"expected {expected} and the avr-gcc toolchain plugin, got {actual}")
     print("PASS", tag, *actual, sep="\n")
 
 

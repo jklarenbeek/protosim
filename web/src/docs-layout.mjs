@@ -22,7 +22,7 @@ function navigation(page, pages) {
           pages.filter(doc => doc.project === project).map(doc => link(`./${doc.file}`, doc.title, { 'aria-current': doc.file === page.file ? 'page' : null })))))));
 }
 
-export function documentLayout(page, pages, rendered, play = false) {
+export function documentLayout(page, pages, rendered) {
   const isReport = page.file === 'report.html';
   return h('div', {},
     h('a', { href: '#document', class: 'skip-link' }, 'Skip to document'),
@@ -32,8 +32,6 @@ export function documentLayout(page, pages, rendered, play = false) {
         h('div', { class: 'doc-breadcrumb' }, link('./docs.html', 'Documentation'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', {}, page.project), h('span', { 'aria-hidden': 'true' }, '/'), h('span', {}, page.topic)),
         page.status ? h('span', { class: 'tag doc-status' }, page.status) : null,
         h('h1', { id: rendered.titleId || 'document-title' }, page.title), h('p', { class: 'doc-lede' }, page.summary),
-        play && /^(circuits?|circuit-.*|protoduino-examples)\.html$/.test(page.file)
-          ? link('./play.html', 'Play circuits in your browser →', { class: 'button button-small' }) : null,
         h('div', { class: 'doc-toolbar' }, h('p', { class: 'doc-source' }, h('span', {}, page.project), h('code', {}, page.source)),
           h('div', {}, link(page.sourceUrl, 'View on GitHub ↗'), rendered.raw ? link(rendered.raw, 'Download Markdown', { download: page.source.split('/').at(-1) }) : link('./assets/technical-report.pdf', 'Download PDF'))),
         h('p', { class: 'doc-snapshot' }, page.project === 'Protoduino' ? 'From the Protoduino revision bundled with Protosim. Hardware support in this guide does not imply simulator support; see the ' : isReport ? 'Rendered from the report’s HTML source in this build.' : 'Rendered from the repository Markdown in this build. ',
@@ -58,8 +56,7 @@ export function libraryLayout(documents, versions) {
         h('div', { class: 'library-source-note' }, h('span', { class: 'library-count' }, String(documents.length).padStart(2, '0')), h('span', {}, 'documents, straight from source'), h('p', {}, `Protosim v${versions.protosim}`, h('br'), `Protoduino v${versions.protoduino}`))),
       h('div', { class: 'library-starts' },
         link('./onboarding.html', [h('span', {}, '01 / START'), h('strong', {}, 'Run your first firmware'), h('span', { 'aria-hidden': 'true' }, '↗')]),
-        link('./circuits.html', [h('span', {}, '02 / CIRCUITS'), h('strong', {}, 'protosim-circuit'), h('span', { 'aria-hidden': 'true' }, '↗')]),
-        link('./protoduino-scheduler.html', [h('span', {}, '03 / UNDERSTAND'), h('strong', {}, 'Inside the scheduler'), h('span', { 'aria-hidden': 'true' }, '↗')]),
-        link('./protoduino-examples.html', [h('span', {}, '04 / EXPERIMENT'), h('strong', {}, 'Learn through examples'), h('span', { 'aria-hidden': 'true' }, '↗')])),
+        link('./protoduino-scheduler.html', [h('span', {}, '02 / UNDERSTAND'), h('strong', {}, 'Inside the scheduler'), h('span', { 'aria-hidden': 'true' }, '↗')]),
+        link('./protoduino-examples.html', [h('span', {}, '03 / EXPERIMENT'), h('strong', {}, 'Learn through examples'), h('span', { 'aria-hidden': 'true' }, '↗')])),
       h('div', { id: 'docs-library' }, libraryView(documents, libraryState))), footer(initialState, true));
 }

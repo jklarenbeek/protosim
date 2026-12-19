@@ -17,17 +17,6 @@ on:
       - libraries/simavr
       - libraries/protoduino
       - examples/**
-      - scripts/circuit-examples.py
-      - tests/test_circuit_lessons.py
-      - tests/test_circuit_components.py
-      - tests/test_circuit_labs.py
-      - scripts/circuit-deps.py
-      - tests/test_circuit.py
-      - tests/test_circuit_flow.py
-      - tests/test_circuit_gui.*
-      - tests/test_circuit_oled.c
-      - tests/test_circuit_sd.c
-      - tests/test_circuit_pixels.c
       - tests/test_bramble.sh
       - tests/test_avr_aliases.py
       - tests/test_avr_images.py
@@ -67,9 +56,6 @@ jobs:
           echo "$RUNNER_TEMP/$arm/bin" >> "$GITHUB_PATH"
           arm-none-eabi-gcc --version
           make -C examples
-          mkdir -p build/circuit
-          avr-gcc -mmcu=atmega328p -Os examples/circuits/feedback.c -o build/circuit/feedback.elf
-          avr-gcc -mmcu=atmega328p -Os examples/circuits/bus.c -o build/circuit/bus.elf
           PICO_SDK_PATH="$PWD/pico-sdk" bash examples/rp2/build.sh
       - name: Verify the firmware on Linux
         run: |
@@ -81,28 +67,6 @@ jobs:
           bin/protosim examples/demo/demo.elf -m atmega328p -f 16000000 --warp --run-ms 75 --uart0-out ready.bin --exit-on-uart "protosim-demo ready"
           make BRAMBLE=1 test-rp2-sram test-pwm-clock test-spi-loopback
           bash tests/test_bramble.sh
-          make -j4 CIRCUIT=1 ANALOG=0 BUS=0 BRAMBLE=0
-          python3 tests/test_circuit.py Circuit.test_digital
-          for doc in feedback bus; do
-            if bin/protosim "build/circuit/$doc.elf" --circuit "examples/circuits/$doc.circuit.json" --run-ms 1 2>rejection.txt; then exit 1; fi
-            grep -E 'require (ANALOG|BUS)=1' rejection.txt
-          done
-          make -j4 CIRCUIT=1
-          python3 tests/test_circuit.py
-          python3 tests/test_circuit_flow.py
-          python3 -B tests/test_circuit_components.py
-          python3 -B tests/test_circuit_labs.py
-          python3 tests/bench_circuit.py --repeat 3
-      - name: Run the example circuits and prepare the ATtiny85 keyboard and PWM probes
-        run: |
-          python3 scripts/circuit-examples.py --run --record "$RUNNER_TEMP/lessons"
-          python3 scripts/circuit-examples.py --protoduino libraries/protoduino --check
-          python3 libraries/protoduino/tools/circuit_examples.py --build 41-shell-tiny85 53-regulator
-          cp libraries/protoduino/examples/5-systems/41-shell-tiny85/*.circuit.json build/circuit/shell.json
-          cp libraries/protoduino/examples/6-attiny/53-regulator/*.circuit.json build/circuit/regulator.json
-          cp libraries/protoduino/tools/out/41-*.elf build/circuit/shell.elf
-          cp libraries/protoduino/tools/out/53-*.elf build/circuit/regulator.elf
-          python3 -B tests/test_circuit_lessons.py --examples "$RUNNER_TEMP/lessons" --interactive
       - name: Record Protoduino UART and bus model controls on Linux
         run: |
           export PICO_SDK_PATH="$PWD/pico-sdk" PROTOSIM="$PWD/bin/protosim"
@@ -119,12 +83,6 @@ jobs:
           overwrite: true
           path: |
             examples/*/*.elf
-            build/circuit/feedback.elf
-            build/circuit/bus.elf
-            build/circuit/shell.elf
-            build/circuit/shell.json
-            build/circuit/regulator.elf
-            build/circuit/regulator.json
             examples/rp2/out/rp2040/*.elf
             examples/rp2/out/rp2350/*.elf
             libraries/protoduino/tools/out/board_uart-*.elf
@@ -229,73 +187,3 @@ jobs:
         run: python -u tests/test_windows_rp2.py
       - name: Compare all 23 Protoduino controls with Linux
         run: python -Bu tests/test_board_kit.py libraries/protoduino/tools/out
-      - name: Run circuit tests with the same firmware
-        shell: cmd
-        run: |
-          mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 CIRCUIT=1 || exit /b 1
-          python -B tests\test_circuit.py || exit /b 1
-          python -B tests\test_circuit_flow.py || exit /b 1
-          python -B tests\test_circuit_components.py || exit /b 1
-          python -B tests\test_circuit_labs.py || exit /b 1
-          python -B tests\test_circuit_lessons.py --interactive
-      - name: Verify native desktop events and simulation traces
-        shell: cmd
-        run: |
-          set SDL_VIDEODRIVER=dummy
-          mingw32-make -j4 CC=%COMPILER% BRAMBLE=1 GUI=1 test-circuit-gui
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: circuit-worker-${{ matrix.msystem }}
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            bin/protosim.exe
-            packaging/yyjson-LICENSE
-
-  desktop:
-    needs: firmware
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    env:
-      SDL_VIDEODRIVER: dummy
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: verified-firmware
-      - name: Prepare simulator libraries
-        run: git submodule update --init --depth 1 libraries/simavr libraries/bramble
-      - name: Linux desktop dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libelf-dev libcairo2-dev
-          curl -fsSL --retry 3 https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-3.2.0 -o "$RUNNER_TEMP/sdl.tgz"
-          echo "a8a614624531883e9288960d52713d228374c5d5b00228e410ce351bb32842c0  $RUNNER_TEMP/sdl.tgz" | sha256sum --check
-          tar xf "$RUNNER_TEMP/sdl.tgz" -C "$RUNNER_TEMP"
-          cmake -S "$RUNNER_TEMP/SDL-release-3.2.0" -B "$RUNNER_TEMP/sdl-build" -DSDL_TEST_LIBRARY=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/local"
-          cmake --build "$RUNNER_TEMP/sdl-build" --parallel 4
-          cmake --install "$RUNNER_TEMP/sdl-build"
-          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/local/lib/pkgconfig" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/local/lib" >> "$GITHUB_ENV"
-      - name: macOS desktop dependencies
-        if: runner.os == 'macOS'
-        run: |
-          brew install libelf cairo sdl3 pkgconf
-          echo "CPATH=$(brew --prefix libelf)/include:$(brew --prefix libelf)/include/libelf" >> "$GITHUB_ENV"
-          echo "LIBRARY_PATH=$(brew --prefix libelf)/lib" >> "$GITHUB_ENV"
-      - name: Compare GUI and headless simulation on the same firmware
-        run: |
-          make -C libraries/simavr/simavr -j4 HOMEBREW_PREFIX= C_LIBELF=-DHAVE_LIBELF=1 LD_LIBELF=-lelf
-          make -j4 GUI=1 test-circuit-gui
-          python3 -B tests/test_circuit_lessons.py --interactive
-          python3 tests/test_circuit.py
-          python3 tests/test_circuit_flow.py
-          python3 -B tests/test_circuit_components.py
-          python3 -B tests/test_circuit_labs.py

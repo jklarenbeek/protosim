@@ -41,8 +41,10 @@ jobs:
       run: |
         npm ci --ignore-scripts
         npm run setup
-        npm run build -- CIRCUIT=1
-        node tests/test_circuit_schema.mjs bin/protosim
+        npm run build
+
+    - name: Test the plugin loader and building from source
+      run: bash tests/test_plugins.sh
 
     - name: Verify the tagged source and compiled revisions
       if: github.ref_type == 'tag'

@@ -1,0 +1,6 @@
+/* A protosim plugin exports its descriptor function and nothing else,
+   whatever the libraries it links (simavr, Bramble) leave visible. */
+{
+  global: protosim_plugin_v1;
+  local: *;
+};

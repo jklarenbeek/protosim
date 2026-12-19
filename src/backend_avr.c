@@ -39,6 +39,11 @@
 #include "ihex_loader.h"
 #include "reset.h"
 #include "stimulus.h"
+#include "protosim_plugin.h"
+#include "version.h"
+
+/* the shared options and services, from the driver or the plugin loader */
+static const protosim_host_t *host;
 
 /* ═══════════════════════════════════════════════════════════════
    Options of this backend
@@ -368,7 +373,7 @@ static void avr_start(const char *filename) {
   if (opt_bootloader) {
     /* Only the serial bridge has an endpoint for STK500. Snapshot the
        actual application extent once, before writing the overlay. */
-    if (!sim_uart_headless()) {
+    if (!host->uart_headless()) {
       stk500_args_init(&stk_args, avr->flash, app.end, 0);
       printf("[STK] Captured app binary: %zu bytes from flash\n", stk_args.size);
     }
@@ -398,7 +403,7 @@ static void avr_start(const char *filename) {
   }
   reset_setup(avr, opt_reset_cause);
   reset_install_signals();
-  avr->log = 1 + verbose;
+  avr->log = 1 + *host->verbose;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -416,7 +421,7 @@ static void avr_prepare(void) {
     }
     avr->state = cpu_Stopped;
     printf("GDB server listening on port %d (127.0.0.1:%d)\n", avr->gdb_port, avr->gdb_port);
-  } else if (opt_warp) {
+  } else if (*host->warp) {
     /* a sleeping part moves straight to its next event */
     avr->sleep = sleep_at_once;
     /* simavr sleeps a little each time firmware reads a UART status
@@ -448,14 +453,14 @@ static avr_irq_t *su_irq;
 static void su_from_part(uint8_t byte) { avr_raise_irq(su_irq + SU_FROM_PART, byte); }
 static void su_xon(void) { avr_raise_irq(su_irq + SU_XON, 1); }
 static void su_xoff(void) { avr_raise_irq(su_irq + SU_XOFF, 1); }
-static void su_to_part(struct avr_irq_t *irq, uint32_t value, void *param) { stimulus_soft_uart_put((uint8_t)value); }
+static void su_to_part(struct avr_irq_t *irq, uint32_t value, void *param) { host->soft_uart_put((uint8_t)value); }
 #endif
 
 static void avr_bridge(void) {
 #ifdef _WIN32
   if (uart_com_init(avr, &uart_com)) exit(1);
   uart_com_connect(&uart_com, '0');
-  if (opt_wait_tcp) {
+  if (*host->wait_tcp) {
     printf("[TCP] Waiting for client to connect to port %d...\n", uart_com.port.port);
     while (!uart_com_is_connected(&uart_com)) {
       Sleep(100);
@@ -464,18 +469,18 @@ static void avr_bridge(void) {
   }
 #else
   if (uart_pty_init(avr, &uart_pty)) exit(1);
-  if (stimulus_has_soft_uart()) {
+  if (host->has_soft_uart()) {
     /* the same bridge, on the line of two pins */
     static const stimulus_bridge_t bridge = {su_from_part, su_xon, su_xoff};
     su_irq = avr_alloc_irq(&avr->irq_pool, 0, SU_COUNT, su_names);
     avr_irq_register_notify(su_irq + SU_TO_PART, su_to_part, NULL);
-    stimulus_soft_uart_bridge(&bridge);
+    host->soft_uart_bridge(&bridge);
     uart_pty_connect_irqs(&uart_pty, su_irq + SU_FROM_PART, su_irq + SU_TO_PART, su_irq + SU_XON, su_irq + SU_XOFF, '0');
     avr_raise_irq(su_irq + SU_XON, 1);
   } else {
     uart_pty_connect(&uart_pty, '0');
   }
-  if (opt_wait_tcp) {
+  if (*host->wait_tcp) {
     printf("[TCP] Waiting for client to connect on PTY %s...\n", uart_pty.port[0].slavename);
     while (!uart_pty_is_connected(&uart_pty)) {
       usleep(100000);
@@ -755,6 +760,8 @@ static void avr_uart_listen(int uart, void (*fn)(uint8_t byte)) {
 }
 
 const sim_backend_t sim_backend_avr = {
+    .abi = SIM_BACKEND_ABI,
+    .size = sizeof(sim_backend_t),
     .name = "simavr",
     .chips = "AVR parts: atmega328p (default), atmega2560, attiny85 and the rest simavr knows",
     .probe = avr_probe,
@@ -783,4 +790,22 @@ const sim_backend_t sim_backend_avr = {
     .analog = avr_analog,
     .uart_send = avr_uart_send,
     .uart_listen = avr_uart_listen,
+};
+
+static const sim_backend_t *avr_backend(const protosim_host_t *h) {
+  host = h;
+  return &sim_backend_avr;
+}
+
+static const char *const avr_targets[] = {"avr", "simavr", NULL};
+
+const protosim_plugin_t protosim_plugin_simavr = {
+    .magic = PROTOSIM_PLUGIN_MAGIC,
+    .abi = PROTOSIM_PLUGIN_ABI,
+    .size = sizeof(protosim_plugin_t),
+    .name = "simavr",
+    .revision = SIMAVR_REVISION,
+    .licence = "GPL-3.0-or-later",
+    .targets = avr_targets,
+    .backend = avr_backend,
 };

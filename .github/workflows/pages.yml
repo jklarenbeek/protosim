@@ -26,7 +26,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Check out pinned framework and documentation sources
-        run: git -c core.autocrlf=false submodule update --init --depth 1 libraries/jarenjs libraries/protoduino libraries/bramble libraries/simavr
+        run: git -c core.autocrlf=false submodule update --init --depth 1 libraries/jarenjs libraries/protoduino
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -34,52 +34,7 @@ jobs:
           cache: npm
       - name: Install build dependencies
         run: npm ci --ignore-scripts
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          repository: raspberrypi/pico-sdk
-          ref: a1438dff1d38bd9c65dbd693f0e5db4b9ae91779
-          path: pico-sdk
-          persist-credentials: false
-      - uses: arduino/setup-arduino-cli@v2
-        with:
-          version: 1.4.1
-      - name: Build Protosim and Protoduino firmware
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libelf-dev gcc-avr avr-libc ninja-build pkg-config
-          arm=arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi
-          curl -fsSL --retry 3 "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/$arm.tar.xz" -o "$RUNNER_TEMP/$arm.tar.xz"
-          echo "62a63b981fe391a9cbad7ef51b17e49aeaa3e7b0d029b36ca1e9c3b2a9b78823  $RUNNER_TEMP/$arm.tar.xz" | sha256sum --check
-          tar -xf "$RUNNER_TEMP/$arm.tar.xz" -C "$RUNNER_TEMP"
-          export PATH="$RUNNER_TEMP/$arm/bin:$PATH"
-          arduino-cli core update-index
-          arduino-cli core install arduino:avr@1.8.6
-          PICO_SDK_PATH="$PWD/pico-sdk" bash web/engine/firmware.sh
-      - name: Verify the browser engines against native firmware runs
-        run: |
-          git clone --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          sdk="$RUNNER_TEMP/emsdk"
-          test "$(git -C "$sdk" rev-parse HEAD)" = 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd
-          "$sdk/emsdk" install 7.0.5
-          "$sdk/emsdk" activate 7.0.5
-          export PATH="$sdk/upstream/emscripten:$sdk/upstream/bin:$PATH"
-          make -C libraries/simavr/simavr -j4
-          # x86-64-v3 runners can fuse the solver's multiply and add.
-          # Match Wasm's two roundings for byte-exact current traces.
-          make -j4 CC="gcc -ffp-contract=off" CIRCUIT=1 BRAMBLE=1
-          npm run lab:engine
-          python3 web/engine/pack.py --verify
-          node web/engine/verify.mjs
-          python3 -m pip install --target "$RUNNER_TEMP/meson" meson==1.9.1
-          export PYTHONPATH="$RUNNER_TEMP/meson" PATH="$RUNNER_TEMP/meson/bin:$PATH"
-          npm run lab:workbench
-          make -f web/engine/Makefile check-web-edits
-          python3 web/engine/sources.py --workbench
       - name: Build website and documentation
-        env:
-          PROTOSIM_PLAY: '1'
-          PROTOSIM_WORKBENCH: '1'
-          PROTOSIM_COMPILE: '1'
         run: npm run site:build
       - name: Check website
         run: npm run site:check

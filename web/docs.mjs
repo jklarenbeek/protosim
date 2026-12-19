@@ -24,12 +24,6 @@ export const repositories = {
 // Metadata supplies navigation, never a second copy of the documentation.
 const descriptions = {
   'Protosim:README.md': ['guide.html', 'The complete Protosim guide', 'Guides', 'Build, run and inspect firmware. Targets, CLI flags, debugging, profiling and worked examples.'],
-  'Protosim:documents/circuits.md': ['circuits.html', 'protosim-circuit', 'Guides', 'Build the desktop circuit simulator, wire components and inspect voltage, current and serial output. Run the same circuit on the command line.'],
-  'Protosim:documents/circuit-components.md': ['circuit-components.html', 'Circuit components and datasheets', 'Reference', 'Load a palette from an SD card, animate 144 RGBW LEDs, wire transistors and drive an I²C OLED on AVR or RP2.'],
-  'Protosim:documents/circuit-labs.md': ['circuit-labs.html', 'Touch, robotics and machine learning', 'Examples', 'Explore 21 simulations. Correct a slipped wheel step, measure a touch sensor and train a neural network on the Uno.'],
-  'Protosim:documents/circuit-lessons.md': ['circuit-lessons.html', 'Circuit lessons', 'Examples', 'Explore 106 circuit experiments with the circuit editor, serial terminal and headless lesson runner.'],
-  'Protosim:documents/circuit-api.md': ['circuit-api.html', 'Circuit editing API', 'Reference', 'Apply a batch of edits, inspect component defaults and connect the editor to JarenJS Flow or MCP.'],
-  'Protosim:documents/circuit-campaign.md': ['circuit-campaign.html', 'Circuit campaign', 'Engineering', 'Check the circuit simulator milestones, measurements and remaining work.'],
   'Protosim:ONBOARD.md': ['onboarding.html', 'Your first simulation', 'Guides', 'From a fresh machine to the toolchain, a firmware project and its first run.'],
   'Protosim:WINDOWS.md': ['windows.html', 'Protosim on Windows', 'Guides', 'Build for x64 or Arm64 with MSYS2, connect over TCP and repeat the Windows 11 and Server tests.'],
   'Protosim:documents/optimization-campaign.md': ['optimization.html', 'Protosim optimization campaign', 'Engineering', 'Current measurements, test commands, Windows support and remaining work from the technical report.'],
@@ -106,7 +100,7 @@ export async function collectDocuments(root) {
       });
     }
   }
-  const rank = file => ['guide.html', 'circuits.html', 'onboarding.html', 'windows.html', 'protoduino.html', 'protoduino-examples.html'].indexOf(file);
+  const rank = file => ['guide.html', 'onboarding.html', 'windows.html', 'protoduino.html', 'protoduino-examples.html'].indexOf(file);
   documents.sort((a, b) => (rank(a.file) < 0 ? 99 : rank(a.file)) - (rank(b.file) < 0 ? 99 : rank(b.file)) || a.project.localeCompare(b.project) || a.title.localeCompare(b.title) || a.source.localeCompare(b.source));
   if (new Set(documents.map(doc => doc.file)).size !== documents.length) throw new Error('Documentation URLs must be unique');
   return documents;
@@ -173,17 +167,12 @@ function vnodeText(node) {
   return node.slice(2).map(vnodeText).join('');
 }
 
-export async function renderDocument(page, documents, root, output, lessons = []) {
-  const playable = new Map();
+export async function renderDocument(page, documents, root, output) {
   const doc = parseMarkdown(page.markdown, { plugins });
   const assets = [];
   walkAst(doc.ast, node => {
     if (node.type !== 'link' && node.type !== 'image') return;
     const resolved = resolveDocumentLink(node.url, page, documents);
-    if (node.type === 'link' && resolved.target?.endsWith('.circuit.json')) {
-      const match = lessons.find(entry => entry.project === resolved.project && entry.circuit === resolved.target);
-      if (match) playable.set(resolved.url, match);
-    }
     if (node.type === 'image' && resolved.target && existsSync(resolve(root, repositories[resolved.project].directory, resolved.target))) {
       const asset = `assets/repository/${resolved.project.toLowerCase()}/${resolved.target}`;
       assets.push([resolve(root, repositories[resolved.project].directory, resolved.target), resolve(output, asset)]);
@@ -203,11 +192,6 @@ export async function renderDocument(page, documents, root, output, lessons = []
       const level = Math.max(2, Number(tag[1]));
       if (level <= 3) headings.push({ id: props.id, title: vnodeText(node), level });
       return [`h${level}`, props, ...children];
-    }
-    const lesson = tag === 'a' && playable.get(props.href);
-    if (lesson) {
-      return h('span', {}, [tag, props, ...children.map(prepare)], ' ',
-        h('a', { class: 'doc-play', href: './play.html?lesson=' + lesson.id, 'aria-label': 'Play circuit · ' + lesson.title }, 'Play circuit →'));
     }
     return [tag, props, ...children.map(prepare)];
   }

@@ -25,17 +25,12 @@
 .replay-heading,.replay-panel figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 20px}
 .replay-heading{font: .85rem var(--mono);color:var(--mint)}
 .replay-heading span{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.replay-panel video{width:100%;height:auto;display:block;aspect-ratio:1250/820;background:#132435}
-.replay-picker{display:none}
-.js .replay-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
-.replay-picker button{color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;min-height:46px;font-size:.875rem;padding:8px 4px}
-.replay-picker button:hover,.replay-picker button:focus-visible{background:#23302d;color:#fff;outline-offset:-4px}
-.replay-picker button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#202d2a}
 .replay-panel figcaption{font-size:.875rem;line-height:1.55;color:#c5cfcd}
 .replay-panel figcaption a{white-space:nowrap;color:var(--orange);font-weight:550}
-.replay-actions{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-.replay-panel figcaption .workbench-link{color:var(--mint)}
 .replay-panel figcaption a:hover{text-decoration:underline}
+.moved-body{padding:34px 24px 30px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.moved-body h2{margin:0 0 12px;font-size:clamp(2rem,3.4vw,2.8rem);color:var(--mint)}
+.moved-body p{margin:0;max-width:44ch;line-height:1.6;color:#c5cfcd}
 .target-intro{display:grid;grid-template-columns:1fr minmax(0,480px);gap:60px;align-items:center;margin-bottom:50px}
 .target-intro h2+p{margin:24px 0 0;max-width:435px}
 .intro-inner{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:30px}
@@ -46,8 +41,7 @@
 .intro-inner strong span{color:var(--mint)}
 .intro-inner>a>span{color:var(--muted);font-size:.85rem;line-height:1.5}
 @media(max-width:1100px){
-  .replay-actions{flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap}
-  .replay-panel figcaption{flex-direction:column;align-items:flex-start;gap:5px}
+    .replay-panel figcaption{flex-direction:column;align-items:flex-start;gap:5px}
   .target-intro{grid-template-columns:1fr 1fr;gap:30px}
   .intro-inner{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}
   .intro-inner>a:nth-child(3){border-left:0;padding-left:0}
@@ -61,8 +55,7 @@
   .replay-heading,.replay-panel figcaption{padding:12px 14px}
   .replay-heading{font-size:.75rem}
   .replay-heading span{font-size:.625rem}
-  .replay-picker button,.replay-panel figcaption{font-size:.8125rem}
-  .intro-inner strong{font-size:.875rem;line-height:1.45}
+    .intro-inner strong{font-size:.875rem;line-height:1.45}
   .intro-inner>a>span{font-size:.8125rem}
   .hero-actions .button{flex:1 1 auto}
 }
@@ -78,8 +71,7 @@
   .intro-inner{grid-template-columns:1fr;gap:18px}
   .intro-inner>a{border-left:0;padding:0}
   .intro-inner strong{margin-bottom:3px}
-  .replay-picker button{font-size:.75rem}
-}
+  }
 
 /* Keep the demonstration within reach before the longer introduction. */
 @media(max-width:800px){
